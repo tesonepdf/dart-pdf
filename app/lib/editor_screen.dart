@@ -6830,6 +6830,62 @@ class _EditorScreenState extends State<EditorScreen>
       );
     }
 
+    // Ridimensionare le pagine: nel menu e nella ricerca, oltre che nel menu
+    // delle miniature. La pagina che si sta guardando, oppure tutte.
+    if (session != null && tab != null) {
+      Future<void> resize({required bool all}) async {
+        final count = session.document.pageCount;
+        if (count == 0) return;
+        final current =
+            (tab.viewer?.currentPage ?? 0).clamp(0, count - 1).toInt();
+        final targets = all ? [for (var i = 0; i < count; i++) i] : [current];
+        // parte dalla misura della pagina che si sta guardando, com'e' mostrata
+        final page = session.pageAt(current);
+        final box = page.cropBox;
+        final turned = page.rotation % 180 != 0;
+        final request = await showPdfPageResizeDialog(
+          context,
+          width: turned ? box.height : box.width,
+          height: turned ? box.width : box.height,
+          pageCount: targets.length,
+        );
+        if (request == null || !mounted) return;
+        final changed = session.resizePages(
+            targets, request.width, request.height,
+            mode: request.mode);
+        _toast(changed
+            ? (targets.length == 1
+                ? 'Pagina ridimensionata'
+                : '${targets.length} pagine ridimensionate')
+            : 'Le pagine hanno già questa misura');
+      }
+
+      add(
+        AppCommand(
+          id: 'menu-resize-page',
+          label: 'Ridimensiona la pagina…',
+          icon: Icons.aspect_ratio,
+          source: l.paletteSourceMenu,
+          searchTerms: const ['misura', 'carta', 'A4', 'formato', 'adatta'],
+          run: () => unawaited(resize(all: false)),
+        ),
+        'pages',
+        section: 'Ritoccare le pagine',
+      );
+      add(
+        AppCommand(
+          id: 'menu-resize-pages',
+          label: 'Ridimensiona tutte le pagine…',
+          icon: Icons.aspect_ratio,
+          source: l.paletteSourceMenu,
+          searchTerms: const ['misura', 'carta', 'A4', 'formato', 'adatta'],
+          run: () => unawaited(resize(all: true)),
+        ),
+        'pages',
+        section: 'Ritoccare le pagine',
+      );
+    }
+
     // Guide, griglia, righelli e foglio diviso: stanno nel menu e nella
     // ricerca, non solo nel pulsante delle opzioni di vista.
     if (session != null) {

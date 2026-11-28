@@ -5942,6 +5942,36 @@ class PdfEditingController extends ChangeNotifier {
     return apply((e) => e.rotatePages(targets, degrees));
   }
 
+  /// Porta [indices] a [width] x [height] punti, come la pagina e' mostrata
+  /// (vedi [PdfPageResizing.resizePages]), in una sola modifica (un solo
+  /// annulla), adattando il contenuto di ogni pagina secondo [mode]. Le
+  /// annotazioni seguono il contenuto. Ridimensionare non sposta gli indici,
+  /// quindi la selezione delle pagine resta, ma quella delle annotazioni si
+  /// azzera perche' la sua geometria si e' spostata. Torna false (niente da
+  /// fare) se non c'e' una misura valida o se ogni pagina ha gia' quella
+  /// misura.
+  bool resizePages(
+    Iterable<int> indices,
+    double width,
+    double height, {
+    PdfPageResizeMode mode = PdfPageResizeMode.scaleToFit,
+  }) {
+    final targets = indices
+        .where((i) => i >= 0 && i < _document.pageCount)
+        .toSet()
+        .toList()
+      ..sort();
+    if (targets.isEmpty || !(width > 0) || !(height > 0)) return false;
+    if (!width.isFinite || !height.isFinite) return false;
+    final changed =
+        apply((e) => e.resizePages(targets, width, height, mode: mode));
+    if (changed && _selected.isNotEmpty) {
+      _selected.clear();
+      notifyListeners();
+    }
+    return changed;
+  }
+
   /// Rotates the selected pages clockwise by [degrees] (default: 90; pass
   /// -90 to turn counterclockwise) in one edit. A no-op (returns false)
   /// when nothing is selected in the strip. The page selection is
