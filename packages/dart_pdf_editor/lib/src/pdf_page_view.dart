@@ -468,7 +468,12 @@ class PdfPageView extends StatefulWidget {
   /// capped deep zoom, a full-composite region raster supplies higher decode
   /// resolution while stationary and is removed during the next live
   /// transform so it cannot cover the sharp Slug base with stale raster text.
-  static bool webSlugGlyphLayer = true;
+  /// Spento di default finche' la riproduzione dei glifi con shader trattenuti
+  /// non e' verificata nei browser: su PDF veri a piu' pagine puo' disegnare i
+  /// glifi come blocchi pieni, mentre le miniature e il disegno normale delle
+  /// pagine sono giusti. Si resta sul disegno normale delle pagine; chi
+  /// incorpora il visore puo' accendere lo strato sperimentale.
+  static bool webSlugGlyphLayer = false;
 
   /// Presents a bounded completed page picture directly instead of first
   /// flattening it through `Picture.toImage`.
