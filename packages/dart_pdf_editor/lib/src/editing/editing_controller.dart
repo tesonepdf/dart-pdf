@@ -10142,6 +10142,7 @@ class PdfEditingController extends ChangeNotifier {
     required double lineSpacing,
     required double charSpacing,
     required double horizontalScale,
+    bool keepWidth = false,
   }) {
     const pad = 3.0;
     double measure(String line) => _freeTextAdvance(
@@ -10178,9 +10179,13 @@ class PdfEditingController extends ChangeNotifier {
         ? pdfWrapText(normalized, available, measure, tolerance: 1e-6)
         : null;
     if (wrapped != null &&
-        wrapped.length > lines.length &&
+        (keepWidth || wrapped.length > lines.length) &&
         wrapped.every((line) => measure(line) <= available + 1e-6)) {
       lines = wrapped;
+      width = anchor.width;
+    } else if (keepWidth) {
+      // la larghezza non cambia: una parola piu' larga della casella resta
+      // com'e' e non allarga niente
       width = anchor.width;
     } else {
       final maxLineWidth = lines.fold<double>(0, (max, line) {
@@ -10604,9 +10609,36 @@ class PdfEditingController extends ChangeNotifier {
             name: annotation.name,
           );
         } else {
+          // Aumentando il carattere la casella cresce verso il basso quanto
+          // serve al testo a capo con la stessa larghezza: prima il testo
+          // restava tagliato dal bordo. Mai in riduzione, mai su caselle
+          // ruotate, e la larghezza non cambia.
+          var rect = spec.rect;
+          if (size != null &&
+              size > spec.textFont.size &&
+              spec.transform == null &&
+              spec.rotation == 0 &&
+              (annotation.contents ?? '').isNotEmpty) {
+            final needed = _autosizeTextRect(
+              annotation,
+              annotation.contents ?? '',
+              font: styledFont(spec.textFont.font),
+              size: size,
+              lineSpacing: effectiveLineSpacing,
+              charSpacing: effectiveCharSpacing,
+              horizontalScale: effectiveFontWidth,
+              keepWidth: true,
+            );
+            if (needed.height > rect.height + 1e-6 &&
+                spec.pageRotation % 360 == 0) {
+              // PDF ha y verso l'alto: il lato alto resta, scende il basso
+              rect = PdfRect(rect.left, rect.top - needed.height, rect.right,
+                  rect.top);
+            }
+          }
           e.addFreeText(
             spec.page,
-            spec.rect,
+            rect,
             annotation.contents ?? '',
             fontSize: size ?? spec.textFont.size,
             font: styledFont(spec.textFont.font),

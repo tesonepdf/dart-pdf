@@ -221,6 +221,46 @@ void main() {
           contains('22 Tf'));
     });
 
+    test('un carattere piu grande fa crescere la casella verso il basso', () {
+      final editing = PdfEditingController(buildMultiPagePdf(1))
+        ..addFreeText(
+            0,
+            const PdfRect(100, 600, 360, 640),
+            'uno due tre quattro cinque sei sette otto nove dieci',
+            fontSize: 12);
+      expect(editing.selectAnnotation(0, 0), isTrue);
+      final before = editing.document.page(0).annotations.single.rect;
+
+      editing.restyleSelectedText(size: 40);
+
+      final after = editing.document.page(0).annotations.single.rect;
+      // il lato alto e la larghezza restano, il basso scende
+      expect(after.top, closeTo(before.top, 1e-6));
+      expect(after.left, closeTo(before.left, 1e-6));
+      expect(after.width, closeTo(before.width, 1e-6));
+      expect(after.height, greaterThan(before.height));
+      // un solo annulla riporta tutto com'era
+      editing.undo();
+      expect(editing.document.page(0).annotations.single.rect.height,
+          closeTo(before.height, 1e-6));
+    });
+
+    test('se il testo ci sta ancora la casella non cambia, e non si riduce', () {
+      final editing = PdfEditingController(buildMultiPagePdf(1))
+        ..addFreeText(0, const PdfRect(100, 600, 360, 700), 'Ciao',
+            fontSize: 12);
+      expect(editing.selectAnnotation(0, 0), isTrue);
+      final before = editing.document.page(0).annotations.single.rect;
+
+      editing.restyleSelectedText(size: 14);
+      expect(editing.document.page(0).annotations.single.rect.height,
+          closeTo(before.height, 1e-6));
+
+      editing.restyleSelectedText(size: 8);
+      expect(editing.document.page(0).annotations.single.rect.height,
+          closeTo(before.height, 1e-6));
+    });
+
     test('addFreeTextRich applies the alignment default', () {
       final editing = PdfEditingController(buildMultiPagePdf(1))
         ..preferences.textAlign = PdfTextAlign.right;
