@@ -21,7 +21,7 @@ dependencies:
   flutter_web_plugins:
     sdk: flutter
   intl: ^0.20.2
-  material_ui: ^1.8.0
+  material_ui: ^1.11.1
   dart_pdf_editor: ^13.0.0
   pdf_cos: ^13.0.0
   pdf_document: ^13.0.0
