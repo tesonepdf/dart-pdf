@@ -46,6 +46,8 @@ enum PdfTextVerticalAlign { top, center, bottom }
 /// True when [text]'s first strong directional character is RTL.
 bool pdfTextLooksRtl(String text) {
   for (final rune in text.runes) {
+    // le cifre non hanno una direzione forte, nemmeno quelle arabo-indiche
+    if (_isNumberRune(rune)) continue;
     if (_isRtlRune(rune)) return true;
     if (_isLtrRune(rune)) return false;
   }
@@ -102,12 +104,23 @@ class _BidiRun {
 }
 
 _BidiKind _bidiKind(int rune) {
+  // i numeri prima delle lettere da destra a sinistra: le cifre arabo-indiche
+  // cadono nell'intervallo arabo ma si leggono da sinistra a destra, come le
+  // nostre (classi bidi AN ed EN): rovesciarle scriverebbe 123 come 321
+  if (_isNumberRune(rune)) return _BidiKind.ltr;
   if (_isRtlRune(rune)) return _BidiKind.rtl;
-  if (_isLtrRune(rune) || _isNumberRune(rune)) return _BidiKind.ltr;
+  if (_isLtrRune(rune)) return _BidiKind.ltr;
   return _BidiKind.neutral;
 }
 
-bool _isNumberRune(int rune) => rune >= 0x30 && rune <= 0x39;
+bool _isNumberRune(int rune) =>
+    (rune >= 0x30 && rune <= 0x39) ||
+    // cifre arabo-indiche (AN) e relativi separatori decimale e delle migliaia
+    (rune >= 0x0660 && rune <= 0x0669) ||
+    rune == 0x066B ||
+    rune == 0x066C ||
+    // cifre arabo-indiche estese, usate in persiano e urdu (EN)
+    (rune >= 0x06F0 && rune <= 0x06F9);
 
 bool _isLtrRune(int rune) =>
     (rune >= 0x0041 && rune <= 0x005A) ||
