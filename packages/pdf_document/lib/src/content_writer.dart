@@ -84,15 +84,62 @@ String pdfVisualText(String text, PdfTextDirection direction) {
   }
   flush();
 
+  // I neutri (spazi, punteggiatura, parentesi) non hanno direzione propria:
+  // tra due parti da sinistra a destra restano da sinistra a destra, in ogni
+  // altro caso seguono la direzione del paragrafo, che qui e' da destra a
+  // sinistra (regole N1 e N2 dell'algoritmo bidi di Unicode). Prima restavano
+  // sempre fermi, cosi' una parentesi tra due parole ebraiche usciva girata.
+  for (var i = 0; i < runs.length; i++) {
+    if (runs[i].kind != _BidiKind.neutral) continue;
+    final before = i > 0 ? runs[i - 1].kind : null;
+    final after = i + 1 < runs.length ? runs[i + 1].kind : null;
+    final kind = before == _BidiKind.ltr && after == _BidiKind.ltr
+        ? _BidiKind.ltr
+        : _BidiKind.rtl;
+    runs[i] = _BidiRun(kind, runs[i].text);
+  }
+  // le parti vicine della stessa direzione si riordinano insieme
+  final merged = <_BidiRun>[];
+  for (final run in runs) {
+    if (merged.isNotEmpty && merged.last.kind == run.kind) {
+      merged[merged.length - 1] =
+          _BidiRun(run.kind, merged.last.text + run.text);
+    } else {
+      merged.add(run);
+    }
+  }
+
   final out = StringBuffer();
-  for (final run in runs.reversed) {
+  for (final run in merged.reversed) {
     out.write(run.kind == _BidiKind.rtl ? _reverseRunes(run.text) : run.text);
   }
   return out.toString();
 }
 
-String _reverseRunes(String text) =>
-    String.fromCharCodes(text.runes.toList().reversed);
+/// Rovescia l'ordine dei caratteri di una parte da destra a sinistra e
+/// specchia le parentesi: scritta al contrario, la parentesi aperta di
+/// "(ב)" va disegnata come chiusa e viceversa (regola L4 dell'algoritmo bidi).
+String _reverseRunes(String text) => String.fromCharCodes([
+      for (final rune in text.runes.toList().reversed) _mirrorRune(rune),
+    ]);
+
+int _mirrorRune(int rune) => switch (rune) {
+      0x28 => 0x29, // ( )
+      0x29 => 0x28,
+      0x5B => 0x5D, // [ ]
+      0x5D => 0x5B,
+      0x7B => 0x7D, // { }
+      0x7D => 0x7B,
+      0x3C => 0x3E, // < >
+      0x3E => 0x3C,
+      0xAB => 0xBB, // « »
+      0xBB => 0xAB,
+      0x2039 => 0x203A, // ‹ ›
+      0x203A => 0x2039,
+      0x27E8 => 0x27E9, // ⟨ ⟩
+      0x27E9 => 0x27E8,
+      _ => rune,
+    };
 
 enum _BidiKind { ltr, rtl, neutral }
 

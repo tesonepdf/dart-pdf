@@ -32,4 +32,23 @@ void main() {
     expect(pdfTextLooksRtl('١٢٣ $arabic'), isTrue);
     expect(pdfTextLooksRtl('١٢٣'), isFalse);
   });
+
+  test('le parentesi tra parole da destra a sinistra si specchiano', () {
+    const word = 'שלום';
+    final reversedWord = String.fromCharCodes(word.runes.toList().reversed);
+    // logico: parola ( parola ): nel disegno, da sinistra a destra, la
+    // parentesi chiusa logica sta a sinistra e va disegnata come "("
+    expect(pdfVisualText('$word ($word)', PdfTextDirection.rtl),
+        '($reversedWord) $reversedWord');
+  });
+
+  test('un neutro tra due parti da sinistra a destra resta da sinistra a '
+      'destra', () {
+    const word = 'שלום';
+    final reversedWord = String.fromCharCodes(word.runes.toList().reversed);
+    // abc, def tra due parole ebraiche: la virgola e lo spazio restano nel
+    // gruppo latino e non si rovesciano
+    expect(pdfVisualText('$word abc, def $word', PdfTextDirection.rtl),
+        '$reversedWord abc, def $reversedWord');
+  });
 }
