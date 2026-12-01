@@ -158,5 +158,7 @@ flutter:
     # Bundling the file the release was cut from is what keeps the notes and
     # the binary from drifting apart.
     - CHANGELOG.md
+    # La disposizione del menu (lib/menu_layout.dart): dove sta ogni voce.
+    - assets/menu_layout.json
     - web/favicon.png
     - web/icons/Icon-512.png

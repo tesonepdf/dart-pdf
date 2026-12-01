@@ -8,6 +8,7 @@ import 'app_log.dart';
 
 const _tokenKey = 'log_upload_token';
 const _folder = '/repos/note1977/note/contents/dart-pdf/log';
+const _menuFolder = '/repos/note1977/note/contents/dart-pdf/menu';
 
 /// Il token GitHub per inviare il Log, se e' gia' stato inserito.
 Future<String?> savedLogToken() async {
@@ -28,16 +29,37 @@ Future<void> saveLogToken(String? token) async {
 /// Carica il Log intero nel repo privato note1977/note, cartella dart-pdf/log,
 /// in un file che ha l'identificativo della build nel nome. Torna il nome del
 /// file; se GitHub rifiuta, lancia un errore con il motivo.
-Future<String> uploadLog(String token) async {
-  String two(int n) => n.toString().padLeft(2, '0');
+Future<String> uploadLog(String token) {
   final now = DateTime.now();
-  final stamp = '${now.year}${two(now.month)}${two(now.day)}-'
+  return _upload(
+    token,
+    _folder,
+    '${AppInfo.displayVersion}_${_stamp(now)}.txt',
+    'DartPDF ${AppInfo.displayVersion}\n'
+        'Inviato il ${now.toIso8601String()}\n\n${AppLog.instance.asText()}',
+  );
+}
+
+/// Carica l'elenco delle voci del menu ([json]) in note1977/note,
+/// dart-pdf/menu, per la pagina in cui si compone il menu. Torna il nome del
+/// file.
+Future<String> uploadMenuStructure(String token, String json) => _upload(
+      token,
+      _menuFolder,
+      'struttura-menu_${AppInfo.displayVersion}_${_stamp(DateTime.now())}.json',
+      json,
+    );
+
+String _stamp(DateTime now) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${now.year}${two(now.month)}${two(now.day)}-'
       '${two(now.hour)}${two(now.minute)}${two(now.second)}';
-  final name = '${AppInfo.displayVersion}_$stamp.txt';
-  final text = 'DartPDF ${AppInfo.displayVersion}\n'
-      'Inviato il ${now.toIso8601String()}\n\n${AppLog.instance.asText()}';
+}
+
+Future<String> _upload(
+    String token, String folder, String name, String text) async {
   final response = await http.put(
-    Uri.https('api.github.com', '$_folder/$name'),
+    Uri.https('api.github.com', '$folder/$name'),
     headers: {
       'Authorization': 'Bearer $token',
       'Accept': 'application/vnd.github+json',

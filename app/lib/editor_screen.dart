@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -19,6 +20,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'app_info.dart';
 import 'app_log.dart';
+import 'log_upload.dart';
+import 'menu_layout.dart';
 import 'performance_screen.dart';
 import 'update_details.dart';
 import 'app_log_dialog.dart';
@@ -652,6 +655,7 @@ class _EditorScreenState extends State<EditorScreen>
 
   @override
   void initState() {
+    unawaited(MenuLayout.load().then((layout) => _menuLayout = layout));
     super.initState();
     PdfAnnotationSnapshotClipboard.instance.addListener(_onLocalAnnotationCopy);
     BottomBarSetting.instance.load();
@@ -6755,6 +6759,13 @@ class _EditorScreenState extends State<EditorScreen>
       );
     }
     add(
+      plain('menu-send-structure', Icons.account_tree_outlined,
+          'Invia la struttura del menu al repo',
+          () => unawaited(_sendMenuStructure())),
+      'app',
+      section: 'Diagnostica',
+    );
+    add(
       plain('menu-performance', Icons.speed_outlined, 'Prestazioni',
           () => unawaited(showPerformance(context))),
       'app',
@@ -7237,7 +7248,7 @@ class _EditorScreenState extends State<EditorScreen>
       );
     }
 
-    return entries;
+    return _applyMenuLayout(entries);
   }
 
   Future<void> _openCommandPalette() async {
@@ -7908,6 +7919,168 @@ class _EditorScreenState extends State<EditorScreen>
       );
 
   /// Le macroaree del menu, nell'ordine in cui compaiono.
+  /// La disposizione del menu (assets/menu_layout.json): dove sta ogni voce.
+  /// Vuota finche' il file non si e' letto, e se il file non dice niente vale
+  /// quella del codice.
+  static MenuLayout _menuLayout = MenuLayout.empty;
+
+  /// Le macroarea nell'ordine del file; quelle che il file non nomina seguono
+  /// nell'ordine del codice.
+  static List<(String, String, IconData)> _orderedMenuAreas() {
+    final order = _menuLayout.areaOrder;
+    if (order.isEmpty) return _menuAreas;
+    int rank(String id) {
+      final i = order.indexOf(id);
+      return i < 0 ? order.length + _menuAreas.indexWhere((a) => a.$1 == id) : i;
+    }
+
+    return [..._menuAreas]..sort((a, b) => rank(a.$1).compareTo(rank(b.$1)));
+  }
+
+  /// L'ordine dei blocchi di una macroarea: quello del file se lo dice, altrimenti
+  /// quello del codice.
+  static List<String?> _sectionOrderOf(String area) =>
+      _menuLayout.sectionOrder(area) ??
+      _menuSectionOrder[area] ??
+      const <String?>[];
+
+  /// Applica il file di disposizione alle voci: una voce che il file nomina va
+  /// nella sua macroarea e nel suo blocco, nell'ordine scritto; le altre
+  /// restano dove le ha messe il codice, dopo quelle del file. Cambia anche il
+  /// percorso mostrato nella ricerca.
+  List<_MenuEntry> _applyMenuLayout(List<_MenuEntry> entries) {
+    final layout = _menuLayout;
+    if (layout.isEmpty) return entries;
+    final placed = <_MenuEntry>[];
+    for (final entry in entries) {
+      final place = layout.placeOf(entry.command.id);
+      final areaTitle = place == null ? null : _menuAreaTitles[place.area];
+      if (place == null || areaTitle == null) {
+        placed.add(entry);
+        continue;
+      }
+      final c = entry.command;
+      placed.add((
+        command: AppCommand(
+          id: c.id,
+          label: c.label,
+          icon: c.icon,
+          source: c.source,
+          run: c.run,
+          shortcut: c.shortcut,
+          subtitle: c.subtitle,
+          enabled: c.enabled,
+          disabledReason: c.disabledReason,
+          selected: c.selected,
+          searchTerms: c.searchTerms,
+          path: [
+            areaTitle,
+            if (place.section != null && place.section!.isNotEmpty)
+              place.section!,
+            c.label,
+          ],
+        ),
+        area: place.area,
+        section: place.section,
+        toggle: entry.toggle,
+      ));
+    }
+    final indexed = [for (var i = 0; i < placed.length; i++) (i, placed[i])];
+    int rankOf((int, _MenuEntry) e) =>
+        layout.placeOf(e.$2.command.id)?.rank ?? (1 << 30) + e.$1;
+    indexed.sort((a, b) => rankOf(a).compareTo(rankOf(b)));
+    return [for (final e in indexed) e.$2];
+  }
+
+  /// L'elenco di tutte le voci del menu, macroarea per macroarea e blocco per
+  /// blocco, in JSON: e' quello che la pagina di composizione mostra.
+  String _menuStructureJson() {
+    final entries = _commandEntries();
+    final areas = <Map<String, Object?>>[];
+    for (final (id, title, _) in _orderedMenuAreas()) {
+      final inArea = [
+        for (final e in entries)
+          if (e.area == id) e,
+      ];
+      final bySection = <String?, List<_MenuEntry>>{};
+      for (final e in inArea) {
+        (bySection[e.section] ??= []).add(e);
+      }
+      final order = _sectionOrderOf(id);
+      final keys = [
+        for (final k in order)
+          if (bySection.containsKey(k)) k,
+        for (final k in bySection.keys)
+          if (!order.contains(k)) k,
+      ];
+      areas.add({
+        'id': id,
+        'title': title,
+        'blocks': [
+          for (final k in keys)
+            {
+              'title': k,
+              'items': [
+                for (final e in bySection[k]!)
+                  {
+                    'id': e.command.id,
+                    'label': e.command.label,
+                    'toggle': e.toggle,
+                  },
+              ],
+            },
+        ],
+      });
+    }
+    return const JsonEncoder.withIndent(' ').convert({
+      'version': 1,
+      'build': AppInfo.displayVersion,
+      'areas': areas,
+    });
+  }
+
+  /// Invia l'elenco delle voci del menu al repo, per la pagina di composizione.
+  Future<void> _sendMenuStructure() async {
+    var token = await savedLogToken();
+    if (token == null) {
+      if (!mounted) return;
+      final controller = TextEditingController();
+      token = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Token GitHub'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            decoration: const InputDecoration(
+                hintText: 'Incolla il token (si chiede una sola volta)'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Annulla'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(controller.text),
+              child: const Text('Invia'),
+            ),
+          ],
+        ),
+      );
+      if (token == null || token.trim().isEmpty) return;
+      token = token.trim();
+      await saveLogToken(token);
+    }
+    try {
+      final name = await uploadMenuStructure(token, _menuStructureJson());
+      if (!mounted) return;
+      _toast('Struttura del menu inviata: $name');
+    } catch (e) {
+      if (!mounted) return;
+      _toast('Invio non riuscito: $e');
+    }
+  }
+
   static const _menuAreas = <(String, String, IconData)>[
     ('create', 'Crea', Icons.add_circle_outline),
     ('file', 'Apri e salva', Icons.folder_open_outlined),
@@ -8447,7 +8620,7 @@ class _EditorScreenState extends State<EditorScreen>
         if (e.command.enabled || e.command.disabledReason == null) e,
     ];
     final groups = <AppMenuGroup>[];
-    for (final (id, title, icon) in _menuAreas) {
+    for (final (id, title, icon) in _orderedMenuAreas()) {
       final inArea = [
         for (final e in entries)
           if (e.area == id) e,
@@ -8457,7 +8630,7 @@ class _EditorScreenState extends State<EditorScreen>
       for (final e in inArea) {
         (bySection[e.section] ??= []).add(e);
       }
-      final order = _menuSectionOrder[id] ?? const <String?>[];
+      final order = _sectionOrderOf(id);
       final keys = [
         for (final k in order)
           if (bySection.containsKey(k)) k,
