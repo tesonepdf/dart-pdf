@@ -8039,46 +8039,73 @@ class _EditorScreenState extends State<EditorScreen>
     });
   }
 
-  /// Invia l'elenco delle voci del menu al repo, per la pagina di composizione.
-  Future<void> _sendMenuStructure() async {
-    var token = await savedLogToken();
-    if (token == null) {
-      if (!mounted) return;
-      final controller = TextEditingController();
-      token = await showDialog<String>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Token GitHub'),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            decoration: const InputDecoration(
-                hintText: 'Incolla il token (si chiede una sola volta)'),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Annulla'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(controller.text),
-              child: const Text('Invia'),
+  /// Chiede il token GitHub per scrivere in note1977/note. [problem] e' il
+  /// motivo per cui lo richiede di nuovo, se il precedente e' stato rifiutato.
+  Future<String?> _askUploadToken({String? problem}) async {
+    final controller = TextEditingController();
+    final token = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Token GitHub'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (problem != null) ...[
+              Text(problem),
+              const SizedBox(height: 12),
+            ],
+            const Text('Incolla il token del repo delle note (note1977/note).'),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              decoration: const InputDecoration(hintText: 'ghp_…'),
             ),
           ],
         ),
-      );
-      if (token == null || token.trim().isEmpty) return;
-      token = token.trim();
-      await saveLogToken(token);
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Annulla'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(controller.text),
+            child: const Text('Invia'),
+          ),
+        ],
+      ),
+    );
+    final value = token?.trim();
+    return value == null || value.isEmpty ? null : value;
+  }
+
+  /// Invia l'elenco delle voci del menu al repo, per la pagina di composizione.
+  /// Se il token salvato viene rifiutato lo dimentica e ne chiede subito un
+  /// altro, una volta.
+  Future<void> _sendMenuStructure() async {
+    String? problem;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      var token = await savedLogToken();
+      if (token == null) {
+        if (!mounted) return;
+        token = await _askUploadToken(problem: problem);
+        if (token == null) return;
+        await saveLogToken(token);
+      }
+      try {
+        final name = await uploadMenuStructure(token, _menuStructureJson());
+        if (!mounted) return;
+        _toast('Struttura del menu inviata: $name');
+        return;
+      } on LogTokenRejected catch (e) {
+        problem = e.message;
+      } catch (e) {
+        if (!mounted) return;
+        _toast('Invio non riuscito: $e');
+        return;
+      }
     }
-    try {
-      final name = await uploadMenuStructure(token, _menuStructureJson());
-      if (!mounted) return;
-      _toast('Struttura del menu inviata: $name');
-    } catch (e) {
-      if (!mounted) return;
-      _toast('Invio non riuscito: $e');
-    }
+    if (mounted && problem != null) _toast(problem);
   }
 
   static const _menuAreas = <(String, String, IconData)>[

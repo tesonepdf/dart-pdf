@@ -10,6 +10,17 @@ const _tokenKey = 'log_upload_token';
 const _folder = '/repos/note1977/note/contents/dart-pdf/log';
 const _menuFolder = '/repos/note1977/note/contents/dart-pdf/menu';
 
+/// GitHub ha rifiutato il token per questo repo. Il token salvato e' gia' stato
+/// dimenticato.
+class LogTokenRejected implements Exception {
+  const LogTokenRejected(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// Il token GitHub per inviare il Log, se e' gia' stato inserito.
 Future<String?> savedLogToken() async {
   final prefs = await SharedPreferences.getInstance();
@@ -79,8 +90,17 @@ Future<String> _upload(
       reason = '${response.statusCode}: ${body['message']}';
     }
   } catch (_) {}
-  if (response.statusCode == 401 || response.statusCode == 403) {
+  // 401 e 403: token scaduto o senza permesso. 404: GitHub risponde cosi' anche
+  // quando il token non ha accesso al repo (per esempio quello di dart-pdf al
+  // posto di quello delle note). In tutti e tre i casi il token salvato non
+  // serve piu': si dimentica e se ne chiede uno nuovo.
+  if (response.statusCode == 401 ||
+      response.statusCode == 403 ||
+      response.statusCode == 404) {
     await saveLogToken(null);
+    throw LogTokenRejected(
+        'Il token non ha accesso a note1977/note (errore ${response.statusCode}). '
+        'Serve quello delle note.');
   }
   throw Exception(reason);
 }
