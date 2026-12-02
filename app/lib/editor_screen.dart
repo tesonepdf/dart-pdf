@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart' show ImagePicker;
 import 'package:pdf_document/pdf_document.dart';
 import 'package:pdf_graphics/pdf_graphics.dart' show pdfDocumentLooksScanned;
@@ -21,6 +22,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'app_info.dart';
 import 'app_log.dart';
 import 'log_upload.dart';
+import 'menu_composer.dart';
 import 'menu_layout.dart';
 import 'performance_screen.dart';
 import 'update_details.dart';
@@ -655,7 +657,10 @@ class _EditorScreenState extends State<EditorScreen>
 
   @override
   void initState() {
-    unawaited(MenuLayout.load().then((layout) => _menuLayout = layout));
+    unawaited(MenuLayout.load().then((layout) {
+      _menuLayout = layout;
+      return _pullMenuLayout();
+    }));
     super.initState();
     PdfAnnotationSnapshotClipboard.instance.addListener(_onLocalAnnotationCopy);
     BottomBarSetting.instance.load();
@@ -6759,11 +6764,10 @@ class _EditorScreenState extends State<EditorScreen>
       );
     }
     add(
-      plain('menu-send-structure', Icons.account_tree_outlined,
-          'Invia la struttura del menu al repo',
-          () => unawaited(_sendMenuStructure())),
+      plain('menu-composer', Icons.account_tree_outlined, 'Componi il menu',
+          () => unawaited(_openMenuComposer())),
       'app',
-      section: 'Diagnostica',
+      section: 'Menu',
     );
     add(
       plain('menu-performance', Icons.speed_outlined, 'Prestazioni',
@@ -7992,53 +7996,6 @@ class _EditorScreenState extends State<EditorScreen>
     return [for (final e in indexed) e.$2];
   }
 
-  /// L'elenco di tutte le voci del menu, macroarea per macroarea e blocco per
-  /// blocco, in JSON: e' quello che la pagina di composizione mostra.
-  String _menuStructureJson() {
-    final entries = _commandEntries();
-    final areas = <Map<String, Object?>>[];
-    for (final (id, title, _) in _orderedMenuAreas()) {
-      final inArea = [
-        for (final e in entries)
-          if (e.area == id) e,
-      ];
-      final bySection = <String?, List<_MenuEntry>>{};
-      for (final e in inArea) {
-        (bySection[e.section] ??= []).add(e);
-      }
-      final order = _sectionOrderOf(id);
-      final keys = [
-        for (final k in order)
-          if (bySection.containsKey(k)) k,
-        for (final k in bySection.keys)
-          if (!order.contains(k)) k,
-      ];
-      areas.add({
-        'id': id,
-        'title': title,
-        'blocks': [
-          for (final k in keys)
-            {
-              'title': k,
-              'items': [
-                for (final e in bySection[k]!)
-                  {
-                    'id': e.command.id,
-                    'label': e.command.label,
-                    'toggle': e.toggle,
-                  },
-              ],
-            },
-        ],
-      });
-    }
-    return const JsonEncoder.withIndent(' ').convert({
-      'version': 1,
-      'build': AppInfo.displayVersion,
-      'areas': areas,
-    });
-  }
-
   /// Chiede il token GitHub per scrivere in note1977/note. [problem] e' il
   /// motivo per cui lo richiede di nuovo, se il precedente e' stato rifiutato.
   Future<String?> _askUploadToken({String? problem}) async {
@@ -8079,33 +8036,108 @@ class _EditorScreenState extends State<EditorScreen>
     return value == null || value.isEmpty ? null : value;
   }
 
-  /// Invia l'elenco delle voci del menu al repo, per la pagina di composizione.
-  /// Se il token salvato viene rifiutato lo dimentica e ne chiede subito un
-  /// altro, una volta.
-  Future<void> _sendMenuStructure() async {
-    String? problem;
-    for (var attempt = 0; attempt < 2; attempt++) {
-      var token = await savedLogToken();
+  /// Le voci del menu di adesso, nel formato del compositore: macroarea per
+  /// macroarea e blocco per blocco, nell'ordine in cui il menu le mostra. Si
+  /// ricostruiscono ogni volta dal menu vero, quindi una funzione nuova compare
+  /// da sola, segnata "nuova" finche' non si salva.
+  List<MenuComposerArea> _composerAreas() {
+    final entries = _commandEntries();
+    final layout = _menuLayout;
+    return [
+      for (final (id, title, _) in _orderedMenuAreas())
+        () {
+          final bySection = <String?, List<_MenuEntry>>{};
+          for (final e in entries) {
+            if (e.area == id) (bySection[e.section] ??= []).add(e);
+          }
+          final order = _sectionOrderOf(id);
+          final keys = [
+            for (final k in order)
+              if (bySection.containsKey(k)) k,
+            for (final k in bySection.keys)
+              if (!order.contains(k)) k,
+          ];
+          return MenuComposerArea(id, title, [
+            for (final k in keys)
+              MenuComposerBlock(k, [
+                for (final e in bySection[k]!)
+                  MenuComposerItem(
+                    id: e.command.id,
+                    label: e.command.label,
+                    toggle: e.toggle,
+                    isNew: !layout.isEmpty &&
+                        layout.placeOf(e.command.id) == null,
+                  ),
+              ]),
+          ]);
+        }(),
+    ];
+  }
+
+  /// La schermata in cui si spostano le voci del menu.
+  Future<void> _openMenuComposer() => showMenuComposer(
+        context,
+        areas: _composerAreas(),
+        onSave: _saveMenuLayout,
+        onReset: _resetMenuLayout,
+      );
+
+  /// Applica e salva la disposizione composta: subito su questo dispositivo e,
+  /// se si ha il token, nel repo, cosi' gli altri dispositivi la prendono da
+  /// soli. Torna il messaggio da mostrare.
+  Future<String> _saveMenuLayout(String json) async {
+    final layout = MenuLayout.tryParse(json);
+    if (layout == null) throw Exception('disposizione non valida');
+    await MenuLayout.save(json);
+    _menuLayout = layout;
+    if (mounted) setState(() {});
+    final prefs = await SharedPreferences.getInstance();
+    var token = await savedLogToken();
+    if (token == null && !(prefs.getBool('menu_layout_no_sync') ?? false)) {
+      if (!mounted) return 'Salvato su questo dispositivo.';
+      token = await _askUploadToken();
       if (token == null) {
-        if (!mounted) return;
-        token = await _askUploadToken(problem: problem);
-        if (token == null) return;
-        await saveLogToken(token);
+        await prefs.setBool('menu_layout_no_sync', true);
+        return 'Salvato su questo dispositivo. Non lo mando al repo: sugli '
+            'altri dispositivi il menu resta com\'e\'.';
       }
-      try {
-        final name = await uploadMenuStructure(token, _menuStructureJson());
-        if (!mounted) return;
-        _toast('Struttura del menu inviata: $name');
-        return;
-      } on LogTokenRejected catch (e) {
-        problem = e.message;
-      } catch (e) {
-        if (!mounted) return;
-        _toast('Invio non riuscito: $e');
-        return;
-      }
+      await saveLogToken(token);
     }
-    if (mounted && problem != null) _toast(problem);
+    if (token == null) return 'Salvato su questo dispositivo.';
+    try {
+      await uploadMenuLayout(token, json);
+      return 'Salvato. Gli altri dispositivi lo prendono da soli all\'apertura.';
+    } on LogTokenRejected catch (e) {
+      return 'Salvato su questo dispositivo. ${e.message}';
+    } catch (e) {
+      return 'Salvato su questo dispositivo. Invio al repo non riuscito: $e';
+    }
+  }
+
+  /// Torna al menu dell'app su questo dispositivo.
+  Future<void> _resetMenuLayout() async {
+    await MenuLayout.reset();
+    _menuLayout = await MenuLayout.load();
+    if (mounted) setState(() {});
+  }
+
+  /// All'apertura, se si ha il token, prende dal repo la disposizione piu'
+  /// recente di quella di questo dispositivo: cosi' il menu e' lo stesso
+  /// ovunque senza fare niente. Non da' mai errori: senza rete o token
+  /// resta quella che c'e'.
+  Future<void> _pullMenuLayout() async {
+    try {
+      final token = await savedLogToken();
+      if (token == null) return;
+      final remote = await fetchMenuLayout(token);
+      if (remote == null) return;
+      final layout = MenuLayout.tryParse(remote);
+      if (layout == null || layout.savedAt == null) return;
+      final local = _menuLayout.savedAt;
+      if (local != null && layout.savedAt!.compareTo(local) <= 0) return;
+      await MenuLayout.save(remote);
+      _menuLayout = layout;
+    } catch (_) {}
   }
 
   static const _menuAreas = <(String, String, IconData)>[
@@ -8163,7 +8195,7 @@ class _EditorScreenState extends State<EditorScreen>
     'sign': [null, 'Firmare', 'Compilare moduli'],
     'export': [null, 'Immagini e testo', 'Word ed Excel', 'In un\'altra app'],
     'share': [null, 'Stampare', 'Inviare'],
-    'app': [null, 'Preferenze', 'Impostazioni', 'Novita\'', 'Diagnostica'],
+    'app': [null, 'Preferenze', 'Menu', 'Impostazioni', 'Novita\'', 'Diagnostica'],
   };
 
   /// Cosa apre ogni voce della barra in basso: Crea la schermata Crea,

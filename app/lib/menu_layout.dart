@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/services.dart' show AssetBundle, rootBundle;
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Dove sta una voce del menu secondo il file di disposizione.
 class MenuPlace {
@@ -31,10 +32,17 @@ class MenuPlace {
 ///     {"title": "Da zero", "items": ["scan-document"]}]}]}
 /// ```
 class MenuLayout {
-  const MenuLayout._(this._places, this.areaOrder, this._sections);
+  const MenuLayout._(this._places, this.areaOrder, this._sections,
+      {this.savedAt});
 
   /// Nessuna disposizione: vale quella del codice.
   static const MenuLayout empty = MenuLayout._({}, [], {});
+
+  /// Quando e' stata salvata (ISO 8601 in UTC), se il file lo dice: serve a
+  /// capire quale delle disposizioni di due dispositivi e' la piu' recente.
+  final String? savedAt;
+
+  static const _prefsKey = 'menu_layout';
 
   final Map<String, MenuPlace> _places;
 
@@ -76,15 +84,24 @@ class MenuLayout {
           }
         }
       }
-      return MenuLayout._(places, areaOrder, sections);
+      final savedAt = json['savedAt'];
+      return MenuLayout._(places, areaOrder, sections,
+          savedAt: savedAt is String ? savedAt : null);
     } catch (_) {
       return null;
     }
   }
 
-  /// Carica `assets/menu_layout.json`; senza file o con un file rovinato vale
-  /// la disposizione del codice.
+  /// La disposizione da usare: quella salvata sul dispositivo se c'e'
+  /// (composta dall'app), altrimenti `assets/menu_layout.json`; senza niente o
+  /// con un file rovinato vale quella del codice.
   static Future<MenuLayout> load({AssetBundle? bundle}) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_prefsKey);
+      final fromDevice = saved == null ? null : tryParse(saved);
+      if (fromDevice != null) return fromDevice;
+    } catch (_) {}
     try {
       final text =
           await (bundle ?? rootBundle).loadString('assets/menu_layout.json');
@@ -92,5 +109,17 @@ class MenuLayout {
     } catch (_) {
       return empty;
     }
+  }
+
+  /// Salva sul dispositivo la disposizione [json] (un file di disposizione).
+  static Future<void> save(String json) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefsKey, json);
+  }
+
+  /// Toglie la disposizione salvata sul dispositivo: torna quella dell'app.
+  static Future<void> reset() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_prefsKey);
   }
 }

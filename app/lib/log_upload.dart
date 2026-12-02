@@ -8,7 +8,6 @@ import 'app_log.dart';
 
 const _tokenKey = 'log_upload_token';
 const _folder = '/repos/note1977/note/contents/dart-pdf/log';
-const _menuFolder = '/repos/note1977/note/contents/dart-pdf/menu';
 
 /// GitHub ha rifiutato il token per questo repo. Il token salvato e' gia' stato
 /// dimenticato.
@@ -51,15 +50,78 @@ Future<String> uploadLog(String token) {
   );
 }
 
-/// Carica l'elenco delle voci del menu ([json]) in note1977/note,
-/// dart-pdf/menu, per la pagina in cui si compone il menu. Torna il nome del
-/// file.
-Future<String> uploadMenuStructure(String token, String json) => _upload(
-      token,
-      _menuFolder,
-      'struttura-menu_${AppInfo.displayVersion}_${_stamp(DateTime.now())}.json',
-      json,
-    );
+const _menuLayoutPath = '/repos/note1977/note/contents/dart-pdf/menu/menu-layout.json';
+
+/// Scrive la disposizione del menu ([json]) in note1977/note,
+/// dart-pdf/menu/menu-layout.json, cosi' gli altri dispositivi la prendono.
+/// Se il file c'e' gia' lo sostituisce.
+Future<void> uploadMenuLayout(String token, String json) async {
+  final headers = {
+    'Authorization': 'Bearer $token',
+    'Accept': 'application/vnd.github+json',
+  };
+  String? sha;
+  final existing = await http.get(Uri.https('api.github.com', _menuLayoutPath),
+      headers: headers);
+  if (existing.statusCode == 200) {
+    final body = jsonDecode(existing.body);
+    if (body is Map && body['sha'] is String) sha = body['sha'] as String;
+  } else if (existing.statusCode == 401 ||
+      existing.statusCode == 403 ||
+      existing.statusCode == 404 && await _repoUnreachable(headers)) {
+    await saveLogToken(null);
+    throw const LogTokenRejected(
+        'Il token non ha accesso a note1977/note. Serve quello delle note.');
+  }
+  final response = await http.put(
+    Uri.https('api.github.com', _menuLayoutPath),
+    headers: {...headers, 'Content-Type': 'application/json'},
+    body: jsonEncode({
+      'message': 'Disposizione del menu',
+      'content': base64Encode(utf8.encode(json)),
+      'branch': 'main',
+      if (sha != null) 'sha': sha,
+    }),
+  );
+  if (response.statusCode != 200 && response.statusCode != 201) {
+    if (response.statusCode == 401 ||
+        response.statusCode == 403 ||
+        response.statusCode == 404) {
+      await saveLogToken(null);
+      throw const LogTokenRejected(
+          'Il token non ha accesso a note1977/note. Serve quello delle note.');
+    }
+    throw Exception('errore ${response.statusCode}');
+  }
+}
+
+/// Un 404 sul file della disposizione puo' voler dire "file non ancora
+/// creato" oppure "token senza accesso al repo": si distingue guardando il
+/// repo.
+Future<bool> _repoUnreachable(Map<String, String> headers) async {
+  final repo = await http.get(
+      Uri.https('api.github.com', '/repos/note1977/note'),
+      headers: headers);
+  return repo.statusCode != 200;
+}
+
+/// La disposizione del menu salvata nel repo, o null se non c'e' ancora o non
+/// si riesce a leggere (rete, token): chi la chiama lo tratta come "niente di
+/// nuovo".
+Future<String?> fetchMenuLayout(String token) async {
+  try {
+    final response = await http.get(
+      Uri.https('api.github.com', _menuLayoutPath),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Accept': 'application/vnd.github.raw',
+      },
+    ).timeout(const Duration(seconds: 8));
+    return response.statusCode == 200 ? utf8.decode(response.bodyBytes) : null;
+  } catch (_) {
+    return null;
+  }
+}
 
 String _stamp(DateTime now) {
   String two(int n) => n.toString().padLeft(2, '0');
