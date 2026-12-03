@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'app_info.dart';
 import 'app_log_dialog.dart';
+import 'statistiche_screen.dart';
 import 'bottom_bar_setting.dart';
 import 'build_check.dart';
 import 'save_folder.dart';
@@ -377,6 +378,16 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                           'Cosa e\' andato bene e cosa no, con la spiegazione'),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => showAppLog(context),
+                    ),
+                    ListTile(
+                      key: const ValueKey('settings-statistiche'),
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.bar_chart_outlined),
+                      title: const Text('Statistiche GitHub'),
+                      subtitle: const Text(
+                          'Stelle, visualizzazioni e cloni del repo'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => showStatistiche(context),
                     ),
                     ListTile(
                       key: const ValueKey('settings-performance'),
