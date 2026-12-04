@@ -6191,7 +6191,7 @@ class _EditorScreenState extends State<EditorScreen>
         title: l.editorMenuNewWindow,
         shortcut: _menuShortcut('N', shift: true),
         unavailableReason: widget.onNewWindow == null
-            ? 'Non disponibile su questo sistema'
+            ? 'Non disponibile qui'
             : null,
         run: _newWindow,
       ),
@@ -6463,7 +6463,7 @@ class _EditorScreenState extends State<EditorScreen>
         id: 'photo-size',
         requiresDocument: true,
         unavailableReason: _active?.sourcePhoto == null
-            ? 'Solo per i documenti creati da una foto'
+            ? 'Solo per le foto'
             : null,
         icon: Icons.straighten,
         title: 'Misura della foto…',
@@ -6524,7 +6524,7 @@ class _EditorScreenState extends State<EditorScreen>
         id: 'open-without-ocr',
         requiresDocument: true,
         unavailableReason: _active?.preOcrBytes == null
-            ? 'Solo dopo un OCR che ha tenuto l\'originale'
+            ? 'Solo dopo un OCR'
             : null,
         icon: Icons.image_outlined,
         title: 'Apri originale senza OCR',

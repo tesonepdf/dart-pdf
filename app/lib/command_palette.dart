@@ -479,10 +479,16 @@ class _CommandRow extends StatelessWidget {
                   ),
                   if (trailing != null) ...[
                     const SizedBox(width: 12),
-                    Text(
-                      trailing,
-                      style: TextStyle(
-                          fontSize: 11.5, color: scheme.onSurfaceVariant),
+                    // Un motivo lungo non deve far traboccare la riga.
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 150),
+                      child: Text(
+                        trailing,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 11.5, color: scheme.onSurfaceVariant),
+                      ),
                     ),
                   ],
                   if (command.path.length > 1)
