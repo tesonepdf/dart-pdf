@@ -123,6 +123,59 @@ Future<String?> fetchMenuLayout(String token) async {
   }
 }
 
+/// Com'e' andata la lettura della disposizione dal repo.
+enum MenuFetchKind {
+  /// Letta: il testo e' in [MenuFetch.body].
+  found,
+
+  /// Il repo risponde ma il file non c'e' ancora.
+  missing,
+
+  /// Il token non ha accesso al repo delle note.
+  rejected,
+
+  /// Rete o GitHub non raggiungibili.
+  failed,
+}
+
+class MenuFetch {
+  const MenuFetch(this.kind, [this.body]);
+
+  final MenuFetchKind kind;
+  final String? body;
+}
+
+/// Come [fetchMenuLayout], ma dice anche perche' non e' riuscita: serve al
+/// pulsante "Sincronizza ora" e all'avviso prima di sovrascrivere.
+Future<MenuFetch> fetchMenuLayoutChecked(String token) async {
+  try {
+    final headers = {
+      'Authorization': 'Bearer $token',
+      'Accept': 'application/vnd.github.raw',
+    };
+    final response = await http
+        .get(Uri.https('api.github.com', _menuLayoutPath), headers: headers)
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode == 200) {
+      return MenuFetch(
+          MenuFetchKind.found, utf8.decode(response.bodyBytes));
+    }
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      return const MenuFetch(MenuFetchKind.rejected);
+    }
+    if (response.statusCode == 404) {
+      // 404: file non ancora creato, oppure token senza accesso al repo.
+      return await _repoUnreachable(
+              {...headers, 'Accept': 'application/vnd.github+json'})
+          ? const MenuFetch(MenuFetchKind.rejected)
+          : const MenuFetch(MenuFetchKind.missing);
+    }
+    return const MenuFetch(MenuFetchKind.failed);
+  } catch (_) {
+    return const MenuFetch(MenuFetchKind.failed);
+  }
+}
+
 String _stamp(DateTime now) {
   String two(int n) => n.toString().padLeft(2, '0');
   return '${now.year}${two(now.month)}${two(now.day)}-'

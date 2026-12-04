@@ -105,6 +105,16 @@ List<MenuComposerArea> _copy(List<MenuComposerArea> areas) => [
             icon: a.icon),
     ];
 
+/// Esito di una sincronizzazione: il messaggio da mostrare e se la
+/// disposizione di questo dispositivo e' cambiata.
+typedef MenuSyncResult = ({String message, bool applied});
+
+/// Le voci di adesso, per ricaricare la schermata dopo una sincronizzazione.
+typedef MenuComposerCurrent = ({
+  List<MenuComposerArea> areas,
+  Set<String> deleted,
+});
+
 /// Apre la schermata in cui si spostano le voci del menu. [areas] sono le voci
 /// di adesso (quelle vere, nuove comprese). [onSave] riceve il file di
 /// disposizione, lo applica e lo salva, e torna il messaggio da mostrare.
@@ -115,10 +125,24 @@ Future<void> showMenuComposer(
   required Future<String> Function(String json) onSave,
   required Future<void> Function() onReset,
   Set<String> deleted = const {},
+  Future<MenuSyncResult> Function()? onSync,
+  Future<MenuSyncResult> Function()? onConnect,
+  Future<String> Function()? onStatus,
+  Future<String?> Function()? onCheckRemoteNewer,
+  MenuComposerCurrent Function()? current,
 }) =>
     Navigator.of(context).push<void>(MaterialPageRoute<void>(
       builder: (context) => MenuComposerScreen(
-          areas: areas, onSave: onSave, onReset: onReset, deleted: deleted),
+        areas: areas,
+        onSave: onSave,
+        onReset: onReset,
+        deleted: deleted,
+        onSync: onSync,
+        onConnect: onConnect,
+        onStatus: onStatus,
+        onCheckRemoteNewer: onCheckRemoteNewer,
+        current: current,
+      ),
     ));
 
 class MenuComposerScreen extends StatefulWidget {
@@ -128,7 +152,29 @@ class MenuComposerScreen extends StatefulWidget {
     required this.onSave,
     required this.onReset,
     this.deleted = const {},
+    this.onSync,
+    this.onConnect,
+    this.onStatus,
+    this.onCheckRemoteNewer,
+    this.current,
   });
+
+  /// "Sincronizza ora": confronta col repo e prende la disposizione piu'
+  /// recente. Senza, la riga di sincronizzazione non compare.
+  final Future<MenuSyncResult> Function()? onSync;
+
+  /// "Collega questo dispositivo": chiede il token e sincronizza.
+  final Future<MenuSyncResult> Function()? onConnect;
+
+  /// La riga di stato: collegato o no, e di quando e' la disposizione.
+  final Future<String> Function()? onStatus;
+
+  /// Prima di salvare: la frase che dice che il repo ha una disposizione piu'
+  /// nuova, o null se non c'e'.
+  final Future<String?> Function()? onCheckRemoteNewer;
+
+  /// Le voci di adesso, per ricaricare dopo una sincronizzazione.
+  final MenuComposerCurrent Function()? current;
 
   /// Le macroaree del codice gia' eliminate nel file di disposizione.
   final Set<String> deleted;
@@ -148,6 +194,80 @@ class _MenuComposerScreenState extends State<MenuComposerScreen> {
   String? _selected;
   bool _dirty = false;
   bool _saving = false;
+  bool _syncing = false;
+  String _status = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshStatus();
+  }
+
+  Future<void> _refreshStatus() async {
+    final read = widget.onStatus;
+    if (read == null) return;
+    String text;
+    try {
+      text = await read();
+    } catch (_) {
+      text = '';
+    }
+    if (mounted) setState(() => _status = text);
+  }
+
+  /// Ricarica la schermata dalle voci di adesso (dopo aver preso la
+  /// disposizione del repo): le modifiche non salvate si perdono.
+  void _reloadFromApp() {
+    final now = widget.current?.call();
+    if (now == null) return;
+    setState(() {
+      _areas = _copy(now.areas);
+      _deleted = {...now.deleted};
+      _history.clear();
+      _selected = null;
+      _dirty = false;
+    });
+  }
+
+  /// Esegue una sincronizzazione o un collegamento e mostra l'esito.
+  Future<void> _runSync(Future<MenuSyncResult> Function() action,
+      {bool confirmed = false}) async {
+    if (_syncing) return;
+    if (_dirty && !confirmed) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Ci sono modifiche non salvate'),
+          content: const Text(
+              'Se sul repo c\'e\' una disposizione piu\' nuova, prende il suo '
+              'posto e le tue modifiche non salvate si perdono.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Annulla'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Continua'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    setState(() => _syncing = true);
+    MenuSyncResult result;
+    try {
+      result = await action();
+    } catch (e) {
+      result = (message: 'Sincronizzazione non riuscita: $e', applied: false);
+    }
+    if (!mounted) return;
+    setState(() => _syncing = false);
+    if (result.applied) _reloadFromApp();
+    await _refreshStatus();
+    if (mounted) _say(result.message);
+  }
 
   // ---- posizione di una voce ----
 
@@ -517,6 +637,42 @@ class _MenuComposerScreenState extends State<MenuComposerScreen> {
   Future<void> _save() async {
     if (_saving) return;
     setState(() => _saving = true);
+    // Se sul repo c'e' una disposizione piu' nuova della tua, si avvisa prima
+    // di sostituirla.
+    final newer = await widget.onCheckRemoteNewer?.call();
+    if (newer != null) {
+      if (!mounted) return;
+      final choice = await showDialog<int>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Il repo ha una versione piu\' nuova'),
+          content: Text(newer),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(0),
+              child: const Text('Annulla'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(1),
+              child: const Text('Prendi quella del repo'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(2),
+              child: const Text('Sostituisci con la mia'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      if (choice != 2) {
+        setState(() => _saving = false);
+        if (choice == 1) {
+          final sync = widget.onSync;
+          if (sync != null) await _runSync(sync, confirmed: true);
+        }
+        return;
+      }
+    }
     String message;
     try {
       message =
@@ -791,6 +947,41 @@ class _MenuComposerScreenState extends State<MenuComposerScreen> {
     );
   }
 
+  /// Lo stato della sincronizzazione tra dispositivi e i due pulsanti.
+  Widget _syncCard() {
+    return Card(
+      margin: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(
+            _status.isEmpty ? 'Menu uguale su tutti i dispositivi' : _status,
+            key: const ValueKey('composer-sync-status'),
+          ),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 4, children: [
+            if (widget.onSync != null)
+              FilledButton.tonalIcon(
+                key: const ValueKey('composer-sync-now'),
+                onPressed:
+                    _syncing ? null : () => _runSync(widget.onSync!),
+                icon: const Icon(Icons.sync),
+                label: Text(_syncing ? 'Sincronizzo…' : 'Sincronizza ora'),
+              ),
+            if (widget.onConnect != null)
+              OutlinedButton.icon(
+                key: const ValueKey('composer-connect'),
+                onPressed:
+                    _syncing ? null : () => _runSync(widget.onConnect!),
+                icon: const Icon(Icons.link),
+                label: const Text('Collega questo dispositivo'),
+              ),
+          ]),
+        ]),
+      ),
+    );
+  }
+
   Widget? _selectionBar() {
     final id = _selected;
     final at = id == null ? null : _find(id);
@@ -874,6 +1065,8 @@ class _MenuComposerScreenState extends State<MenuComposerScreen> {
               'Le voci "nuove" sono arrivate dopo l\'ultimo salvataggio.',
             ),
           ),
+          if (widget.onSync != null || widget.onConnect != null)
+            _syncCard(),
           for (var i = 0; i < _areas.length; i++) _areaView(i),
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),

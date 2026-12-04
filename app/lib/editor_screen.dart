@@ -1141,6 +1141,13 @@ class _EditorScreenState extends State<EditorScreen>
     super.didChangeAppLifecycleState(state);
     if (state == AppLifecycleState.resumed && widget.ownsApplicationSession) {
       _recoverOcr();
+      // Un cambio al menu fatto su un altro dispositivo arriva qui senza
+      // riaprire l'app (al massimo ogni 30 secondi).
+      final lastPull = _lastMenuPull;
+      if (lastPull == null ||
+          DateTime.now().difference(lastPull) > const Duration(seconds: 30)) {
+        unawaited(_pullMenuLayout());
+      }
       if (defaultTargetPlatform == TargetPlatform.android &&
           _updates.autoCheckAllowed(resume: true)) {
         unawaited(_updates.checkForUpdates(force: true));
@@ -8125,6 +8132,11 @@ class _EditorScreenState extends State<EditorScreen>
         deleted: _menuLayout.deleted,
         onSave: _saveMenuLayout,
         onReset: _resetMenuLayout,
+        onSync: _syncMenuNow,
+        onConnect: _connectMenuDevice,
+        onStatus: _menuSyncStatus,
+        onCheckRemoteNewer: _menuRemoteNewer,
+        current: () => (areas: _composerAreas(), deleted: _menuLayout.deleted),
       );
 
   /// Applica e salva la disposizione composta: subito su questo dispositivo e,
@@ -8166,23 +8178,179 @@ class _EditorScreenState extends State<EditorScreen>
     if (mounted) setState(() {});
   }
 
-  /// All'apertura, se si ha il token, prende dal repo la disposizione piu'
-  /// recente di quella di questo dispositivo: cosi' il menu e' lo stesso
-  /// ovunque senza fare niente. Non da' mai errori: senza rete o token
-  /// resta quella che c'e'.
+  /// Quando si e' guardato l'ultima volta il repo: serve a non rifarlo a ogni
+  /// ritorno in primo piano.
+  DateTime? _lastMenuPull;
+
+  /// Data e ora di un salvataggio della disposizione, nell'ora del dispositivo.
+  String _menuStamp(String? iso) {
+    final t = iso == null ? null : DateTime.tryParse(iso)?.toLocal();
+    if (t == null) return 'data sconosciuta';
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(t.day)}/${two(t.month)} ${two(t.hour)}:${two(t.minute)}';
+  }
+
+  /// Confronta la disposizione del repo con quella di questo dispositivo e
+  /// prende la piu' recente. Torna il messaggio da mostrare, se ha cambiato
+  /// qualcosa e se il token e' stato rifiutato.
+  Future<({String message, bool applied, bool rejected})>
+      _syncMenuLayout() async {
+    final token = await savedLogToken();
+    if (token == null) {
+      return (
+        message: 'Questo dispositivo non e\' collegato: serve il token.',
+        applied: false,
+        rejected: false,
+      );
+    }
+    final fetched = await fetchMenuLayoutChecked(token);
+    switch (fetched.kind) {
+      case MenuFetchKind.rejected:
+        return (
+          message: 'Il token non ha accesso a note1977/note. '
+              'Collega di nuovo il dispositivo con quello delle note.',
+          applied: false,
+          rejected: true,
+        );
+      case MenuFetchKind.failed:
+        return (
+          message: 'Non riesco a raggiungere il repo (rete o GitHub). Riprova.',
+          applied: false,
+          rejected: false,
+        );
+      case MenuFetchKind.missing:
+        return (
+          message: 'Sul repo non c\'e\' ancora nessuna disposizione: '
+              'premi Salva per crearla.',
+          applied: false,
+          rejected: false,
+        );
+      case MenuFetchKind.found:
+        break;
+    }
+    final raw = fetched.body!;
+    final remote = MenuLayout.tryParse(raw);
+    final remoteAt = remote?.savedAt;
+    if (remote == null || remoteAt == null) {
+      return (
+        message: 'Il file sul repo non e\' una disposizione valida.',
+        applied: false,
+        rejected: false,
+      );
+    }
+    final local = _menuLayout.savedAt;
+    if (local == null || remoteAt.compareTo(local) > 0) {
+      await MenuLayout.save(raw);
+      _menuLayout = remote;
+      if (mounted) setState(() {});
+      return (
+        message: 'Aggiornato: presa la disposizione del repo, salvata il '
+            '${_menuStamp(remoteAt)}.',
+        applied: true,
+        rejected: false,
+      );
+    }
+    if (remoteAt == local) {
+      return (
+        message: 'Gia\' allineato: disposizione del ${_menuStamp(local)}.',
+        applied: false,
+        rejected: false,
+      );
+    }
+    return (
+      message: 'Questo dispositivo ha una disposizione piu\' nuova di quella '
+          'sul repo (${_menuStamp(local)} contro ${_menuStamp(remoteAt)}): '
+          'premi Salva per mandarla.',
+      applied: false,
+      rejected: false,
+    );
+  }
+
+  /// Dopo l'apertura e al ritorno in primo piano, se si ha il token, prende
+  /// dal repo la disposizione piu' recente: il menu e' lo stesso ovunque senza
+  /// fare niente. Non da' mai errori: senza rete o token resta quella che c'e'.
   Future<void> _pullMenuLayout() async {
+    _lastMenuPull = DateTime.now();
+    try {
+      await _syncMenuLayout();
+    } catch (_) {}
+  }
+
+  /// Il pulsante "Sincronizza ora" del compositore.
+  Future<({String message, bool applied})> _syncMenuNow() async {
+    _lastMenuPull = DateTime.now();
+    try {
+      final r = await _syncMenuLayout();
+      return (message: r.message, applied: r.applied);
+    } catch (e) {
+      return (message: 'Sincronizzazione non riuscita: $e', applied: false);
+    }
+  }
+
+  /// "Collega questo dispositivo": chiede il token delle note, lo salva e
+  /// sincronizza subito.
+  Future<({String message, bool applied})> _connectMenuDevice() async {
+    final token = await _askUploadToken();
+    if (token == null) {
+      return (message: 'Collegamento annullato.', applied: false);
+    }
+    await saveLogToken(token);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('menu_layout_no_sync', false);
+    try {
+      final r = await _syncMenuLayout();
+      if (r.rejected) {
+        await saveLogToken(null);
+        return (
+          message: 'Il token non ha accesso a note1977/note e non e\' stato '
+              'salvato: serve quello delle note.',
+          applied: false,
+        );
+      }
+      return (
+        message: 'Dispositivo collegato. ${r.message}',
+        applied: r.applied,
+      );
+    } catch (e) {
+      return (message: 'Collegamento non riuscito: $e', applied: false);
+    }
+  }
+
+  /// La riga di stato del compositore: collegato o no, e di quando e' la
+  /// disposizione di questo dispositivo.
+  Future<String> _menuSyncStatus() async {
+    final token = await savedLogToken();
+    final saved = _menuLayout.savedAt;
+    final mine = saved == null
+        ? 'nessuna disposizione salvata'
+        : 'disposizione del ${_menuStamp(saved)}';
+    return token == null
+        ? 'Dispositivo non collegato · $mine'
+        : 'Dispositivo collegato · $mine';
+  }
+
+  /// Prima di salvare: se sul repo c'e' una disposizione piu' nuova di quella
+  /// di questo dispositivo, torna la frase che lo dice; altrimenti null. Con
+  /// rete o token che non vanno non blocca mai il salvataggio.
+  Future<String?> _menuRemoteNewer() async {
     try {
       final token = await savedLogToken();
-      if (token == null) return;
-      final remote = await fetchMenuLayout(token);
-      if (remote == null) return;
-      final layout = MenuLayout.tryParse(remote);
-      if (layout == null || layout.savedAt == null) return;
+      if (token == null) return null;
+      final fetched = await fetchMenuLayoutChecked(token);
+      if (fetched.kind != MenuFetchKind.found) return null;
+      final remoteAt = MenuLayout.tryParse(fetched.body!)?.savedAt;
+      if (remoteAt == null) return null;
       final local = _menuLayout.savedAt;
-      if (local != null && layout.savedAt!.compareTo(local) <= 0) return;
-      await MenuLayout.save(remote);
-      _menuLayout = layout;
-    } catch (_) {}
+      if (local != null && remoteAt.compareTo(local) <= 0) return null;
+      final mine = local == null
+          ? 'questo dispositivo non l\'ha mai salvata'
+          : 'questa e\' del ${_menuStamp(local)}';
+      return 'Sul repo c\'e\' una disposizione salvata il '
+          '${_menuStamp(remoteAt)}, piu\' nuova della tua ($mine). '
+          'Salvando la sostituisci.';
+    } catch (_) {
+      return null;
+    }
   }
 
   static const _menuAreas = <(String, String, IconData)>[
