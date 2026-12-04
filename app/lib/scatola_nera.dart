@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -12,7 +11,8 @@ import 'app_log.dart';
 // leggero. Registra: avvio, primo/secondo piano e chiusura, le pagine e le
 // finestre aperte e chiuse, il NOME del pulsante toccato e l'ID del dispositivo.
 // NON registra mai: coordinate dei tocchi, testo scritto nei campi, scorrimenti.
-// Le tracce si raccolgono in memoria e si scrivono tutte insieme.
+// Ogni traccia entra subito nel Log (nessun timer): se l'app si chiude di colpo
+// non si perde niente. AppLog riunisce le scritture su disco.
 
 /// ID breve e leggibile del dispositivo, es. D-BSPEHL.
 String nuovoIdDispositivo(math.Random random) {
@@ -166,11 +166,8 @@ class ScatolaNera with WidgetsBindingObserver {
   static final ScatolaNera instance = ScatolaNera._();
 
   static const _chiaveDispositivo = 'dart_pdf_editor_app.device_id_v1';
-  static const _ritardoScrittura = Duration(seconds: 4);
 
-  final List<AppLogEntry> _buffer = [];
   final Map<int, _Premuto> _premuti = {};
-  Timer? _timer;
   bool _installata = false;
   String _ultimoTocco = '';
   DateTime _ultimoToccoOra = DateTime.fromMillisecondsSinceEpoch(0);
@@ -195,26 +192,17 @@ class ScatolaNera with WidgetsBindingObserver {
     traccia('Ciclo di vita', 'Avvio app (nuova sessione)');
   }
 
-  /// Aggiunge una traccia; si scrive nel Log dopo pochi secondi, tutte insieme.
+  /// Aggiunge una traccia al Log (subito).
   void traccia(String categoria, String testo) {
-    _buffer.add(AppLogEntry(
-      time: DateTime.now(),
-      level: AppLogLevel.info,
-      context: 'Traccia · $categoria',
-      message: testo,
-      device: AppLog.instance.deviceId,
-    ));
-    _timer ??= Timer(_ritardoScrittura, svuota);
-  }
-
-  /// Scrive subito nel Log le tracce in attesa.
-  void svuota() {
-    _timer?.cancel();
-    _timer = null;
-    if (_buffer.isEmpty) return;
-    final voci = List<AppLogEntry>.of(_buffer);
-    _buffer.clear();
-    AppLog.instance.addBatch(voci);
+    AppLog.instance.addBatch([
+      AppLogEntry(
+        time: DateTime.now(),
+        level: AppLogLevel.info,
+        context: 'Traccia · $categoria',
+        message: testo,
+        device: AppLog.instance.deviceId,
+      ),
+    ]);
   }
 
   @override
@@ -227,10 +215,6 @@ class ScatolaNera with WidgetsBindingObserver {
       AppLifecycleState.detached => 'App in chiusura',
     };
     traccia('Ciclo di vita', testo);
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached) {
-      svuota();
-    }
   }
 
   void _alPuntatore(PointerEvent e) {

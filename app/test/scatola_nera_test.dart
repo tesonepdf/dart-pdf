@@ -117,7 +117,6 @@ void main() {
     final log = AppLog.instance..clear();
     final nera = ScatolaNera.instance;
     await nera.install();
-    nera.svuota();
     log.clear();
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
@@ -133,7 +132,6 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('campo')));
     await tester.pump();
-    nera.svuota();
     final tocchi = [
       for (final e in log.entries)
         if (e.context == 'Traccia · Tocco') e.message
