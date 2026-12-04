@@ -240,19 +240,52 @@ class _MenuComposerScreenState extends State<MenuComposerScreen> {
     });
   }
 
+  /// Mette [block] in [to], in cima o in fondo. Se la macroarea ha gia' un
+  /// blocco con lo stesso nome, le voci si uniscono a quello.
+  void _placeBlock(MenuComposerArea to, MenuComposerBlock block,
+      {required bool atEnd}) {
+    final same = to.blocks.indexWhere((b) => b.title == block.title);
+    if (same >= 0) {
+      to.blocks[same].items.addAll(block.items);
+    } else if (atEnd) {
+      to.blocks.add(block);
+    } else {
+      to.blocks.insert(0, block);
+    }
+    _open.add(to.id);
+  }
+
+  /// Se il blocco si puo' spostare di un posto: dentro la macroarea, oppure
+  /// nella macroarea vicina quando e' il primo o l'ultimo.
+  bool _canMoveBlock(MenuComposerArea area, int index, int delta) {
+    final areaIndex = _areas.indexWhere((a) => identical(a, area));
+    if (delta < 0) return index > 0 || areaIndex > 0;
+    return index < area.blocks.length - 1 || areaIndex < _areas.length - 1;
+  }
+
   void _moveBlock(MenuComposerArea area, int index, int delta) {
     final to = index + delta;
-    if (to < 0 || to >= area.blocks.length) return;
+    if (to >= 0 && to < area.blocks.length) {
+      _change(() {
+        final block = area.blocks.removeAt(index);
+        area.blocks.insert(to, block);
+      });
+      return;
+    }
+    // Il primo blocco sale in fondo alla macroarea di prima, l'ultimo scende
+    // in cima a quella dopo.
+    final areaIndex = _areas.indexWhere((a) => identical(a, area));
+    final next = areaIndex + delta;
+    if (areaIndex < 0 || next < 0 || next >= _areas.length) return;
     _change(() {
       final block = area.blocks.removeAt(index);
-      area.blocks.insert(to, block);
+      _placeBlock(_areas[next], block, atEnd: delta < 0);
     });
   }
 
   void _moveBlockToArea(MenuComposerArea from, int index, MenuComposerArea to) {
     _change(() {
-      to.blocks.add(from.blocks.removeAt(index));
-      _open.add(to.id);
+      _placeBlock(to, from.blocks.removeAt(index), atEnd: true);
     });
   }
 
@@ -632,16 +665,20 @@ class _MenuComposerScreenState extends State<MenuComposerScreen> {
           ),
           Text('${block.items.length}'),
           IconButton(
-            tooltip: 'Sposta su il blocco',
+            key: ValueKey('composer-block-up-${area.id}-$index'),
+            tooltip: 'Sposta su il blocco (il primo sale nella macroarea prima)',
             icon: const Icon(Icons.arrow_upward, size: 20),
-            onPressed: index == 0 ? null : () => _moveBlock(area, index, -1),
+            onPressed: _canMoveBlock(area, index, -1)
+                ? () => _moveBlock(area, index, -1)
+                : null,
           ),
           IconButton(
-            tooltip: 'Sposta giù il blocco',
+            key: ValueKey('composer-block-down-${area.id}-$index'),
+            tooltip: 'Sposta giù il blocco (l\'ultimo scende nella macroarea dopo)',
             icon: const Icon(Icons.arrow_downward, size: 20),
-            onPressed: index == area.blocks.length - 1
-                ? null
-                : () => _moveBlock(area, index, 1),
+            onPressed: _canMoveBlock(area, index, 1)
+                ? () => _moveBlock(area, index, 1)
+                : null,
           ),
           IconButton(
             tooltip: 'Sposta il blocco in un\'altra macroarea',
@@ -830,7 +867,9 @@ class _MenuComposerScreenState extends State<MenuComposerScreen> {
             child: Text(
               'Ogni voce ha le frecce Su e Giù e il tasto per spostarla in un '
               'altro blocco. Oppure tienila premuta e trascinala su un\'altra voce. '
-              'Le frecce dei blocchi e delle macroaree spostano anche quelli. '
+              'Le frecce dei blocchi e delle macroaree spostano anche quelli: '
+              'il primo blocco sale nella macroarea prima, l\'ultimo scende '
+              'in quella dopo. '
               'Il cestino elimina un blocco o una macroarea solo se sono vuoti. '
               'Le voci "nuove" sono arrivate dopo l\'ultimo salvataggio.',
             ),
