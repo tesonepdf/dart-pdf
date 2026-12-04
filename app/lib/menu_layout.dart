@@ -18,6 +18,19 @@ class MenuPlace {
   final int rank;
 }
 
+/// Una macroarea creata da chi compone il menu: non esiste nel codice, quindi
+/// nome e icona stanno nel file di disposizione.
+class MenuCustomArea {
+  const MenuCustomArea(
+      {required this.id, required this.title, required this.icon});
+
+  final String id;
+  final String title;
+
+  /// La chiave dell'icona scelta da un elenco (`kMenuAreaIcons`).
+  final String icon;
+}
+
 /// La disposizione del menu scritta da chi lo compone (`assets/menu_layout.json`).
 ///
 /// Dice, per ogni macroarea, i blocchi in ordine e, per ogni blocco, le voci in
@@ -33,7 +46,9 @@ class MenuPlace {
 /// ```
 class MenuLayout {
   const MenuLayout._(this._places, this.areaOrder, this._sections,
-      {this.savedAt});
+      {this.savedAt,
+      this.customAreas = const [],
+      this.deleted = const <String>{}});
 
   /// Nessuna disposizione: vale quella del codice.
   static const MenuLayout empty = MenuLayout._({}, [], {});
@@ -50,7 +65,18 @@ class MenuLayout {
   final List<String> areaOrder;
   final Map<String, List<String?>> _sections;
 
-  bool get isEmpty => _places.isEmpty && areaOrder.isEmpty;
+  /// Le macroaree create da chi compone il menu (nome e icona).
+  final List<MenuCustomArea> customAreas;
+
+  /// Gli id delle macroaree del codice che sono state eliminate. "Altre voci"
+  /// non c'e' mai: e' dove vanno a finire le funzioni senza posto.
+  final Set<String> deleted;
+
+  bool get isEmpty =>
+      _places.isEmpty && areaOrder.isEmpty && deleted.isEmpty;
+
+  /// La macroarea e' stata eliminata dal file.
+  bool isAreaDeleted(String id) => deleted.contains(id);
 
   MenuPlace? placeOf(String commandId) => _places[commandId];
 
@@ -66,12 +92,19 @@ class MenuLayout {
       final places = <String, MenuPlace>{};
       final areaOrder = <String>[];
       final sections = <String, List<String?>>{};
+      final custom = <MenuCustomArea>[];
       var rank = 0;
       for (final area in json['areas'] as List) {
         if (area is! Map || area['id'] is! String) continue;
         final id = area['id'] as String;
         if (areaOrder.contains(id)) continue;
         areaOrder.add(id);
+        final name = area['title'];
+        if (area['custom'] == true && name is String && name.isNotEmpty) {
+          final icon = area['icon'];
+          custom.add(MenuCustomArea(
+              id: id, title: name, icon: icon is String ? icon : ''));
+        }
         final titles = sections.putIfAbsent(id, () => []);
         for (final block in (area['blocks'] as List? ?? const [])) {
           if (block is! Map) continue;
@@ -85,8 +118,14 @@ class MenuLayout {
         }
       }
       final savedAt = json['savedAt'];
+      final deleted = <String>{
+        for (final id in (json['deleted'] as List? ?? const []))
+          if (id is String && id != 'other' && !areaOrder.contains(id)) id,
+      };
       return MenuLayout._(places, areaOrder, sections,
-          savedAt: savedAt is String ? savedAt : null);
+          savedAt: savedAt is String ? savedAt : null,
+          customAreas: custom,
+          deleted: deleted);
     } catch (_) {
       return null;
     }

@@ -31,22 +31,56 @@ class MenuComposerBlock {
 }
 
 class MenuComposerArea {
-  MenuComposerArea(this.id, this.title, this.blocks);
+  MenuComposerArea(this.id, this.title, this.blocks,
+      {this.custom = false, this.icon = ''});
 
   final String id;
   final String title;
   final List<MenuComposerBlock> blocks;
+
+  /// Creata da chi compone il menu: nome e icona stanno nel file.
+  final bool custom;
+
+  /// La chiave dell'icona (`kMenuAreaIcons`); solo per le macroaree create.
+  final String icon;
 }
 
+/// Le icone tra cui si sceglie per una macroarea nuova.
+const Map<String, IconData> kMenuAreaIcons = {
+  'folder': Icons.folder_outlined,
+  'star': Icons.star_outline,
+  'bookmark': Icons.bookmark_border,
+  'heart': Icons.favorite_border,
+  'bolt': Icons.bolt,
+  'build': Icons.build_outlined,
+  'edit': Icons.edit_outlined,
+  'image': Icons.image_outlined,
+  'document': Icons.description_outlined,
+  'tune': Icons.tune,
+  'share': Icons.share_outlined,
+  'search': Icons.search,
+  'lock': Icons.lock_outline,
+  'cloud': Icons.cloud_outlined,
+  'label': Icons.label_outline,
+  'apps': Icons.apps,
+};
+
 /// Il file di disposizione (`MenuLayout.tryParse` lo legge) di queste macroaree.
-String menuLayoutToJson(List<MenuComposerArea> areas, {DateTime? now}) =>
+String menuLayoutToJson(List<MenuComposerArea> areas,
+        {DateTime? now, Iterable<String> deleted = const []}) =>
     const JsonEncoder.withIndent(' ').convert({
       'version': 1,
       'savedAt': (now ?? DateTime.now()).toUtc().toIso8601String(),
+      if (deleted.isNotEmpty) 'deleted': ([...deleted]..sort()),
       'areas': [
         for (final area in areas)
           {
             'id': area.id,
+            if (area.custom) ...{
+              'custom': true,
+              'title': area.title,
+              'icon': area.icon,
+            },
             'blocks': [
               for (final block in area.blocks)
                 {
@@ -60,9 +94,15 @@ String menuLayoutToJson(List<MenuComposerArea> areas, {DateTime? now}) =>
 
 List<MenuComposerArea> _copy(List<MenuComposerArea> areas) => [
       for (final a in areas)
-        MenuComposerArea(a.id, a.title, [
-          for (final b in a.blocks) MenuComposerBlock(b.title, [...b.items]),
-        ]),
+        MenuComposerArea(
+            a.id,
+            a.title,
+            [
+              for (final b in a.blocks)
+                MenuComposerBlock(b.title, [...b.items]),
+            ],
+            custom: a.custom,
+            icon: a.icon),
     ];
 
 /// Apre la schermata in cui si spostano le voci del menu. [areas] sono le voci
@@ -74,10 +114,11 @@ Future<void> showMenuComposer(
   required List<MenuComposerArea> areas,
   required Future<String> Function(String json) onSave,
   required Future<void> Function() onReset,
+  Set<String> deleted = const {},
 }) =>
     Navigator.of(context).push<void>(MaterialPageRoute<void>(
-      builder: (context) =>
-          MenuComposerScreen(areas: areas, onSave: onSave, onReset: onReset),
+      builder: (context) => MenuComposerScreen(
+          areas: areas, onSave: onSave, onReset: onReset, deleted: deleted),
     ));
 
 class MenuComposerScreen extends StatefulWidget {
@@ -86,8 +127,11 @@ class MenuComposerScreen extends StatefulWidget {
     required this.areas,
     required this.onSave,
     required this.onReset,
+    this.deleted = const {},
   });
 
+  /// Le macroaree del codice gia' eliminate nel file di disposizione.
+  final Set<String> deleted;
   final List<MenuComposerArea> areas;
   final Future<String> Function(String json) onSave;
   final Future<void> Function() onReset;
@@ -98,7 +142,8 @@ class MenuComposerScreen extends StatefulWidget {
 
 class _MenuComposerScreenState extends State<MenuComposerScreen> {
   late List<MenuComposerArea> _areas = _copy(widget.areas);
-  final List<List<MenuComposerArea>> _history = [];
+  late Set<String> _deleted = {...widget.deleted};
+  final List<(List<MenuComposerArea>, Set<String>)> _history = [];
   final Set<String> _open = {};
   String? _selected;
   bool _dirty = false;
@@ -125,7 +170,7 @@ class _MenuComposerScreenState extends State<MenuComposerScreen> {
       ];
 
   void _remember() {
-    _history.add(_copy(_areas));
+    _history.add((_copy(_areas), {..._deleted}));
     if (_history.length > 80) _history.removeAt(0);
   }
 
@@ -223,9 +268,150 @@ class _MenuComposerScreenState extends State<MenuComposerScreen> {
   void _undo() {
     if (_history.isEmpty) return;
     setState(() {
-      _areas = _history.removeLast();
+      final (areas, deleted) = _history.removeLast();
+      _areas = areas;
+      _deleted = deleted;
       _dirty = true;
       if (_selected != null && _find(_selected!) == null) _selected = null;
+    });
+  }
+
+  // ---- aggiungere ed eliminare ----
+
+  void _say(String text) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
+
+  /// Chiede un nome con una finestra; null se si annulla o resta vuoto.
+  Future<String?> _askName(String title, String hint) async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: InputDecoration(hintText: hint),
+          onSubmitted: (v) => Navigator.of(context).pop(v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Annulla'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(controller.text),
+            child: const Text('Aggiungi'),
+          ),
+        ],
+      ),
+    );
+    final value = name?.trim();
+    return value == null || value.isEmpty ? null : value;
+  }
+
+  Future<void> _addArea() async {
+    final controller = TextEditingController();
+    var icon = kMenuAreaIcons.keys.first;
+    final result = await showDialog<(String, String)>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setLocal) => AlertDialog(
+          title: const Text('Nuova macroarea'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  key: const ValueKey('composer-new-area-name'),
+                  controller: controller,
+                  autofocus: true,
+                  decoration: const InputDecoration(hintText: 'Nome'),
+                ),
+                const SizedBox(height: 14),
+                const Text('Icona'),
+                const SizedBox(height: 6),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final entry in kMenuAreaIcons.entries)
+                    ChoiceChip(
+                      key: ValueKey('composer-icon-${entry.key}'),
+                      label: Icon(entry.value, size: 20),
+                      selected: icon == entry.key,
+                      onSelected: (_) => setLocal(() => icon = entry.key),
+                    ),
+                ]),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Annulla'),
+            ),
+            TextButton(
+              onPressed: () =>
+                  Navigator.of(context).pop((controller.text, icon)),
+              child: const Text('Aggiungi'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final name = result?.$1.trim();
+    if (result == null || name == null || name.isEmpty) return;
+    if (_areas.any((a) => a.title.toLowerCase() == name.toLowerCase())) {
+      _say('C\'e\' gia\' una macroarea con questo nome.');
+      return;
+    }
+    final id = 'x${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}';
+    _change(() {
+      _areas.add(MenuComposerArea(id, name, [MenuComposerBlock(null, [])],
+          custom: true, icon: result.$2));
+      _open.add(id);
+    });
+  }
+
+  Future<void> _addBlock(MenuComposerArea area) async {
+    final name = await _askName('Nuovo blocco in «${area.title}»', 'Nome');
+    if (name == null) return;
+    if (area.blocks
+        .any((b) => (b.title ?? '').toLowerCase() == name.toLowerCase())) {
+      _say('In questa macroarea c\'e\' gia\' un blocco con questo nome.');
+      return;
+    }
+    _change(() {
+      area.blocks.add(MenuComposerBlock(name, []));
+      _open.add(area.id);
+    });
+  }
+
+  void _deleteBlock(MenuComposerArea area, int index) {
+    final block = area.blocks[index];
+    if (block.items.isNotEmpty) {
+      _say('Il blocco ha ancora ${block.items.length} voci: spostale prima '
+          'in un altro blocco.');
+      return;
+    }
+    _change(() => area.blocks.removeAt(index));
+  }
+
+  void _deleteArea(int index) {
+    final area = _areas[index];
+    if (area.id == 'other') {
+      _say('«Altre voci» non si elimina: ci finiscono le funzioni senza posto.');
+      return;
+    }
+    final total = area.blocks.fold<int>(0, (n, b) => n + b.items.length);
+    if (total > 0) {
+      _say('La macroarea ha ancora $total voci: spostale prima altrove.');
+      return;
+    }
+    _change(() {
+      _areas.removeAt(index);
+      _open.remove(area.id);
+      if (!area.custom) _deleted.add(area.id);
     });
   }
 
@@ -288,7 +474,8 @@ class _MenuComposerScreenState extends State<MenuComposerScreen> {
     setState(() => _saving = true);
     String message;
     try {
-      message = await widget.onSave(menuLayoutToJson(_areas));
+      message =
+          await widget.onSave(menuLayoutToJson(_areas, deleted: _deleted));
       _dirty = false;
     } catch (e) {
       message = 'Salvataggio non riuscito: $e';
@@ -410,8 +597,20 @@ class _MenuComposerScreenState extends State<MenuComposerScreen> {
             icon: const Icon(Icons.swap_horiz, size: 22),
             onPressed: () => _chooseAreaForBlock(area, index),
           ),
+          IconButton(
+            key: ValueKey('composer-delete-block-${area.id}-$index'),
+            tooltip: 'Elimina il blocco (solo se vuoto)',
+            icon: const Icon(Icons.delete_outline, size: 22),
+            onPressed: () => _deleteBlock(area, index),
+          ),
         ]),
       ),
+      if (block.items.isEmpty)
+        const Padding(
+          padding: EdgeInsets.fromLTRB(14, 8, 14, 0),
+          child: Text('Vuoto: trascina qui una voce, oppure toccala e '
+              'scegli «Sposta in…».'),
+        ),
       for (final item in block.items) _itemRow(area, block, item),
       // sul fondo del blocco si lascia cadere una voce per metterla in coda
       DragTarget<String>(
@@ -471,6 +670,14 @@ class _MenuComposerScreenState extends State<MenuComposerScreen> {
                       ? null
                       : () => _moveArea(index, 1),
                 ),
+                if (area.id != 'other')
+                  IconButton(
+                    key: ValueKey('composer-delete-area-${area.id}'),
+                    tooltip: 'Elimina la macroarea (solo se vuota)',
+                    icon: Icon(Icons.delete_outline,
+                        size: 20, color: scheme.onPrimary),
+                    onPressed: () => _deleteArea(index),
+                  ),
               ]),
             ),
           ),
@@ -482,6 +689,16 @@ class _MenuComposerScreenState extends State<MenuComposerScreen> {
           ),
         if (open)
           for (var i = 0; i < area.blocks.length; i++) _blockView(area, i),
+        if (open)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: ValueKey('composer-add-block-${area.id}'),
+              onPressed: () => _addBlock(area),
+              icon: const Icon(Icons.add),
+              label: const Text('Aggiungi blocco'),
+            ),
+          ),
       ]),
     );
   }
@@ -563,10 +780,20 @@ class _MenuComposerScreenState extends State<MenuComposerScreen> {
               'Tocca una voce per sceglierla: in basso compaiono Su, Giù e '
               'Sposta in…. Oppure tienila premuta e trascinala su un\'altra voce. '
               'Le frecce dei blocchi e delle macroaree spostano anche quelli. '
+              'Il cestino elimina un blocco o una macroarea solo se sono vuoti. '
               'Le voci "nuove" sono arrivate dopo l\'ultimo salvataggio.',
             ),
           ),
           for (var i = 0; i < _areas.length; i++) _areaView(i),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+            child: FilledButton.tonalIcon(
+              key: const ValueKey('composer-add-area'),
+              onPressed: _addArea,
+              icon: const Icon(Icons.add),
+              label: const Text('Aggiungi macroarea'),
+            ),
+          ),
         ],
       ),
     );

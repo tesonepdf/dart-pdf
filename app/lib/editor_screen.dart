@@ -7932,13 +7932,31 @@ class _EditorScreenState extends State<EditorScreen>
   /// nell'ordine del codice.
   static List<(String, String, IconData)> _orderedMenuAreas() {
     final order = _menuLayout.areaOrder;
-    if (order.isEmpty) return _menuAreas;
+    final all = _allMenuAreas();
+    if (order.isEmpty) return all;
     int rank(String id) {
       final i = order.indexOf(id);
-      return i < 0 ? order.length + _menuAreas.indexWhere((a) => a.$1 == id) : i;
+      return i < 0 ? order.length + all.indexWhere((a) => a.$1 == id) : i;
     }
 
-    return [..._menuAreas]..sort((a, b) => rank(a.$1).compareTo(rank(b.$1)));
+    return [...all]..sort((a, b) => rank(a.$1).compareTo(rank(b.$1)));
+  }
+
+  /// Le macroaree che esistono adesso: quelle del codice senza le eliminate,
+  /// piu' quelle create da chi compone il menu (nome e icona dal file).
+  static List<(String, String, IconData)> _allMenuAreas() => [
+        for (final a in _menuAreas)
+          if (!_menuLayout.isAreaDeleted(a.$1)) a,
+        for (final c in _menuLayout.customAreas)
+          (c.id, c.title, kMenuAreaIcons[c.icon] ?? Icons.folder_outlined),
+      ];
+
+  /// Il titolo di una macroarea (del codice o creata), null se non esiste.
+  static String? _areaTitleOf(String id) {
+    for (final (areaId, title, _) in _allMenuAreas()) {
+      if (areaId == id) return title;
+    }
+    return null;
   }
 
   /// L'ordine dei blocchi di una macroarea: quello del file se lo dice, altrimenti
@@ -7958,8 +7976,25 @@ class _EditorScreenState extends State<EditorScreen>
     final placed = <_MenuEntry>[];
     for (final entry in entries) {
       final place = layout.placeOf(entry.command.id);
-      final areaTitle = place == null ? null : _menuAreaTitles[place.area];
-      if (place == null || areaTitle == null) {
+      var area = entry.area;
+      var section = entry.section;
+      var changed = false;
+      if (place != null &&
+          !layout.isAreaDeleted(place.area) &&
+          _areaTitleOf(place.area) != null) {
+        area = place.area;
+        section = place.section;
+        changed = true;
+      }
+      // Una macroarea eliminata non ha piu' voci: le funzioni che il codice
+      // ci metteva vanno in "Altre voci".
+      if (layout.isAreaDeleted(area)) {
+        area = 'other';
+        section = null;
+        changed = true;
+      }
+      final areaTitle = changed ? _areaTitleOf(area) : null;
+      if (!changed || areaTitle == null) {
         placed.add(entry);
         continue;
       }
@@ -7979,13 +8014,12 @@ class _EditorScreenState extends State<EditorScreen>
           searchTerms: c.searchTerms,
           path: [
             areaTitle,
-            if (place.section != null && place.section!.isNotEmpty)
-              place.section!,
+            if (section != null && section.isNotEmpty) section,
             c.label,
           ],
         ),
-        area: place.area,
-        section: place.section,
+        area: area,
+        section: section,
         toggle: entry.toggle,
       ));
     }
@@ -8043,6 +8077,7 @@ class _EditorScreenState extends State<EditorScreen>
   List<MenuComposerArea> _composerAreas() {
     final entries = _commandEntries();
     final layout = _menuLayout;
+    final custom = {for (final c in layout.customAreas) c.id: c};
     return [
       for (final (id, title, _) in _orderedMenuAreas())
         () {
@@ -8051,25 +8086,34 @@ class _EditorScreenState extends State<EditorScreen>
             if (e.area == id) (bySection[e.section] ??= []).add(e);
           }
           final order = _sectionOrderOf(id);
+          // I blocchi vuoti che il file nomina restano: sono blocchi creati
+          // (o svuotati) da chi compone il menu.
+          final fileNamesBlocks = layout.sectionOrder(id) != null;
           final keys = [
             for (final k in order)
-              if (bySection.containsKey(k)) k,
+              if (bySection.containsKey(k) || fileNamesBlocks) k,
             for (final k in bySection.keys)
               if (!order.contains(k)) k,
           ];
-          return MenuComposerArea(id, title, [
-            for (final k in keys)
-              MenuComposerBlock(k, [
-                for (final e in bySection[k]!)
-                  MenuComposerItem(
-                    id: e.command.id,
-                    label: e.command.label,
-                    toggle: e.toggle,
-                    isNew: !layout.isEmpty &&
-                        layout.placeOf(e.command.id) == null,
-                  ),
-              ]),
-          ]);
+          return MenuComposerArea(
+            id,
+            title,
+            [
+              for (final k in keys)
+                MenuComposerBlock(k, [
+                  for (final e in bySection[k] ?? const <_MenuEntry>[])
+                    MenuComposerItem(
+                      id: e.command.id,
+                      label: e.command.label,
+                      toggle: e.toggle,
+                      isNew: !layout.isEmpty &&
+                          layout.placeOf(e.command.id) == null,
+                    ),
+                ]),
+            ],
+            custom: custom.containsKey(id),
+            icon: custom[id]?.icon ?? '',
+          );
         }(),
     ];
   }
@@ -8078,6 +8122,7 @@ class _EditorScreenState extends State<EditorScreen>
   Future<void> _openMenuComposer() => showMenuComposer(
         context,
         areas: _composerAreas(),
+        deleted: _menuLayout.deleted,
         onSave: _saveMenuLayout,
         onReset: _resetMenuLayout,
       );
@@ -8262,7 +8307,7 @@ class _EditorScreenState extends State<EditorScreen>
   /// disponibilita') in schede e in una griglia a 2 colonne. Si chiude da
   /// sola quando si sceglie.
   Future<void> _openTools() {
-    final titles = {for (final (id, title, _) in _menuAreas) id: title};
+    final titles = {for (final (id, title, _) in _allMenuAreas()) id: title};
     final items = <ToolItem>[
       for (final e in _commandEntries())
         if (titles.containsKey(e.area) &&
