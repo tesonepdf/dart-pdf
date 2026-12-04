@@ -417,8 +417,20 @@ class _MenuComposerScreenState extends State<MenuComposerScreen> {
 
   // ---- finestre di scelta ----
 
-  Future<void> _chooseBlockForItem() async {
-    final id = _selected;
+  /// Se la voce si puo' spostare di un posto su ([delta] -1) o giu' (1): non
+  /// la prima del menu verso l'alto, non l'ultima verso il basso.
+  bool _canMove(String id, int delta) {
+    final at = _find(id);
+    if (at == null) return false;
+    final blocks = _sequence();
+    final pos = blocks.indexWhere((b) => identical(b.block, at.block));
+    return delta < 0
+        ? at.index > 0 || pos > 0
+        : at.index < at.block.items.length - 1 || pos < blocks.length - 1;
+  }
+
+  Future<void> _chooseBlockForItem([String? itemId]) async {
+    final id = itemId ?? _selected;
     final at = id == null ? null : _find(id);
     if (id == null || at == null) return;
     final choice = await showDialog<({MenuComposerArea a, MenuComposerBlock b})>(
@@ -511,6 +523,23 @@ class _MenuComposerScreenState extends State<MenuComposerScreen> {
 
   // ---- disegno ----
 
+  /// Un pulsante a icona stretto, per tre sulla stessa riga anche sul telefono.
+  Widget _smallButton({
+    required Key key,
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback? onPressed,
+  }) =>
+      IconButton(
+        key: key,
+        tooltip: tooltip,
+        icon: Icon(icon, size: 20),
+        visualDensity: VisualDensity.compact,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+        onPressed: onPressed,
+      );
+
   Widget _itemRow(MenuComposerArea area, MenuComposerBlock block,
       MenuComposerItem item) {
     final scheme = Theme.of(context).colorScheme;
@@ -539,6 +568,28 @@ class _MenuComposerScreenState extends State<MenuComposerScreen> {
         ]),
         subtitle: Text(item.id,
             style: const TextStyle(fontSize: 11, fontFamily: 'monospace')),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          _smallButton(
+            key: ValueKey('composer-up-${item.id}'),
+            tooltip: 'Sposta su la voce',
+            icon: Icons.arrow_upward,
+            onPressed:
+                _canMove(item.id, -1) ? () => _moveStep(item.id, -1) : null,
+          ),
+          _smallButton(
+            key: ValueKey('composer-down-${item.id}'),
+            tooltip: 'Sposta giù la voce',
+            icon: Icons.arrow_downward,
+            onPressed:
+                _canMove(item.id, 1) ? () => _moveStep(item.id, 1) : null,
+          ),
+          _smallButton(
+            key: ValueKey('composer-move-${item.id}'),
+            tooltip: 'Sposta la voce in un altro blocco',
+            icon: Icons.swap_horiz,
+            onPressed: () => _chooseBlockForItem(item.id),
+          ),
+        ]),
         onTap: () => setState(() => _selected = selected ? null : item.id),
       ),
     );
@@ -777,8 +828,8 @@ class _MenuComposerScreenState extends State<MenuComposerScreen> {
           const Padding(
             padding: EdgeInsets.fromLTRB(14, 10, 14, 4),
             child: Text(
-              'Tocca una voce per sceglierla: in basso compaiono Su, Giù e '
-              'Sposta in…. Oppure tienila premuta e trascinala su un\'altra voce. '
+              'Ogni voce ha le frecce Su e Giù e il tasto per spostarla in un '
+              'altro blocco. Oppure tienila premuta e trascinala su un\'altra voce. '
               'Le frecce dei blocchi e delle macroaree spostano anche quelli. '
               'Il cestino elimina un blocco o una macroarea solo se sono vuoti. '
               'Le voci "nuove" sono arrivate dopo l\'ultimo salvataggio.',
