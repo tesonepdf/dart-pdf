@@ -641,7 +641,7 @@ class AppLog extends ChangeNotifier {
     for (final e in _entries) {
       total += approxBytes(e);
     }
-    while (total > maxBytes && _entries.length > 100) {
+    while (total > maxBytes && _entries.length > 20) {
       final quante = math.max(10, _entries.length ~/ 20);
       var tolte = 0;
       _entries.removeWhere((e) {
@@ -653,7 +653,7 @@ class AppLog extends ChangeNotifier {
         return false;
       });
       if (tolte == 0) {
-        final n = math.min(quante, _entries.length - 100);
+        final n = math.min(quante, _entries.length - 20);
         if (n <= 0) break;
         for (var i = 0; i < n; i++) {
           total -= approxBytes(_entries[i]);
