@@ -433,6 +433,10 @@ class _EditorScreenState extends State<EditorScreen>
       widget.sessionSlot ?? widget.windowSessions?.open();
 
   Timer? _stateTimer;
+
+  /// Ogni minuto guarda se sul repo c'e' una disposizione del menu piu' nuova:
+  /// il menu si aggiorna da solo, senza riaprire l'app.
+  Timer? _menuSyncTimer;
   String? _lastActiveKey;
   Map<String, int> _lastPages = const {};
   Map<String, int> _pendingPages = {};
@@ -673,6 +677,10 @@ class _EditorScreenState extends State<EditorScreen>
     // scheda attiva e pagina in vista, qualunque strada abbia cambiato lo stato.
     _stateTimer =
         Timer.periodic(const Duration(seconds: 2), (_) => _tickSessionState());
+    if (widget.ownsApplicationSession) {
+      _menuSyncTimer = Timer.periodic(
+          const Duration(minutes: 1), (_) => unawaited(_pullMenuLayout()));
+    }
     if (kDevToolsEnabled) {
       HardwareKeyboard.instance.addHandler(_onGlobalKeyEvent);
     }
@@ -1083,6 +1091,7 @@ class _EditorScreenState extends State<EditorScreen>
     // dirty tabs (a crash, a forced quit) can still hand the work back.
     _prefs.removeListener(_onPrefsForMeasureScale);
     _stateTimer?.cancel();
+    _menuSyncTimer?.cancel();
     _autosave.dispose();
     _history.dispose();
     unawaited(ReadAloud.instance.stop());
@@ -6176,14 +6185,16 @@ class _EditorScreenState extends State<EditorScreen>
         shortcut: _menuShortcut('N'),
         run: () => unawaited(_newDocument()),
       ),
-      if (widget.onNewWindow != null)
-        _MenuAction(
-          id: 'new-window',
-          icon: Icons.open_in_new,
-          title: l.editorMenuNewWindow,
-          shortcut: _menuShortcut('N', shift: true),
-          run: _newWindow,
-        ),
+      _MenuAction(
+        id: 'new-window',
+        icon: Icons.open_in_new,
+        title: l.editorMenuNewWindow,
+        shortcut: _menuShortcut('N', shift: true),
+        unavailableReason: widget.onNewWindow == null
+            ? 'Non disponibile su questo sistema'
+            : null,
+        run: _newWindow,
+      ),
       _MenuAction(
           id: 'scan-document',
           icon: Icons.document_scanner_outlined,
@@ -6448,18 +6459,20 @@ class _EditorScreenState extends State<EditorScreen>
           if (tab != null) unawaited(_makeFillable(tab));
         },
       ),
-      if (_active?.sourcePhoto != null)
-        _MenuAction(
-          id: 'photo-size',
-          requiresDocument: true,
-          icon: Icons.straighten,
-          title: 'Misura della foto…',
-          searchTerms: const ['misura', 'foto', 'grandezza', 'carta', '10x15'],
-          run: () {
-            final tab = _active;
-            if (tab != null) unawaited(_setPhotoSize(tab));
-          },
-        ),
+      _MenuAction(
+        id: 'photo-size',
+        requiresDocument: true,
+        unavailableReason: _active?.sourcePhoto == null
+            ? 'Solo per i documenti creati da una foto'
+            : null,
+        icon: Icons.straighten,
+        title: 'Misura della foto…',
+        searchTerms: const ['misura', 'foto', 'grandezza', 'carta', '10x15'],
+        run: () {
+          final tab = _active;
+          if (tab != null) unawaited(_setPhotoSize(tab));
+        },
+      ),
       _MenuAction(
         id: 'import-form-data',
         requiresDocument: true,
@@ -6507,17 +6520,19 @@ class _EditorScreenState extends State<EditorScreen>
           title: l.editorMenuOcr,
           run: () => unawaited(_runOcr()),
         ),
-      if (_active?.preOcrBytes != null)
-        _MenuAction(
-          id: 'open-without-ocr',
-          requiresDocument: true,
-          icon: Icons.image_outlined,
-          title: 'Apri originale senza OCR',
-          run: () {
-            final tab = _active;
-            if (tab != null) _openWithoutOcr(tab);
-          },
-        ),
+      _MenuAction(
+        id: 'open-without-ocr',
+        requiresDocument: true,
+        unavailableReason: _active?.preOcrBytes == null
+            ? 'Solo dopo un OCR che ha tenuto l\'originale'
+            : null,
+        icon: Icons.image_outlined,
+        title: 'Apri originale senza OCR',
+        run: () {
+          final tab = _active;
+          if (tab != null) _openWithoutOcr(tab);
+        },
+      ),
       _MenuAction(
         id: 'compare',
         requiresDocument: true,
@@ -6728,15 +6743,19 @@ class _EditorScreenState extends State<EditorScreen>
           icon: action.icon,
           source: l.paletteSourceMenu,
           shortcut: action.shortcut,
-          enabled: action.enabled && !needsDocument && !blockedByReadOnly,
+          enabled: action.enabled &&
+              action.unavailableReason == null &&
+              !needsDocument &&
+              !blockedByReadOnly,
           // Only the two structural reasons are worth spelling out; an action
           // that is momentarily busy (a signature in flight) says nothing
           // rather than blaming the wrong thing.
-          disabledReason: needsDocument
-              ? l.paletteNeedsDocument
-              : blockedByReadOnly
-                  ? l.editorMenuReadOnly
-                  : null,
+          disabledReason: action.unavailableReason ??
+              (needsDocument
+                  ? l.paletteNeedsDocument
+                  : blockedByReadOnly
+                      ? l.editorMenuReadOnly
+                      : null),
           searchTerms: action.searchTerms,
           run: action.run,
         ),
@@ -7250,14 +7269,21 @@ class _EditorScreenState extends State<EditorScreen>
       'file',
       section: recentSection,
     );
-    if (recents.isNotEmpty) {
-      add(
-        plain('menu-clear-recent-files', Icons.clear_all,
-            l.editorClearRecentFiles, () => unawaited(_recents.clear())),
-        'file',
-        section: recentSection,
-      );
-    }
+    // Sempre presente (spenta e nascosta se l'elenco e' vuoto): cosi' il
+    // compositore ha le stesse voci su ogni dispositivo.
+    add(
+      AppCommand(
+        id: 'menu-clear-recent-files',
+        label: l.editorClearRecentFiles,
+        icon: Icons.clear_all,
+        source: l.paletteSourceMenu,
+        enabled: recents.isNotEmpty,
+        disabledReason: recents.isEmpty ? 'Nessun file recente' : null,
+        run: () => unawaited(_recents.clear()),
+      ),
+      'file',
+      section: recentSection,
+    );
 
     return _applyMenuLayout(entries);
   }
@@ -7973,6 +7999,14 @@ class _EditorScreenState extends State<EditorScreen>
       _menuSectionOrder[area] ??
       const <String?>[];
 
+  /// Il posto di una voce nel file. I file recenti non sono nel file (sono di
+  /// ogni dispositivo): stanno dove sta "Mostra tutti".
+  static MenuPlace? _layoutPlaceOf(MenuLayout layout, String id) =>
+      layout.placeOf(id) ??
+      (id.startsWith('recent-')
+          ? layout.placeOf('view-all-recent-files')
+          : null);
+
   /// Applica il file di disposizione alle voci: una voce che il file nomina va
   /// nella sua macroarea e nel suo blocco, nell'ordine scritto; le altre
   /// restano dove le ha messe il codice, dopo quelle del file. Cambia anche il
@@ -7982,7 +8016,7 @@ class _EditorScreenState extends State<EditorScreen>
     if (layout.isEmpty) return entries;
     final placed = <_MenuEntry>[];
     for (final entry in entries) {
-      final place = layout.placeOf(entry.command.id);
+      final place = _layoutPlaceOf(layout, entry.command.id);
       var area = entry.area;
       var section = entry.section;
       var changed = false;
@@ -8031,8 +8065,16 @@ class _EditorScreenState extends State<EditorScreen>
       ));
     }
     final indexed = [for (var i = 0; i < placed.length; i++) (i, placed[i])];
-    int rankOf((int, _MenuEntry) e) =>
-        layout.placeOf(e.$2.command.id)?.rank ?? (1 << 30) + e.$1;
+    int rankOf((int, _MenuEntry) e) {
+      final id = e.$2.command.id;
+      final place = _layoutPlaceOf(layout, id);
+      if (place == null) return (1 << 30) + e.$1;
+      // I file recenti stanno subito prima di "Mostra tutti", nell'ordine di
+      // prima; le altre voci hanno il posto scritto nel file.
+      return id.startsWith('recent-')
+          ? place.rank * 100000 + (e.$1 % 40000)
+          : place.rank * 100000 + 50000;
+    }
     indexed.sort((a, b) => rankOf(a).compareTo(rankOf(b)));
     return [for (final e in indexed) e.$2];
   }
@@ -8090,7 +8132,11 @@ class _EditorScreenState extends State<EditorScreen>
         () {
           final bySection = <String?, List<_MenuEntry>>{};
           for (final e in entries) {
-            if (e.area == id) (bySection[e.section] ??= []).add(e);
+            // I file recenti sono di ogni dispositivo: non fanno parte della
+            // disposizione, che deve essere la stessa ovunque.
+            if (e.area == id && !e.command.id.startsWith('recent-')) {
+              (bySection[e.section] ??= []).add(e);
+            }
           }
           final order = _sectionOrderOf(id);
           // I blocchi vuoti che il file nomina restano: sono blocchi creati
@@ -11159,6 +11205,7 @@ class _MenuAction {
     this.enabled = true,
     this.requiresDocument = false,
     this.hiddenWhenReadOnly = false,
+    this.unavailableReason,
     this.sheet = _SheetPlacement.hidden,
     this.sheetTitle,
   });
@@ -11181,6 +11228,12 @@ class _MenuAction {
 
   /// Edits the document, so it goes away in read-only mode.
   final bool hiddenWhenReadOnly;
+
+  /// Non null when the action cannot work here (this system, this document).
+  /// The action is still listed - so the menu composer shows the same voci on
+  /// every device - but it is off, and the menu hides it like any other voce
+  /// that does not apply now.
+  final String? unavailableReason;
 
   /// Where the action goes: only [_SheetPlacement.formData] still matters,
   /// it folds into the form-data submenu.
