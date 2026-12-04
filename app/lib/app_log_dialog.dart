@@ -179,7 +179,17 @@ class _AppLogScreenState extends State<AppLogScreen> {
         return Scaffold(
           key: const ValueKey('app-log-screen'),
           appBar: AppBar(
-            title: const Text('Log e problemi'),
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Log e problemi'),
+                if (log.deviceId.isNotEmpty)
+                  Text(
+                    'Dispositivo ${log.deviceId}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+              ],
+            ),
             actions: [
               PopupMenuButton<String>(
                 key: const ValueKey('app-log-menu'),

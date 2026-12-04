@@ -17,6 +17,7 @@ import 'l10n/app_delegates.dart';
 import 'l10n/app_localizations.dart';
 import 'oidc_signin.dart';
 import 'platform_fonts.dart';
+import 'scatola_nera.dart';
 import 'session_store.dart';
 import 'tab_drag.dart';
 import 'trackpad_signature.dart';
@@ -256,6 +257,7 @@ class _DartPdfWindow extends StatelessWidget {
       prefs: prefs,
       builder: (context) => MaterialApp(
         title: kProductDisplayName,
+        navigatorObservers: [ScatolaNeraNavigatorObserver()],
         builder: (context, child) => WebSafeArea(
             child: KeyboardAvailability(
                 child: PdfDismissKeyboardOnTapOutside(child: child!))),

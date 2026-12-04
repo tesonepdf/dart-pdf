@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart';
@@ -15,6 +16,7 @@ class AppLogEntry {
     required this.level,
     required this.context,
     required this.message,
+    this.device = '',
   });
 
   final DateTime time;
@@ -26,11 +28,15 @@ class AppLogEntry {
   /// Il testo tecnico originale.
   final String message;
 
+  /// L'ID di questo dispositivo (es. D-BSPEHL): dice da dove e' partita l'azione.
+  final String device;
+
   Map<String, dynamic> toJson() => {
         't': time.toIso8601String(),
         'l': level.name,
         'c': context,
         'm': message,
+        if (device.isNotEmpty) 'd': device,
       };
 
   factory AppLogEntry.fromJson(Map<String, dynamic> j) => AppLogEntry(
@@ -41,6 +47,7 @@ class AppLogEntry {
         ),
         context: '${j['c']}',
         message: '${j['m']}',
+        device: j['d'] is String ? j['d'] as String : '',
       );
 }
 
@@ -52,6 +59,9 @@ enum AppLogType {
   aggiornamenti('Aggiornamenti'),
   invioStampa('Invio e stampa'),
   workflows('Workflows'),
+  tocchi('Tocchi'),
+  pagine('Pagine'),
+  avvio('Avvio e chiusura'),
   app('App');
 
   const AppLogType(this.label);
@@ -63,6 +73,12 @@ enum AppLogType {
 /// A quale tipo appartiene una voce, a partire dal suo argomento (`context`).
 AppLogType appLogTypeOf(String context) {
   final c = context.toLowerCase();
+  // Scatola nera: le tracce hanno sempre il prefisso «Traccia · ».
+  if (c.startsWith('traccia · tocc')) return AppLogType.tocchi;
+  if (c.startsWith('traccia · pagina') || c.startsWith('traccia · finestra')) {
+    return AppLogType.pagine;
+  }
+  if (c.startsWith('traccia · ciclo')) return AppLogType.avvio;
   if (c == 'workflows' || c == 'commit e push') return AppLogType.workflows;
   if (c.contains('aggiorn')) return AppLogType.aggiornamenti;
   if (c.contains('ocr')) return AppLogType.ocr;
@@ -413,7 +429,7 @@ ErrorExplanation explainError(String message, String context) {
 
 /// Registro persistente di cio' che l'app fa e di cio' che va storto.
 ///
-/// Si legge da Impostazioni > Log. Tiene al massimo [maxEntries] voci: oltre
+/// Si legge da Impostazioni > Log. Tiene al massimo [maxEntries] voci e [maxBytes] caratteri: oltre
 /// il limite si scartano per prime le operazioni riuscite piu' vecchie, gli
 /// errori restano il piu' a lungo possibile.
 class AppLog extends ChangeNotifier {
@@ -422,7 +438,17 @@ class AppLog extends ChangeNotifier {
   static final AppLog instance = AppLog._();
 
   static const _key = 'dart_pdf_editor_app.app_log_v1';
-  static const maxEntries = 500;
+  static const maxEntries = 1000;
+
+  /// Peso massimo del Log (~200 KB): oltre, si scartano prima le voci piu' vecchie.
+  static const maxBytes = 200000;
+
+  /// Peso approssimato di una voce, in caratteri.
+  static int approxBytes(AppLogEntry e) =>
+      e.context.length + e.message.length + e.device.length + 60;
+
+  /// ID di questo dispositivo, scritto in ogni nuova voce (lo imposta la scatola nera).
+  String deviceId = '';
 
   final List<AppLogEntry> _entries = [];
   bool _saving = false;
@@ -515,17 +541,31 @@ class AppLog extends ChangeNotifier {
     String message,
     DateTime time,
   ) {
-    final entry = AppLogEntry(
+    _insertInOrder(AppLogEntry(
       time: time,
       level: level,
       context: context,
       message: message,
-    );
+      device: deviceId,
+    ));
+    _trim();
+    notifyListeners();
+    _scheduleSave();
+  }
+
+  void _insertInOrder(AppLogEntry entry) {
     var at = _entries.length;
-    while (at > 0 && _entries[at - 1].time.isAfter(time)) {
+    while (at > 0 && _entries[at - 1].time.isAfter(entry.time)) {
       at--;
     }
     _entries.insert(at, entry);
+  }
+
+  /// Aggiunge molte voci insieme (le tracce della scatola nera): una sola
+  /// notifica e una sola scrittura su disco.
+  void addBatch(List<AppLogEntry> entries) {
+    if (entries.isEmpty) return;
+    entries.forEach(_insertInOrder);
     _trim();
     notifyListeners();
     _scheduleSave();
@@ -547,6 +587,7 @@ class AppLog extends ChangeNotifier {
         AppLogLevel.errore => 'ERRORE',
       };
       b.writeln('[${e.time.toIso8601String()}] $mark - ${e.context}');
+      if (e.device.isNotEmpty) b.writeln('Dispositivo: ${e.device}');
       b.writeln('Cosa è successo: ${describeLogEntry(e)}');
       b.writeln(e.message);
       if (e.level == AppLogLevel.errore) {
@@ -566,6 +607,7 @@ class AppLog extends ChangeNotifier {
       level: level,
       context: context,
       message: message,
+      device: deviceId,
     ));
     _trim();
     notifyListeners();
@@ -573,6 +615,11 @@ class AppLog extends ChangeNotifier {
   }
 
   void _trim() {
+    _trimEntries();
+    _trimBytes();
+  }
+
+  void _trimEntries() {
     if (_entries.length <= maxEntries) return;
     var toDrop = _entries.length - maxEntries;
     _entries.removeWhere((e) {
@@ -584,6 +631,35 @@ class AppLog extends ChangeNotifier {
     });
     if (_entries.length > maxEntries) {
       _entries.removeRange(0, _entries.length - maxEntries);
+    }
+  }
+
+  /// Tiene il Log sotto [maxBytes]: toglie prima le voci non-errore piu'
+  /// vecchie, e solo se restano solo errori i piu' vecchi tra quelli.
+  void _trimBytes() {
+    var total = 0;
+    for (final e in _entries) {
+      total += approxBytes(e);
+    }
+    while (total > maxBytes && _entries.length > 100) {
+      final quante = math.max(10, _entries.length ~/ 20);
+      var tolte = 0;
+      _entries.removeWhere((e) {
+        if (tolte < quante && e.level != AppLogLevel.errore) {
+          tolte++;
+          total -= approxBytes(e);
+          return true;
+        }
+        return false;
+      });
+      if (tolte == 0) {
+        final n = math.min(quante, _entries.length - 100);
+        if (n <= 0) break;
+        for (var i = 0; i < n; i++) {
+          total -= approxBytes(_entries[i]);
+        }
+        _entries.removeRange(0, n);
+      }
     }
   }
 

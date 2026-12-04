@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'app_log.dart';
 import 'app_perf.dart';
+import 'scatola_nera.dart';
 
 // The perf_log entry, NOT the package entry: main.dart runs before the
 // deferred app.dart loading unit (the splash), and importing the entry here
@@ -37,6 +38,7 @@ Future<void> main(List<String> args) async {
   // PackageInfo (loaded below) needs the binding; ensure it before awaiting.
   WidgetsFlutterBinding.ensureInitialized();
   unawaited(AppLog.instance.install());
+  unawaited(ScatolaNera.instance.install());
   // Dopo l'avvio, build, CI e secret scan di GitHub entrano nel Log.
   unawaited(Future<void>.delayed(
     const Duration(seconds: 8),
