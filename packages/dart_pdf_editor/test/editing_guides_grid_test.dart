@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dart_pdf_editor/dart_pdf_editor.dart';
 import 'package:dart_pdf_editor/src/editing/editing_overlay.dart';
+import 'package:dart_pdf_editor/src/viewer_rulers.dart';
 import 'package:pdf_document/pdf_document.dart' show PdfRect;
 import 'package:pdf_test_fixtures/pdf_test_fixtures.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -31,12 +32,6 @@ dynamic gridPainter(WidgetTester tester) => tester
 dynamic alignmentPainter(WidgetTester tester) => tester
     .widget<CustomPaint>(find.byKey(
       const ValueKey('pdf-alignment-guides'),
-    ))
-    .painter;
-
-dynamic rulerPainter(WidgetTester tester) => tester
-    .widget<CustomPaint>(find.byKey(
-      const ValueKey('pdf-page-rulers'),
     ))
     .painter;
 
@@ -258,30 +253,7 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 400));
   });
 
-  testWidgets('optional page rulers use adaptive millimetre ticks and hover marks',
-      (tester) async {
-    final editing = await pumpEditor(tester);
-    editing.preferences.showPageRulers = true;
-    await tester.pump();
-
-    expect(find.byKey(const ValueKey('pdf-page-rulers')), findsOneWidget);
-    var painter = rulerPainter(tester);
-    expect(painter.bandWidth, 32);
-    expect(painter.majorStepFor(const Size(800, 1035)),
-        closeTo(20 * 72 / 25.4, 0.01));
-    expect(painter.cursor, isNull);
-
-    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await gesture.addPointer(location: const Offset(5, 5));
-    addTearDown(gesture.removePointer);
-    await gesture.moveTo(view(220, 700));
-    await tester.pump();
-    painter = rulerPainter(tester);
-    expect(painter.cursor.dx, closeTo(view(220, 700).dx, 0.1));
-    expect(painter.cursor.dy, closeTo(view(220, 700).dy, 0.1));
-  });
-
-  testWidgets('page rulers follow the visible slice when zoomed in',
+  testWidgets('rulers sit outside the sheet with a fixed band at any zoom',
       (tester) async {
     final editing = PdfEditingController(buildMultiPagePdf(1));
     final viewer = PdfViewerController();
@@ -290,42 +262,48 @@ void main() {
       editing.dispose();
       viewer.dispose();
     });
-    editing.preferences.showPageRulers = true;
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
-        body: PdfViewer(
-          initialFit: PdfViewerFit.width,
-          controller: viewer,
-          editing: editing,
+        body: PdfViewerRulers(
+          viewer: viewer,
+          document: editing.document,
+          child: PdfViewer(
+            initialFit: PdfViewerFit.width,
+            controller: viewer,
+            editing: editing,
+          ),
         ),
       ),
     ));
     await tester.pump();
 
-    // fit-width: the whole page width is on screen, rulers at its edges
-    final pageSize = tester.getSize(find.byKey(const ValueKey(
-      'pdf-page-rulers',
-    )));
-    var visible = rulerPainter(tester).visibleRectFor(pageSize)!;
-    expect(visible.left, closeTo(0, 0.5));
-    expect(visible.top, closeTo(0, 0.5));
+    expect(find.byKey(const ValueKey('pdf-viewer-rulers')), findsOneWidget);
+    // the viewer is shifted by one band, so the rulers never cover the sheet
+    final band = PdfViewerRulers.bandWidth;
+    final origin = tester.getTopLeft(find.byType(PdfViewer));
+    expect(origin.dx, closeTo(band, 0.5));
+    expect(origin.dy, closeTo(band, 0.5));
 
-    // zoomed 3x around the viewport centre the page's top-left corner is
-    // off screen: the rulers must hang from the visible slice instead
+    // zooming changes the scale of the marks, never the band
     viewer.setZoom(3 * scale);
     await tester.pump();
-    final region = viewer.visiblePageRegion(0)!;
-    expect(region.left, greaterThan(0.1));
-    expect(region.top, greaterThan(0.1));
-    final zoomedSize = tester.getSize(find.byKey(const ValueKey(
-      'pdf-page-rulers',
-    )));
-    visible = rulerPainter(tester).visibleRectFor(zoomedSize)!;
-    expect(visible.left, closeTo(region.left * zoomedSize.width, 0.5));
-    expect(visible.top, closeTo(region.top * zoomedSize.height, 0.5));
-    // the step still adapts to the on-screen zoom
-    expect(rulerPainter(tester).majorStepFor(zoomedSize),
-        lessThan(20 * 72 / 25.4 - 0.1));
+    final zoomed = tester.getTopLeft(find.byType(PdfViewer));
+    expect(zoomed.dx, closeTo(band, 0.5));
+    expect(zoomed.dy, closeTo(band, 0.5));
+  });
+
+  test('ruler marks keep their screen spacing as the zoom changes', () {
+    // at 1 px/pt a label every 20 mm is about 56 px apart
+    expect(pdfRulerMajorStepMm(1), 20);
+    // zooming in tightens the step, zooming out widens it
+    expect(pdfRulerMajorStepMm(3), lessThan(pdfRulerMajorStepMm(1)));
+    expect(pdfRulerMajorStepMm(0.25), greaterThan(pdfRulerMajorStepMm(1)));
+    for (final pxPerPt in [0.1, 0.25, 0.5, 1.0, 1.31, 3.0, 8.0, 20.0]) {
+      final gap = pdfRulerMajorStepMm(pxPerPt) * pxPerPt * 72 / 25.4;
+      // never crowded, never sparser than 2.5x the minimum
+      expect(gap, greaterThanOrEqualTo(52 - 0.001));
+      expect(gap, lessThan(52 * 2.5 + 0.001));
+    }
   });
 
   testWidgets('editor settings exposes persistent guide and grid controls',

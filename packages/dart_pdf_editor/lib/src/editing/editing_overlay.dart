@@ -791,7 +791,7 @@ class EditingPageOverlay extends StatefulWidget {
   final double zoom;
 
   /// Fires whenever the viewer scrolls or zooms - repaints the chrome that
-  /// pins itself to [visibleRegion] (the page rulers).
+  /// pins itself to [visibleRegion].
   final Listenable? viewportChanges;
 
   /// The page's visible slice as fractions of its displayed area (see
@@ -9954,27 +9954,8 @@ class _EditingPageOverlayState extends State<EditingPageOverlay>
                   ),
                 ),
               ),
-              if (_controller.preferences.showPageRulers)
-                Positioned.fill(
-                  child: RepaintBoundary(
-                    child: CustomPaint(
-                      key: const ValueKey('pdf-page-rulers'),
-                      painter: _PageRulerPainter(
-                        this,
-                        surfaceColor: PdfViewerTheme.of(context)
-                            .rulerBackground(
-                                Theme.of(context).colorScheme.surface),
-                        textColor: PdfViewerTheme.of(context).rulerForeground(
-                            Theme.of(context).colorScheme.onSurface),
-                        accentColor: PdfViewerTheme.of(context)
-                            .rulerAccent(Theme.of(context).colorScheme.primary),
-                      ),
-                      size: Size.infinite,
-                    ),
-                  ),
-                ),
               // The pointer-tracking cursors, on their own RepaintBoundary,
-              // stay above the ink, rulers, and guides. Hover ticks only
+              // stay above the ink and guides. Hover ticks only
               // _cursorRepaint, so moving a cursor never rebuilds the page.
               Positioned.fill(
                 child: RepaintBoundary(
@@ -10680,189 +10661,6 @@ class _AlignmentGuidePainter extends CustomPainter {
       oldDelegate.guides != guides ||
       oldDelegate.chromeScale != chromeScale ||
       oldDelegate.color != color;
-}
-
-/// Adaptive rulers inset along the top and left edges of the page's visible
-/// slice - zoomed in, the page's own edges scroll off screen, so the rulers
-/// follow the viewport rather than leaving with them. Values are distances
-/// in millimetres from the page's top-left corner (an A4 page reads 210 x 297);
-/// the major step follows a 1/2/5 progression so labels never crowd as the
-/// page zooms.
-class _PageRulerPainter extends CustomPainter {
-  _PageRulerPainter(
-    this._state, {
-    required this.surfaceColor,
-    required this.textColor,
-    required this.accentColor,
-  }) : super(
-          repaint: Listenable.merge([
-            _state._cursorRepaint,
-            _state.widget.viewportChanges,
-          ]),
-        );
-
-  final _EditingPageOverlayState _state;
-  final Color surfaceColor;
-  final Color textColor;
-  final Color accentColor;
-
-  @visibleForTesting
-  double get bandWidth => 32 * _state._chromeScale;
-
-  @visibleForTesting
-  Offset? get cursor => _state._guideCursor;
-
-  /// The part of the overlay on screen, in overlay pixels, or null while the
-  /// page is entirely off screen.
-  @visibleForTesting
-  Rect? visibleRectFor(Size size) {
-    final region = _state.widget.visibleRegion;
-    if (region == null) return Offset.zero & size;
-    final fraction = region();
-    if (fraction == null) return null;
-    return Rect.fromLTRB(
-      fraction.left * size.width,
-      fraction.top * size.height,
-      fraction.right * size.width,
-      fraction.bottom * size.height,
-    );
-  }
-
-  /// Punti PDF in un millimetro.
-  static const double _ptPerMm = 72 / 25.4;
-
-  /// Il passo dei numeri, in punti PDF: sempre un numero tondo di millimetri
-  /// (1, 2, 5 per una potenza di dieci).
-  @visibleForTesting
-  double majorStepFor(Size size) {
-    final pointsForLabel = 72 * _state._chromeScale / _state._geometry.scale;
-    if (!pointsForLabel.isFinite || pointsForLabel <= 0) return 100;
-    final mmForLabel = pointsForLabel / _ptPerMm;
-    final power =
-        math.pow(10, (math.log(mmForLabel) / math.ln10).floor()).toDouble();
-    for (final multiplier in const [1.0, 2.0, 5.0, 10.0]) {
-      final step = multiplier * power;
-      if (step >= mmForLabel) return step * _ptPerMm;
-    }
-    return 10 * power * _ptPerMm;
-  }
-
-  /// Il numero scritto sul righello per [pt] punti, in millimetri.
-  String _mmLabel(double pt, double major) {
-    final mm = pt / _ptPerMm;
-    final stepMm = major / _ptPerMm;
-    if (stepMm >= 1) return mm.round().toString();
-    return mm.toStringAsFixed(stepMm >= 0.1 ? 1 : 2);
-  }
-
-  void _paintLabel(Canvas canvas, String label, Offset at, double fontSize) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: label,
-        style: TextStyle(
-          color: textColor.withValues(alpha: 0.82),
-          fontSize: fontSize,
-          height: 1,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-    )..layout();
-    painter.paint(canvas, at);
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final visible = visibleRectFor(size)?.intersect(Offset.zero & size);
-    if (visible == null || visible.width <= 0 || visible.height <= 0) return;
-    final s = _state._chromeScale;
-    final band = bandWidth;
-    final scale = _state._geometry.scale;
-    final major = majorStepFor(size);
-    final minor = major / 5;
-    final ruleFill = Paint()..color = surfaceColor.withValues(alpha: 0.90);
-    final hairline = Paint()
-      ..color = textColor.withValues(alpha: 0.34)
-      ..strokeWidth = 0.75 * s;
-    final ticks = Paint()
-      ..color = textColor.withValues(alpha: 0.62)
-      ..strokeWidth = 0.75 * s;
-    // the bands' inner edges: the top ruler hangs from the visible top, the
-    // left one from the visible left
-    final top = visible.top;
-    final left = visible.left;
-
-    canvas
-      ..save()
-      ..clipRect(visible)
-      ..drawRect(Rect.fromLTWH(left, top, visible.width, band), ruleFill)
-      ..drawRect(Rect.fromLTWH(left, top, band, visible.height), ruleFill)
-      ..drawLine(
-          Offset(left, top + band), Offset(visible.right, top + band), hairline)
-      ..drawLine(Offset(left + band, top), Offset(left + band, visible.bottom),
-          hairline);
-
-    _paintLabel(canvas, 'mm', Offset(left + 3 * s, top + 4 * s), 12 * s);
-
-    // only the ticks the visible slice shows, so the count stays bounded
-    // however deep the zoom
-    final firstX = (left / scale / minor).floor();
-    final lastX = (visible.right / scale / minor).ceil();
-    for (var i = firstX; i <= lastX; i++) {
-      final value = i * minor;
-      final x = value * scale;
-      final isMajor = i % 5 == 0;
-      final length = (isMajor ? 8 : 4) * s;
-      canvas.drawLine(
-          Offset(x, top + band), Offset(x, top + band - length), ticks);
-      if (isMajor && x >= left + band + 2 * s) {
-        _paintLabel(canvas, _mmLabel(value, major),
-            Offset(x + 3 * s, top + 4 * s), 12 * s);
-      }
-    }
-    final firstY = (top / scale / minor).floor();
-    final lastY = (visible.bottom / scale / minor).ceil();
-    for (var i = firstY; i <= lastY; i++) {
-      final value = i * minor;
-      final y = value * scale;
-      final isMajor = i % 5 == 0;
-      final length = (isMajor ? 8 : 4) * s;
-      canvas.drawLine(
-          Offset(left + band, y), Offset(left + band - length, y), ticks);
-      if (isMajor && y >= top + band + 2 * s) {
-        _paintLabel(canvas, _mmLabel(value, major),
-            Offset(left + 3 * s, y + 3 * s), 12 * s);
-      }
-    }
-
-    // Mouse position readouts: a short accent slash in each ruler gives the
-    // precision benefit of crosshairs without drawing full cursor guides.
-    final cursor = this.cursor;
-    if (cursor != null) {
-      final marker = Paint()
-        ..color = accentColor
-        ..strokeWidth = 1.5 * s;
-      canvas
-        ..drawLine(
-            Offset(cursor.dx, top), Offset(cursor.dx, top + band), marker)
-        ..drawLine(
-            Offset(left, cursor.dy), Offset(left + band, cursor.dy), marker);
-    }
-
-    // The shared corner hides tick/label fragments from both axes and makes
-    // the two strips read as one instrument.
-    canvas.drawRect(Rect.fromLTWH(left, top, band, band), ruleFill);
-    canvas
-      ..drawLine(
-          Offset(left, top + band), Offset(left + band, top + band), hairline)
-      ..drawLine(
-          Offset(left + band, top), Offset(left + band, top + band), hairline)
-      ..restore();
-  }
-
-  @override
-  bool shouldRepaint(_PageRulerPainter oldDelegate) => true;
 }
 
 /// The pointer-tracking cursors and hover previews, on their own

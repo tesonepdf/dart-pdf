@@ -2514,8 +2514,8 @@ class PdfEditingController extends ChangeNotifier {
 
   /// Whether pages need their editing overlay mounted for the session's own
   /// state: an armed tool, the eyedropper, a saved-annotation placement, an
-  /// annotation selection, a pending attention flash, or the cursor guides,
-  /// rulers and snap grid.
+  /// annotation selection, a pending attention flash, or the cursor guides
+  /// and snap grid (the rulers live outside the pages, in the viewer).
   bool get wantsPageOverlays =>
       _tool != null ||
       isPickingColor ||
@@ -2524,7 +2524,6 @@ class PdfEditingController extends ChangeNotifier {
       pendingFlash != null ||
       preferences.showVerticalCursorGuide ||
       preferences.showHorizontalCursorGuide ||
-      preferences.showPageRulers ||
       preferences.pageDivision != 0 ||
       preferences.showSnapGrid;
 

@@ -41,6 +41,7 @@ import 'shell_chrome.dart';
 import 'shell_session.dart';
 import 'theme.dart';
 import 'tile_raster_backend.dart';
+import 'viewer_rulers.dart';
 import 'design/auto_hide_chrome.dart';
 import 'design/editor_presenter.dart';
 import 'design/header_parts.dart';
@@ -812,6 +813,10 @@ class _PdfEditorViewState extends State<PdfEditorView> {
   /// [PdfEditorFeatures.autoHideChrome].
   final _chrome = PdfChromeAutoHide();
 
+  /// Tiene il viewer allo stesso posto quando i righelli si accendono o si
+  /// spengono: senza, verrebbe rimontato e perderebbe scorrimento e zoom.
+  final _viewerSlot = GlobalKey();
+
   // Routes the Apple Pencil's native double-tap to the session's eraser
   // toggle. Created only on iOS (the only platform with the gesture) so the
   // method-channel handler isn't claimed needlessly elsewhere.
@@ -1388,6 +1393,23 @@ class _PdfEditorViewState extends State<PdfEditorView> {
       ),
     );
   }
+
+  /// I righelli stanno fuori dal foglio, ai bordi della vista: la vista si
+  /// sposta di una banda in alto e a sinistra, cosi' non vengono coperti.
+  Widget _withRulers({
+    required bool enabled,
+    required PdfDocument document,
+    required double topInset,
+    required Widget child,
+  }) =>
+      enabled
+          ? PdfViewerRulers(
+              viewer: _viewer,
+              document: document,
+              topInset: topInset,
+              child: child,
+            )
+          : child;
 
   Widget _buildView(BuildContext context) {
     if (_isSource) return _buildFromSource();
@@ -2235,7 +2257,15 @@ class _PdfEditorViewState extends State<PdfEditorView> {
                           onShareImage: widget.onShareReflowImage,
                           backgroundColor: widget.backgroundColor,
                         )
-                      : _PdfStretchToFill(
+                      : _withRulers(
+                          enabled: prefs.showPageRulers && !gridActive,
+                          document: session.document,
+                          topInset: compact && header != null
+                              ? MediaQuery.paddingOf(context).top +
+                                  kToolbarHeight
+                              : 0.0,
+                          child: _PdfStretchToFill(
+                          key: _viewerSlot,
                           enabled: compact && header != null && !gridActive,
                           topInset: MediaQuery.paddingOf(context).top +
                               kToolbarHeight,
@@ -2249,7 +2279,7 @@ class _PdfEditorViewState extends State<PdfEditorView> {
                                       : size.height / size.width;
                                 }(),
                           builder: buildViewer,
-                        ),
+                        )),
                 ),
                 trailingPanels: dockedPanels(PdfPanelDock.right),
                 bottomSheets: sheets,
@@ -2310,6 +2340,7 @@ class _PdfEditorViewState extends State<PdfEditorView> {
 /// header and the bottom menus are drawn.
 class _PdfStretchToFill extends StatelessWidget {
   const _PdfStretchToFill({
+    super.key,
     required this.enabled,
     required this.topInset,
     required this.pageAspect,
