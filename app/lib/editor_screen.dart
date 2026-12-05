@@ -53,6 +53,7 @@ import 'image_export.dart';
 import 'standard_sizes.dart';
 import 'strip_remove.dart';
 import 'image_to_pdf.dart';
+import 'office_to_pdf.dart';
 import 'image_source_picker.dart';
 import 'incoming_file.dart';
 import 'keyless_identity_cache.dart';
@@ -1894,6 +1895,14 @@ class _EditorScreenState extends State<EditorScreen>
         originPath = null;
         originBookmark = null;
       }
+      // Un file Word (.docx, .doc, RTF) diventa un PDF di testo. Il risultato
+      // e' un documento nuovo: salvare non deve scrivere un PDF sul .doc.
+      if (!looksLikePdf(rawBytes) && sniffWord(rawBytes) != null) {
+        rawBytes = await wordBytesToPdfAsync(rawBytes);
+        title = imageTitleAsPdf(title);
+        originPath = null;
+        originBookmark = null;
+      }
       final isPhoto = !looksLikePdf(rawBytes);
       final bytes =
           await imageBytesToPdfAsync(rawBytes, sizeId: kAutoPhotoSize);
@@ -2565,6 +2574,7 @@ class _EditorScreenState extends State<EditorScreen>
     // is converted to a one-page PDF.
     if (!defer &&
         !isImageFileName(file.name) &&
+        !isWordFileName(file.name) &&
         progressiveOpenSupported(path) &&
         !file.name.toLowerCase().endsWith('.xdp')) {
       await _openProgressive(
@@ -2649,7 +2659,10 @@ class _EditorScreenState extends State<EditorScreen>
       if (!mounted) return;
       if (!_tabs.contains(loading)) continue;
       final progressive =
-          !defer && seekable == true && !isImageFileName(pick.name);
+          !defer &&
+          seekable == true &&
+          !isImageFileName(pick.name) &&
+          !isWordFileName(pick.name);
       final reason = progressive
           ? 'single-seekable'
           : defer
@@ -3436,6 +3449,7 @@ class _EditorScreenState extends State<EditorScreen>
     // raw bytes (Android content://, web handle) is already fully in memory.
     if (file.bytes == null &&
         !isImageFileName(file.name) &&
+        !isWordFileName(file.name) &&
         progressiveOpenSupported(file.path)) {
       await _openProgressive(
           title: file.name, path: file.path!, bookmark: file.bookmark);
@@ -3663,6 +3677,7 @@ class _EditorScreenState extends State<EditorScreen>
       final bookmark = await securityBookmarkForPath(path);
       if (!defer &&
           progressiveOpenSupported(path) &&
+          !isWordFileName(item.name) &&
           !item.name.toLowerCase().endsWith('.xdp')) {
         await _openProgressive(
             title: item.name, path: path!, bookmark: bookmark, into: loading);

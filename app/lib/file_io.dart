@@ -64,15 +64,26 @@ XTypeGroup wordTypeGroup(String label) => XTypeGroup(
 const _docxMime =
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
-/// PDFs and every common photo/bitmap format, for the "open" picker.
+/// PDFs, Word files (.doc/.docx) and every common photo/bitmap format, for
+/// the "open" picker.
 XTypeGroup documentTypeGroup(String label) => XTypeGroup(
       label: label,
       extensions: const [
         'pdf', 'jpg', 'jpeg', 'jpe', 'png', 'bmp', 'gif', 'webp', 'tif',
-        'tiff', 'heic', 'heif', //
+        'tiff', 'heic', 'heif', 'doc', 'docx', //
       ],
-      mimeTypes: const ['application/pdf', 'image/*'],
-      uniformTypeIdentifiers: const ['com.adobe.pdf', 'public.image'],
+      mimeTypes: const [
+        'application/pdf',
+        'image/*',
+        'application/msword',
+        _docxMime,
+      ],
+      uniformTypeIdentifiers: const [
+        'com.adobe.pdf',
+        'public.image',
+        'com.microsoft.word.doc',
+        'org.openxmlformats.wordprocessingml.document',
+      ],
     );
 
 /// Custom stamp bundles exported from the Manage Stamps dialog.
