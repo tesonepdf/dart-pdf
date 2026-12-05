@@ -1,8 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 
+import 'app_info.dart';
 import 'app_log.dart';
 import 'build_check.dart' show refreshBuildStatus;
 import 'log_upload.dart';
@@ -95,6 +100,171 @@ class _AppLogScreenState extends State<AppLogScreen> {
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       const SnackBar(content: Text('Log copiato')),
     );
+  }
+
+  /// Chiede cosa condividere (solo errori o tutto, e quali sezioni), crea il
+  /// file JSON e apre la condivisione del sistema (WhatsApp, Telegram, posta...).
+  Future<void> _shareJson() async {
+    final log = AppLog.instance;
+    final entries = log.entries;
+    var onlyErrors = true;
+    final chosen = <AppLogType>{...AppLogType.values};
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) {
+          final inScope = [
+            for (final e in entries)
+              if (!onlyErrors || e.level == AppLogLevel.errore) e,
+          ];
+          final counts = <AppLogType, int>{};
+          for (final e in inScope) {
+            final t = appLogTypeOf(e.context);
+            counts[t] = (counts[t] ?? 0) + 1;
+          }
+          final types = [
+            for (final t in AppLogType.values)
+              if (counts.containsKey(t)) t,
+          ];
+          final selected = [
+            for (final e in inScope)
+              if (chosen.contains(appLogTypeOf(e.context))) e,
+          ];
+          return AlertDialog(
+            key: const ValueKey('app-log-share-dialog'),
+            title: const Text('Condividi log (JSON)'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Cosa condividere'),
+                  const SizedBox(height: 8),
+                  SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: true, label: Text('Solo errori')),
+                      ButtonSegment(value: false, label: Text('Tutto il log')),
+                    ],
+                    selected: {onlyErrors},
+                    onSelectionChanged: (v) =>
+                        setState(() => onlyErrors = v.first),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text('Sezioni'),
+                  if (types.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Text('Nessuna voce da condividere.'),
+                    )
+                  else ...[
+                    CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: types.every(chosen.contains),
+                      title: const Text('Tutte le sezioni'),
+                      onChanged: (v) => setState(() {
+                        if (v == true) {
+                          chosen.addAll(types);
+                        } else {
+                          chosen.removeAll(types);
+                        }
+                      }),
+                    ),
+                    for (final t in types)
+                      CheckboxListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        value: chosen.contains(t),
+                        title: Text('${t.label} (${counts[t]})'),
+                        onChanged: (v) => setState(() {
+                          if (v == true) {
+                            chosen.add(t);
+                          } else {
+                            chosen.remove(t);
+                          }
+                        }),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Annulla'),
+              ),
+              TextButton(
+                key: const ValueKey('app-log-share-go'),
+                onPressed:
+                    selected.isEmpty ? null : () => Navigator.of(context).pop(true),
+                child: Text('Condividi (${selected.length})'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (go != true || !mounted) return;
+    final picked = [
+      for (final e in entries)
+        if ((!onlyErrors || e.level == AppLogLevel.errore) &&
+            chosen.contains(appLogTypeOf(e.context)))
+          e,
+    ];
+    final data = {
+      'app': AppInfo.displayVersion,
+      'dispositivo': log.deviceId,
+      'creato': DateTime.now().toIso8601String(),
+      'contenuto': onlyErrors ? 'solo errori' : 'tutto il log',
+      'sezioni': [
+        for (final t in AppLogType.values)
+          if (chosen.contains(t) &&
+              picked.any((e) => appLogTypeOf(e.context) == t))
+            t.label,
+      ],
+      'voci': [
+        for (final e in picked)
+          {
+            'ora': e.time.toIso8601String(),
+            'livello': e.level.name,
+            'sezione': appLogTypeOf(e.context).label,
+            'operazione': e.context,
+            'messaggio': e.message,
+            if (e.device.isNotEmpty) 'dispositivo': e.device,
+          },
+      ],
+    };
+    final name = 'dartpdf-log-'
+        '${AppInfo.displayVersion.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')}'
+        '${onlyErrors ? '-errori' : ''}.json';
+    final file = XFile.fromData(
+      Uint8List.fromList(
+          utf8.encode(const JsonEncoder.withIndent('  ').convert(data))),
+      mimeType: 'application/json',
+      name: name,
+    );
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      if (kIsWeb) {
+        await file.saveTo(name);
+      } else if (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS) {
+        await SharePlus.instance.share(ShareParams(
+          files: [file],
+          fileNameOverrides: [name],
+          title: name,
+          sharePositionOrigin: const Rect.fromLTWH(0, 0, 1, 1),
+        ));
+      } else {
+        final location = await getSaveLocation(suggestedName: name);
+        if (location != null) await file.saveTo(location.path);
+      }
+    } catch (e) {
+      messenger?.showSnackBar(
+          SnackBar(content: Text('Condivisione non riuscita: $e')));
+    }
   }
 
   Future<void> _sendToRepo() async {
@@ -200,6 +370,7 @@ class _AppLogScreenState extends State<AppLogScreen> {
                     unawaited(syncWorkflowLog());
                   }
                   if (v == 'copy') _copyAll();
+                  if (v == 'share') unawaited(_shareJson());
                   if (v == 'send') unawaited(_sendToRepo());
                   if (v == 'clear') log.clear();
                 },
@@ -212,6 +383,11 @@ class _AppLogScreenState extends State<AppLogScreen> {
                     value: 'copy',
                     enabled: all.isNotEmpty,
                     child: const Text('Copia tutto'),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'share',
+                    enabled: all.isNotEmpty,
+                    child: const Text('Condividi log (JSON)'),
                   ),
                   PopupMenuItem<String>(
                     value: 'send',
