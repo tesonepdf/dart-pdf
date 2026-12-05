@@ -3506,7 +3506,7 @@ class _EditorScreenState extends State<EditorScreen>
         combineOnly: files.any((file) => file.combine));
     if (choice == null || !mounted) return;
     if (choice.action == IncomingFilesAction.combine) {
-      await _combineIncoming(choice.files);
+      await _combineIncoming(choice.files, perSheet: choice.perSheet);
       return;
     }
     for (final file in choice.files) {
@@ -3517,7 +3517,8 @@ class _EditorScreenState extends State<EditorScreen>
 
   /// Combines [files], in order, into one new unsaved document. Its first
   /// Save asks where to write it, so none of the sources is overwritten.
-  Future<void> _combineIncoming(List<IncomingFile> files) async {
+  Future<void> _combineIncoming(List<IncomingFile> files,
+      {int perSheet = 1}) async {
     final titles = {for (final tab in _tabs) tab.title};
     var title = 'Combined.pdf';
     for (var n = 2; titles.contains(title); n++) {
@@ -3525,12 +3526,14 @@ class _EditorScreenState extends State<EditorScreen>
     }
     final loading = _openLoading(title);
     try {
-      final merged = await combinePdfs(await Future.wait([
-        for (final file in files)
-          file.bytes != null
-              ? Future<Uint8List>.value(file.bytes!)
-              : readPdfAtPath(file.path!, bookmark: file.bookmark),
-      ]));
+      final merged = await combinePdfs(
+          await Future.wait([
+            for (final file in files)
+              file.bytes != null
+                  ? Future<Uint8List>.value(file.bytes!)
+                  : readPdfAtPath(file.path!, bookmark: file.bookmark),
+          ]),
+          perSheet: perSheet);
       if (!mounted) return;
       final tab = DocumentTab.document(
         title: title,
