@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:material_ui/material_ui.dart';
 import 'package:pdf_document/pdf_document.dart';
 
+import 'design/viewer_tokens.dart';
 import 'pdf_viewer.dart';
 import 'renderer.dart';
 import 'theme.dart';
