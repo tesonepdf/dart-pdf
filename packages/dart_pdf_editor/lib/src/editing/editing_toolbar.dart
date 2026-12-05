@@ -3529,6 +3529,17 @@ class _PdfEditingToolbarState extends State<PdfEditingToolbar> {
             ),
         if (group.kind == PdfEditToolGroup.insert)
           _SheetToolTile(
+              key: const ValueKey('pdf-insert-manage-signatures'),
+              icon: Icons.library_books_outlined,
+              label: pdfL10n(context).signatureLibraryManage,
+              active: false,
+              enabled: true,
+              onTap: () {
+                Navigator.of(context).pop();
+                if (mounted) _manageSignatures(this.context);
+              }),
+        if (group.kind == PdfEditToolGroup.insert)
+          _SheetToolTile(
               key: const ValueKey('pdf-insert-table'),
               icon: Icons.table_chart_outlined,
               label: pdfL10n(context).table,
