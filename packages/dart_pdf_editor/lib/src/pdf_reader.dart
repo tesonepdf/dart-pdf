@@ -43,6 +43,7 @@ class PdfReaderFeatures {
     this.pageColorEditable = true,
     this.fillForms = true,
     this.autoHideChrome = true,
+    this.pagePill = false,
   });
 
   /// Just the pages: no header bar and no panels.
@@ -67,6 +68,10 @@ class PdfReaderFeatures {
 
   /// The editable "page / count" field.
   final bool pageNumber;
+
+  /// Show the page number as a pill under the header instead of in the
+  /// header bar, even with a host header. Always on with the stock header.
+  final bool pagePill;
 
   /// The page-thumbnail sidebar and its header toggle. Read-only here:
   /// tiles navigate, but pages can't be reordered or deleted.
@@ -508,7 +513,7 @@ class _PdfReaderState extends State<PdfReader> {
             preferences: prefs,
           )
         : null;
-    final pageNumber = features.pageNumber && !reflowActive
+    final pageNumber = features.pageNumber && !reflowActive && !_showsPagePill(reflowActive)
         ? Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: PdfPageNumberField(controller: _viewer),
@@ -627,6 +632,15 @@ class _PdfReaderState extends State<PdfReader> {
     );
   }
 
+  /// La pastiglia col numero di pagina sostituisce il numero nella barra:
+  /// sempre con l'header standard, con un header del host solo se lo chiede
+  /// ([PdfReaderFeatures.pagePill]).
+  bool _showsPagePill(bool reflowActive) =>
+      (widget.headerBuilder == null || widget.features.pagePill) &&
+      widget.features.headerBar &&
+      widget.features.pageNumber &&
+      !reflowActive;
+
   Widget _buildReader(BuildContext context) {
     if (_isSource) return _buildFromSource();
     final features = widget.features;
@@ -709,6 +723,8 @@ class _PdfReaderState extends State<PdfReader> {
                 ),
               ),
             Expanded(
+              child: Stack(children: [
+                Positioned.fill(
               child: PdfShellPanelLayout(
                 leadingPanels: [
                   if (showThumbnailsPanel && !useSheets)
@@ -799,6 +815,15 @@ class _PdfReaderState extends State<PdfReader> {
                     ),
                 ],
               ),
+                ),
+                if (_showsPagePill(reflowActive))
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: PdfPagePill(controller: _viewer),
+                  ),
+              ]),
             ),
           ]);
         },

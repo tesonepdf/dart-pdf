@@ -187,3 +187,34 @@ class _PdfPageNumberFieldState extends State<PdfPageNumberField> {
     return (24.0 + 10.0 * longest).clamp(40.0, 120.0);
   }
 }
+
+/// Pastiglia semitrasparente col numero di pagina (modificabile per saltare a
+/// una pagina): sta subito sotto la barra in alto, al centro, uguale su tutte
+/// le piattaforme, cosi' non si sovrappone al campo Cerca e resta visibile a
+/// qualsiasi larghezza della finestra.
+class PdfPagePill extends StatelessWidget {
+  const PdfPagePill({super.key, required this.controller});
+
+  final PdfViewerController controller;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.topCenter,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Material(
+            key: const ValueKey('pdf-page-pill'),
+            color: Theme.of(context)
+                .colorScheme
+                .surfaceContainerHigh
+                .withValues(alpha: 0.88),
+            elevation: 1,
+            shape: const StadiumBorder(),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: PdfPageNumberField(controller: controller),
+            ),
+          ),
+        ),
+      );
+}

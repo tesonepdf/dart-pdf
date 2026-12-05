@@ -50,6 +50,43 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('pagePill moves the page number out of the host header',
+        (tester) async {
+      PdfHeaderParts? seen;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: PdfReader(
+            bytes: buildMultiPagePdf(2),
+            features: const PdfReaderFeatures(pagePill: true),
+            headerBuilder: (context, parts) {
+              seen = parts;
+              return parts.bar(
+                leading: [if (parts.pageNumber case final p?) p],
+                trailing: const [],
+              );
+            },
+          ),
+        ),
+      ));
+      await tester.pump();
+      // the host header gets no page number: it sits in one pill instead
+      expect(seen!.pageNumber, isNull);
+      expect(find.byKey(const ValueKey('pdf-page-pill')), findsOneWidget);
+      expect(find.byType(PdfPageNumberField), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the stock header shows the page number in the pill',
+        (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: PdfReader(bytes: buildMultiPagePdf(2))),
+      ));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('pdf-page-pill')), findsOneWidget);
+      expect(find.byType(PdfPageNumberField), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('compact: the controls part opens the Controls sheet',
         (tester) async {
       tester.view.physicalSize = const Size(400, 800);

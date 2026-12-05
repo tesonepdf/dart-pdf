@@ -314,6 +314,22 @@ class _PdfSearchFieldState extends State<PdfSearchField> {
                       )
                     : (hasQuery || typed.isNotEmpty)
                         ? Row(mainAxisSize: MainAxisSize.min, children: [
+                            // il contatore dei risultati sta sempre qui,
+                            // dentro il campo e prima della X: cosi' non
+                            // si sovrappone a niente a nessuna larghezza
+                            if (hasQuery && widget.showCount)
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 4),
+                                child: Text(
+                                  key: const ValueKey('pdf-search-count'),
+                                  controller.matchCount == 0
+                                      ? '0/0'
+                                      : '${controller.currentMatch + 1}/'
+                                          '${controller.matchCount}',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ),
                             IconButton(
                               key: const ValueKey('pdf-search-save'),
                               icon: Icon(
@@ -355,17 +371,6 @@ class _PdfSearchFieldState extends State<PdfSearchField> {
                   controller: controller, preferences: widget.preferences),
             ),
           if (hasQuery && !controller.isSearching) ...[
-            if (widget.showCount)
-              Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Text(
-                controller.matchCount == 0
-                    ? '0/0'
-                    : '${controller.currentMatch + 1}/'
-                        '${controller.matchCount}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
             IconButton(
               key: const ValueKey('pdf-search-prev'),
               icon: const Icon(Icons.keyboard_arrow_up),
@@ -1545,7 +1550,6 @@ class _PdfCollapsibleSearchState extends State<PdfCollapsibleSearch> {
                       .clamp(80.0, 200.0)
                       .toDouble()
                   : 200,
-              showCount: MediaQuery.sizeOf(context).width >= 600,
               controller: widget.controller,
               searchController: widget.searchController,
               focusNode: widget.focusNode,

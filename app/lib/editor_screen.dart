@@ -7454,8 +7454,7 @@ class _EditorScreenState extends State<EditorScreen>
                 leading: [
                   // while the search is unfolded the other controls step
                   // aside, so the field and the "more" button stay visible
-                  // telefono: niente numero di pagina in alto (sta in fondo
-                  // a ogni pagina)
+                  // il numero di pagina sta nella pastiglia sotto la barra
                   if (toolPart != null) toolPart,
                   if (phone && undoRedo != null && !_readOnly)
                     hideWhileSearching(undoRedo),
@@ -7800,7 +7799,10 @@ class _EditorScreenState extends State<EditorScreen>
         // View mode is for reading the document as it is: the paper colour is
         // an authoring choice, so the View options menu drops "Page color…"
         // here and keeps it in edit mode.
-        features: const PdfReaderFeatures(pageColorEditable: false),
+        features: const PdfReaderFeatures(
+          pageColorEditable: false,
+          pagePill: true,
+        ),
         pageRasterCachePolicy: pageRasterCachePolicy,
         pageRasterWarmPolicy: pageRasterWarmPolicy,
         tileRasterBackend: tileRasterBackend,
@@ -7816,6 +7818,9 @@ class _EditorScreenState extends State<EditorScreen>
       features: PdfEditorFeatures(
         undoRedo: !_usesAppMenuSheet(context),
         autoHideChrome: false,
+        // il numero di pagina sta nella pastiglia sotto la barra, uguale su
+        // tutte le piattaforme
+        pagePill: true,
       ),
       toolGroups: [...pdfToolGroups, _pagesToolGroup(tab)],
       documentId: tab.documentId,

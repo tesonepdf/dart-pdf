@@ -88,6 +88,7 @@ class PdfEditorFeatures {
     this.colorProcessing = true,
     this.pencilEraserToggle = true,
     this.autoHideChrome = true,
+    this.pagePill = false,
     this.tools,
     this.toolGroups,
   });
@@ -106,6 +107,11 @@ class PdfEditorFeatures {
 
   /// The editable "page / count" field.
   final bool pageNumber;
+
+  /// Show the page number as a pill under the header instead of in the
+  /// header bar, even with a host [PdfEditorView.headerBuilder] (which then
+  /// gets no [PdfHeaderParts.pageNumber]). Always on with the stock header.
+  final bool pagePill;
 
   /// The author-name button; the name stamps new annotations' /T.
   final bool author;
@@ -1132,6 +1138,7 @@ class _PdfEditorViewState extends State<PdfEditorView> {
         search: f.search,
         searchResultsPanel: f.searchResultsPanel,
         pageNumber: f.pageNumber,
+        pagePill: f.pagePill,
         author: false,
         authorEditable: false,
         viewOptions: f.viewOptions,
@@ -1255,7 +1262,7 @@ class _PdfEditorViewState extends State<PdfEditorView> {
     required PdfShellControlItem viewOptionsControl,
     required bool compact,
   }) {
-    final pageNumber = features.pageNumber && !altView
+    final pageNumber = features.pageNumber && !altView && !_showsPagePill(features, altView)
         ? Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: PdfPageNumberField(controller: _viewer),
@@ -1410,6 +1417,15 @@ class _PdfEditorViewState extends State<PdfEditorView> {
               child: child,
             )
           : child;
+
+  /// La pastiglia col numero di pagina sostituisce il numero nella barra:
+  /// sempre con l'header standard, con un header del host solo se lo chiede
+  /// ([PdfEditorFeatures.pagePill]).
+  bool _showsPagePill(PdfEditorFeatures f, bool altView) =>
+      (widget.headerBuilder == null || f.pagePill) &&
+      f.headerBar &&
+      f.pageNumber &&
+      !altView;
 
   Widget _buildView(BuildContext context) {
     if (_isSource) return _buildFromSource();
@@ -2163,6 +2179,11 @@ class _PdfEditorViewState extends State<PdfEditorView> {
           // phone: the PDF fills the whole screen; header and toolbar are
           // drawn over it (they slide away while reading)
           final overlayChrome = compact && header != null;
+          // pastiglia semitrasparente col numero di pagina (modificabile per
+          // saltare a una pagina): subito sotto la barra, al centro, mai
+          // sopra il campo Cerca
+          final showPagePill = _showsPagePill(features, altView);
+          Widget pagePill() => PdfPagePill(controller: _viewer);
           Widget layout(Widget content) => overlayChrome
               ? Stack(children: [
                   Positioned.fill(child: content),
@@ -2172,61 +2193,17 @@ class _PdfEditorViewState extends State<PdfEditorView> {
                     right: 0,
                     child: autoHideBar(header, AxisDirection.up),
                   ),
-                  // telefono: il contatore dei risultati sta in una seconda
-                  // riga sotto la barra di ricerca
-                  Positioned(
-                    top: MediaQuery.paddingOf(context).top + kToolbarHeight,
-                    left: 0,
-                    right: 0,
-                    child: IgnorePointer(
-                      child: ListenableBuilder(
-                        listenable: Listenable.merge([pdfSearchOpen, _viewer]),
-                        builder: (context, _) {
-                          final v = _viewer;
-                          final showSearch = pdfSearchOpen.value &&
-                              MediaQuery.sizeOf(context).width < 600 &&
-                              v.query.isNotEmpty &&
-                              !v.isSearching;
-                          final searchText = v.matchCount == 0
-                              ? '0/0'
-                              : '${v.currentMatch + 1}/${v.matchCount}';
-                          final theme = Theme.of(context);
-                          Widget chip(String text) => Container(
-                                margin: const EdgeInsets.only(top: 4),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.surfaceContainerHigh,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(text,
-                                    style: theme.textTheme.bodyMedium),
-                              );
-                          // il numero di pagina sta sempre li' e segue lo
-                          // scorrimento, a meta' trasparenza
-                          return Align(
-                            alignment: Alignment.topCenter,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (showSearch) ...[
-                                  chip(searchText),
-                                  const SizedBox(width: 8),
-                                ],
-                                if (v.pageCount > 0)
-                                  Opacity(
-                                    key: const ValueKey('pdf-page-counter'),
-                                    opacity: 0.5,
-                                    child: chip(
-                                        '${v.currentPage + 1} / ${v.pageCount}'),
-                                  ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
+                  // il numero di pagina: pastiglia sotto la barra, uguale su
+                  // tutte le piattaforme
+                  if (showPagePill)
+                    Positioned(
+                      top: MediaQuery.paddingOf(context).top +
+                          kToolbarHeight +
+                          (prefs.showPageRulers ? PdfViewerRulers.bandWidth : 0),
+                      left: 0,
+                      right: 0,
+                      child: pagePill(),
                     ),
-                  ),
                   if (toolbar != null && dockToolbar)
                     Positioned(
                       left: 0,
@@ -2237,7 +2214,21 @@ class _PdfEditorViewState extends State<PdfEditorView> {
                 ])
               : Column(children: [
                   if (header != null) autoHideBar(header, AxisDirection.up),
-                  Expanded(child: content),
+                  Expanded(
+                    child: showPagePill
+                        ? Stack(children: [
+                            Positioned.fill(child: content),
+                            Positioned(
+                              top: prefs.showPageRulers
+                                  ? PdfViewerRulers.bandWidth
+                                  : 0,
+                              left: 0,
+                              right: 0,
+                              child: pagePill(),
+                            ),
+                          ])
+                        : content,
+                  ),
                 ]);
           return layout(
               PdfShellPanelLayout(
