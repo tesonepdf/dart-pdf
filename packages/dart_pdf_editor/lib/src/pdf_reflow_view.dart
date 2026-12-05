@@ -161,14 +161,21 @@ class _PdfReflowViewState extends State<PdfReflowView>
 
   // --- scroll math -----------------------------------------------------------
 
-  RenderBox? get _viewportBox =>
-      _listKey.currentContext?.findRenderObject() as RenderBox?;
+  /// The render box behind [context], or null when the element is gone or
+  /// not active yet (a thumbnail strip can ask during the frame in which the
+  /// view is being swapped).
+  RenderBox? _boxOf(BuildContext? context) {
+    if (context == null || !context.mounted) return null;
+    return context.findRenderObject() as RenderBox?;
+  }
+
+  RenderBox? get _viewportBox => _boxOf(_listKey.currentContext);
 
   /// Item [index]'s top edge, in pixels below the viewport's top edge; null
   /// when the item is not currently built.
   double? _itemTop(int index) {
     final viewport = _viewportBox;
-    final box = _keyFor(index).currentContext?.findRenderObject() as RenderBox?;
+    final box = _boxOf(_keyFor(index).currentContext);
     if (viewport == null || box == null || !box.attached) return null;
     return box.localToGlobal(Offset.zero).dy -
         viewport.localToGlobal(Offset.zero).dy;
@@ -186,7 +193,7 @@ class _PdfReflowViewState extends State<PdfReflowView>
     double firstTop = double.infinity;
     for (final index in _itemKeys.keys) {
       final box =
-          _keyFor(index).currentContext?.findRenderObject() as RenderBox?;
+          _boxOf(_keyFor(index).currentContext);
       if (box == null || !box.attached) continue;
       final top = box.localToGlobal(Offset.zero).dy -
           viewport.localToGlobal(Offset.zero).dy;
@@ -262,7 +269,7 @@ class _PdfReflowViewState extends State<PdfReflowView>
     var n = 0;
     for (final index in _itemKeys.keys) {
       final box =
-          _keyFor(index).currentContext?.findRenderObject() as RenderBox?;
+          _boxOf(_keyFor(index).currentContext);
       if (box == null || !box.attached) continue;
       sum += box.size.height;
       n++;
@@ -288,7 +295,7 @@ class _PdfReflowViewState extends State<PdfReflowView>
     if (page == null) return null;
     var fraction = 0.0;
     final top = _itemTop(page);
-    final box = _keyFor(page).currentContext?.findRenderObject() as RenderBox?;
+    final box = _boxOf(_keyFor(page).currentContext);
     if (top != null && box != null && box.size.height > 0) {
       fraction = (-top / box.size.height).clamp(0.0, 1.0);
     }
@@ -325,7 +332,7 @@ class _PdfReflowViewState extends State<PdfReflowView>
   Rect? reflowVisibleFraction(int index) {
     final viewport = _viewportBox;
     final top = _itemTop(index);
-    final box = _keyFor(index).currentContext?.findRenderObject() as RenderBox?;
+    final box = _boxOf(_keyFor(index).currentContext);
     if (viewport == null || top == null || box == null) return null;
     final height = box.size.height;
     if (height <= 0) return null;
