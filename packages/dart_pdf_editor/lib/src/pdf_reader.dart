@@ -511,6 +511,7 @@ class _PdfReaderState extends State<PdfReader> {
             searchController: _searchField,
             focusNode: _searchFocus,
             preferences: prefs,
+            showNav: false,
           )
         : null;
     final pageNumber = features.pageNumber && !reflowActive && !_showsPagePill(reflowActive)
@@ -821,7 +822,17 @@ class _PdfReaderState extends State<PdfReader> {
                     top: 0,
                     left: 0,
                     right: 0,
-                    child: PdfPagePill(controller: _viewer),
+                    child: PdfPagePill(
+                      controller: _viewer,
+                      searchFocus: _searchFocus,
+                      hasSavedSearches: () => prefs.savedSearches.isNotEmpty,
+                    ),
+                  ),
+                if (widget.features.search && !reflowActive)
+                  Positioned(
+                    right: 12,
+                    bottom: 12 + MediaQuery.viewInsetsOf(context).bottom,
+                    child: PdfSearchNavPill(controller: _viewer),
                   ),
               ]),
             ),

@@ -189,19 +189,37 @@ class _PdfPageNumberFieldState extends State<PdfPageNumberField> {
 }
 
 /// Pastiglia semitrasparente col numero di pagina (modificabile per saltare a
-/// una pagina): sta subito sotto la barra in alto, al centro, uguale su tutte
-/// le piattaforme, cosi' non si sovrappone al campo Cerca e resta visibile a
-/// qualsiasi larghezza della finestra.
+/// una pagina): sta subito sotto la barra in alto, a sinistra. Quando si apre
+/// la tendina delle ricerche memorizzate ([searchFocus] con il campo attivo e
+/// [hasSavedSearches] vero) si sposta a destra, per non restarne coperta.
 class PdfPagePill extends StatelessWidget {
-  const PdfPagePill({super.key, required this.controller});
+  const PdfPagePill({
+    super.key,
+    required this.controller,
+    this.searchFocus,
+    this.hasSavedSearches,
+  });
 
   final PdfViewerController controller;
+  final FocusNode? searchFocus;
+  final bool Function()? hasSavedSearches;
 
   @override
-  Widget build(BuildContext context) => Align(
-        alignment: Alignment.topCenter,
+  Widget build(BuildContext context) {
+    final focus = searchFocus;
+    if (focus == null) return _pill(context, false);
+    return ListenableBuilder(
+      listenable: focus,
+      builder: (context, _) => _pill(
+          context, focus.hasFocus && (hasSavedSearches?.call() ?? false)),
+    );
+  }
+
+  Widget _pill(BuildContext context, bool listOpen) => AnimatedAlign(
+        duration: const Duration(milliseconds: 150),
+        alignment: listOpen ? Alignment.topRight : Alignment.topLeft,
         child: Padding(
-          padding: const EdgeInsets.only(top: 6),
+          padding: const EdgeInsets.only(top: 6, left: 8, right: 8),
           child: Material(
             key: const ValueKey('pdf-page-pill'),
             color: Theme.of(context)

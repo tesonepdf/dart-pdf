@@ -27,6 +27,7 @@ class PdfSearchField extends StatefulWidget {
     required this.controller,
     this.width = 200,
     this.showCount = true,
+    this.showNav = true,
     this.searchController,
     this.focusNode,
     this.hintText = 'Search',
@@ -48,6 +49,10 @@ class PdfSearchField extends StatefulWidget {
   /// Whether the "n/m" match counter shows beside the arrows (hosts with a
   /// narrow header leave it out).
   final bool showCount;
+
+  /// Se false, contatore e frecce non stanno nel campo: li mostra a parte la
+  /// pillola flottante [PdfSearchNavPill].
+  final bool showNav;
 
   /// Whether to show the match-case / whole-word / regex toggle buttons
   /// beside the field. They drive [PdfViewerController.searchOptions].
@@ -317,7 +322,7 @@ class _PdfSearchFieldState extends State<PdfSearchField> {
                             // il contatore dei risultati sta sempre qui,
                             // dentro il campo e prima della X: cosi' non
                             // si sovrappone a niente a nessuna larghezza
-                            if (hasQuery && widget.showCount)
+                            if (hasQuery && widget.showCount && widget.showNav)
                               Padding(
                                 padding:
                                     const EdgeInsets.symmetric(horizontal: 4),
@@ -370,7 +375,7 @@ class _PdfSearchFieldState extends State<PdfSearchField> {
               child: _SearchOptionsBar(
                   controller: controller, preferences: widget.preferences),
             ),
-          if (hasQuery && !controller.isSearching) ...[
+          if (widget.showNav && hasQuery && !controller.isSearching) ...[
             IconButton(
               key: const ValueKey('pdf-search-prev'),
               icon: const Icon(Icons.keyboard_arrow_up),
@@ -1488,6 +1493,7 @@ class PdfCollapsibleSearch extends StatefulWidget {
     this.searchController,
     this.focusNode,
     this.showOptions = true,
+    this.showNav = true,
     this.preferences,
   });
 
@@ -1495,6 +1501,7 @@ class PdfCollapsibleSearch extends StatefulWidget {
   final TextEditingController? searchController;
   final FocusNode? focusNode;
   final bool showOptions;
+  final bool showNav;
   final PdfEditingPreferences? preferences;
 
   @override
@@ -1555,6 +1562,7 @@ class _PdfCollapsibleSearchState extends State<PdfCollapsibleSearch> {
               focusNode: widget.focusNode,
               preferences: widget.preferences,
               showOptions: widget.showOptions,
+              showNav: widget.showNav,
               onLeadingTap: _collapse,
             )
           : IconButton(
@@ -1563,6 +1571,85 @@ class _PdfCollapsibleSearchState extends State<PdfCollapsibleSearch> {
               tooltip: pdfL10n(context).searchFieldHint,
               onPressed: _expand,
             ),
+    );
+  }
+}
+
+/// Pillola flottante coi risultati della ricerca: ▲ n/m ▼. Sta sulla pagina
+/// (in basso a destra), al 50% di trasparenza; diventa opaca quando la si
+/// tocca. Compare solo con una ricerca attiva.
+class PdfSearchNavPill extends StatefulWidget {
+  const PdfSearchNavPill({super.key, required this.controller});
+
+  final PdfViewerController controller;
+
+  @override
+  State<PdfSearchNavPill> createState() => _PdfSearchNavPillState();
+}
+
+class _PdfSearchNavPillState extends State<PdfSearchNavPill> {
+  bool _awake = false;
+  Timer? _sleep;
+
+  @override
+  void dispose() {
+    _sleep?.cancel();
+    super.dispose();
+  }
+
+  void _wake() {
+    _sleep?.cancel();
+    if (!_awake) setState(() => _awake = true);
+    _sleep = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) setState(() => _awake = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        if (controller.query.isEmpty || controller.isSearching) {
+          return const SizedBox.shrink();
+        }
+        final count = controller.matchCount;
+        return Listener(
+          onPointerDown: (_) => _wake(),
+          child: AnimatedOpacity(
+            opacity: _awake ? 1.0 : 0.5,
+            duration: const Duration(milliseconds: 150),
+            child: Material(
+              key: const ValueKey('pdf-search-nav-pill'),
+              color: Theme.of(context).colorScheme.surfaceContainerHigh,
+              elevation: 2,
+              shape: const StadiumBorder(),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(
+                  key: const ValueKey('pdf-search-prev'),
+                  icon: const Icon(Icons.keyboard_arrow_up),
+                  tooltip: pdfL10n(context).searchPreviousMatch,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: count == 0 ? null : controller.previousMatch,
+                ),
+                Text(
+                  key: const ValueKey('pdf-search-count'),
+                  count == 0 ? '0/0' : '${controller.currentMatch + 1}/$count',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                IconButton(
+                  key: const ValueKey('pdf-search-next'),
+                  icon: const Icon(Icons.keyboard_arrow_down),
+                  tooltip: pdfL10n(context).searchNextMatch,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: count == 0 ? null : controller.nextMatch,
+                ),
+              ]),
+            ),
+          ),
+        );
+      },
     );
   }
 }

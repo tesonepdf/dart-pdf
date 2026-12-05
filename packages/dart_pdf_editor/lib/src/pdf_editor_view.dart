@@ -1275,6 +1275,7 @@ class _PdfEditorViewState extends State<PdfEditorView> {
             searchController: _searchField,
             focusNode: _searchFocus,
             preferences: prefs,
+            showNav: false,
             // the match-case / whole-word / regex controls live in the
             // results panel here, keeping the header compact
             showOptions: !features.searchResultsPanel,
@@ -1286,6 +1287,7 @@ class _PdfEditorViewState extends State<PdfEditorView> {
             searchController: _searchField,
             focusNode: _searchFocus,
             preferences: prefs,
+            showNav: false,
             showOptions: !features.searchResultsPanel,
           )
         : null;
@@ -2183,7 +2185,19 @@ class _PdfEditorViewState extends State<PdfEditorView> {
           // saltare a una pagina): subito sotto la barra, al centro, mai
           // sopra il campo Cerca
           final showPagePill = _showsPagePill(features, altView);
-          Widget pagePill() => PdfPagePill(controller: _viewer);
+          Widget pagePill() => PdfPagePill(
+                controller: _viewer,
+                searchFocus: _searchFocus,
+                hasSavedSearches: () => prefs.savedSearches.isNotEmpty,
+              );
+          // risultati della ricerca: pillola flottante in basso a destra,
+          // sopra la tastiera
+          final showNavPill = features.search && !altView;
+          final insetBottom = MediaQuery.viewInsetsOf(context).bottom;
+          final navBottom = 12.0 +
+              (insetBottom > 0
+                  ? insetBottom
+                  : (toolbar != null && dockToolbar ? kToolbarHeight : 0.0));
           Widget layout(Widget content) => overlayChrome
               ? Stack(children: [
                   Positioned.fill(child: content),
@@ -2200,9 +2214,15 @@ class _PdfEditorViewState extends State<PdfEditorView> {
                       top: MediaQuery.paddingOf(context).top +
                           kToolbarHeight +
                           (prefs.showPageRulers ? PdfViewerRulers.bandWidth : 0),
-                      left: 0,
+                      left: prefs.showPageRulers ? PdfViewerRulers.bandWidth : 0,
                       right: 0,
                       child: pagePill(),
+                    ),
+                  if (showNavPill)
+                    Positioned(
+                      right: 12,
+                      bottom: navBottom,
+                      child: PdfSearchNavPill(controller: _viewer),
                     ),
                   if (toolbar != null && dockToolbar)
                     Positioned(
@@ -2215,17 +2235,26 @@ class _PdfEditorViewState extends State<PdfEditorView> {
               : Column(children: [
                   if (header != null) autoHideBar(header, AxisDirection.up),
                   Expanded(
-                    child: showPagePill
+                    child: showPagePill || showNavPill
                         ? Stack(children: [
                             Positioned.fill(child: content),
-                            Positioned(
-                              top: prefs.showPageRulers
-                                  ? PdfViewerRulers.bandWidth
-                                  : 0,
-                              left: 0,
-                              right: 0,
-                              child: pagePill(),
-                            ),
+                            if (showPagePill)
+                              Positioned(
+                                top: prefs.showPageRulers
+                                    ? PdfViewerRulers.bandWidth
+                                    : 0,
+                                left: prefs.showPageRulers
+                                    ? PdfViewerRulers.bandWidth
+                                    : 0,
+                                right: 0,
+                                child: pagePill(),
+                              ),
+                            if (showNavPill)
+                              Positioned(
+                                right: 12,
+                                bottom: navBottom,
+                                child: PdfSearchNavPill(controller: _viewer),
+                              ),
                           ])
                         : content,
                   ),
