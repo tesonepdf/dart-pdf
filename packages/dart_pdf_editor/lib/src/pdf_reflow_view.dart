@@ -165,8 +165,24 @@ class _PdfReflowViewState extends State<PdfReflowView>
   /// not active yet (a thumbnail strip can ask during the frame in which the
   /// view is being swapped).
   RenderBox? _boxOf(BuildContext? context) {
-    if (context == null || !context.mounted) return null;
+    if (!_active || context == null || !context.mounted) return null;
     return context.findRenderObject() as RenderBox?;
+  }
+
+  // A state that is being replaced stays `mounted` until the end of the frame
+  // but its elements are already inactive: they have no render object to ask.
+  bool _active = true;
+
+  @override
+  void deactivate() {
+    _active = false;
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _active = true;
   }
 
   RenderBox? get _viewportBox => _boxOf(_listKey.currentContext);
