@@ -772,12 +772,14 @@ void main() {
       expect(controller.currentMatch, 2);
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(controller.currentPage, 2);
+      // la riga del risultato corrente non si colora: si illumina solo la
+      // sua parola (la riga si colora solo per i risultati scelti a mano)
       expect(
           tester
               .widget<ListTile>(
                   find.byKey(const ValueKey('pdf-search-result-2')))
               .selected,
-          isTrue);
+          isFalse);
       // any touch gesture leaves the viewer's double-tap timer pending
       await tester.pump(const Duration(milliseconds: 400));
     });

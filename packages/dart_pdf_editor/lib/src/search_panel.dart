@@ -564,7 +564,12 @@ class _PdfSearchResultsPanelState extends State<PdfSearchResultsPanel> {
 
   Widget _resultTile(BuildContext context, int index, PdfSearchResult result) {
     final scheme = Theme.of(context).colorScheme;
-    final highlight = PdfViewerTheme.of(context).searchMatch;
+    final viewerTheme = PdfViewerTheme.of(context);
+    // si illumina solo la parola cercata, mai tutta la riga: il risultato
+    // corrente si distingue dal colore piu' forte della sua parola
+    final highlight = index == widget.controller.currentMatch
+        ? viewerTheme.currentSearchMatch
+        : viewerTheme.searchMatch;
     final style = Theme.of(context).textTheme.bodySmall;
     final editing = widget.editing;
     // a hit already under a /Redact mark says so, so a review pass can see
@@ -576,8 +581,9 @@ class _PdfSearchResultsPanelState extends State<PdfSearchResultsPanel> {
     return ListTile(
       key: ValueKey('pdf-search-result-$index'),
       dense: true,
-      selected: index == widget.controller.currentMatch ||
-          _pickedNow.contains(index),
+      // la riga si colora solo per i risultati scelti a mano (pressione
+      // lunga); quello corrente evidenzia la sola parola
+      selected: _pickedNow.contains(index),
       selectedTileColor: scheme.secondaryContainer,
       selectedColor: scheme.onSecondaryContainer,
       // Annotation hits (note bodies, comments, free text) carry a small
