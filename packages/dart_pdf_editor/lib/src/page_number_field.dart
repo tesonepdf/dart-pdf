@@ -225,7 +225,7 @@ class PdfPagePill extends StatelessWidget {
             color: Theme.of(context)
                 .colorScheme
                 .surfaceContainerHigh
-                .withValues(alpha: 0.88),
+                .withValues(alpha: 0.5),
             elevation: 1,
             shape: const StadiumBorder(),
             child: Padding(

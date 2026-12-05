@@ -1618,7 +1618,7 @@ class _PdfSearchNavPillState extends State<PdfSearchNavPill> {
         return Listener(
           onPointerDown: (_) => _wake(),
           child: AnimatedOpacity(
-            opacity: _awake ? 1.0 : 0.5,
+            opacity: _awake ? 1.0 : 0.85,
             duration: const Duration(milliseconds: 150),
             child: Material(
               key: const ValueKey('pdf-search-nav-pill'),
