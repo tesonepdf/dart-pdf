@@ -160,10 +160,8 @@ void main() {
       expect(find.descendant(of: find.byType(PdfReader), matching: appBar),
           findsOneWidget);
       // the reader's own controls ride in the same bar; no save there
-      // (the phone has no page number in the header: it sits at the bottom of
-      // every page)
-      expect(find.byType(PdfPageNumberField),
-          name == 'compact' ? findsNothing : findsOneWidget);
+      // (the page number is one pill under the bar, the same on every size)
+      expect(find.byType(PdfPageNumberField), findsOneWidget);
       expect(save, findsNothing);
     });
   }
