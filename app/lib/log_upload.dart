@@ -50,6 +50,29 @@ Future<String> uploadLog(String token) {
   );
 }
 
+const _errorFolder = '/repos/note1977/note/contents/dart-pdf/log/errori';
+
+/// Carica solo le voci di errore [errors] nel repo privato note1977/note,
+/// cartella dart-pdf/log/errori. E' l'invio automatico: niente voci normali.
+Future<String> uploadErrorLog(String token, List<AppLogEntry> errors) {
+  final now = DateTime.now();
+  final b = StringBuffer()
+    ..writeln('DartPDF ${AppInfo.displayVersion}')
+    ..writeln('Inviato in automatico il ${now.toIso8601String()}')
+    ..writeln('Solo errori: ${errors.length}')
+    ..writeln();
+  for (final e in errors) {
+    b.writeln('[${e.time.toIso8601String()}] ERRORE - ${e.context}');
+    if (e.device.isNotEmpty) b.writeln('Dispositivo: ${e.device}');
+    b.writeln(e.message.length > 6000
+        ? '${e.message.substring(0, 6000)}\n[...]'
+        : e.message);
+    b.writeln();
+  }
+  return _upload(token, _errorFolder,
+      '${AppInfo.displayVersion}_${_stamp(now)}_errori.txt', b.toString());
+}
+
 const _menuLayoutPath = '/repos/note1977/note/contents/dart-pdf/menu/menu-layout.json';
 
 /// Scrive la disposizione del menu ([json]) in note1977/note,

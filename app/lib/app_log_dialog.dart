@@ -216,7 +216,7 @@ class _AppLogScreenState extends State<AppLogScreen> {
                   PopupMenuItem<String>(
                     value: 'send',
                     enabled: all.isNotEmpty,
-                    child: const Text('Invia al repo'),
+                    child: const Text('Invia tutto il log'),
                   ),
                   PopupMenuItem<String>(
                     value: 'clear',
