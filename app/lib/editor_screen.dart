@@ -3515,6 +3515,17 @@ class _EditorScreenState extends State<EditorScreen>
     }
   }
 
+  /// I byte di un file da unire, come PDF: i file Word e le foto si
+  /// convertono, un PDF resta com'e'.
+  Future<Uint8List> _asPdfBytes(Uint8List bytes) async {
+    if (looksLikePdf(bytes)) return bytes;
+    if (sniffWord(bytes) != null) return wordBytesToPdfAsync(bytes);
+    if (looksLikeImageBytes(bytes)) {
+      return imageBytesToPdfAsync(bytes, sizeId: kAutoPhotoSize);
+    }
+    return bytes;
+  }
+
   /// Combines [files], in order, into one new unsaved document. Its first
   /// Save asks where to write it, so none of the sources is overwritten.
   Future<void> _combineIncoming(List<IncomingFile> files,
@@ -3529,9 +3540,10 @@ class _EditorScreenState extends State<EditorScreen>
       final merged = await combinePdfs(
           await Future.wait([
             for (final file in files)
-              file.bytes != null
-                  ? Future<Uint8List>.value(file.bytes!)
-                  : readPdfAtPath(file.path!, bookmark: file.bookmark),
+              (file.bytes != null
+                      ? Future<Uint8List>.value(file.bytes!)
+                      : readPdfAtPath(file.path!, bookmark: file.bookmark))
+                  .then(_asPdfBytes),
           ]),
           perSheet: perSheet);
       if (!mounted) return;
