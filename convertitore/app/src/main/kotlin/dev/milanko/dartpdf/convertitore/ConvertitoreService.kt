@@ -2,6 +2,7 @@ package dev.milanko.dartpdf.convertitore
 
 import android.app.Service
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -28,6 +29,12 @@ class ConvertitoreService : Service() {
     private val lavoro = Executors.newSingleThreadExecutor()
 
     private val gestore = Handler(Looper.getMainLooper()) { msg ->
+        // Solo app firmate con la stessa chiave del convertitore (cioe' DartPDF).
+        if (packageManager.checkSignatures(msg.sendingUid, android.os.Process.myUid()) !=
+            PackageManager.SIGNATURE_MATCH
+        ) {
+            return@Handler true
+        }
         when (msg.what) {
             Protocollo.MSG_FORMATI -> rispondiFormati(msg)
             Protocollo.MSG_DIAGNOSTICA -> rispondiDiagnostica(msg)
