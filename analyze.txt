@@ -1,0 +1,59 @@
+Analyzing 884 items...                                          
+
+   info • The import of 'dart:ui' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/foundation.dart'. Try removing the import directive • app/lib/app_log.dart:4:8 • unnecessary_import
+   info • The import of 'dart:ui' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/scheduler.dart'. Try removing the import directive • app/lib/app_perf.dart:2:8 • unnecessary_import
+warning • The value of the field '_lagTimer' isn't used. Try removing the field, or using it • app/lib/app_perf.dart:84:10 • unused_field
+   info • The import of 'dart:typed_data' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/foundation.dart'. Try removing the import directive • app/lib/compose_sheet.dart:3:8 • unnecessary_import
+   info • The import of 'package:flutter/foundation.dart' is unnecessary because all of the used elements are also provided by the import of 'package:material_ui/material_ui.dart'. Try removing the import directive • app/lib/custom_sizes.dart:4:8 • unnecessary_import
+warning • The name PdfEditHistorySnapshot is shown, but isn't used. Try removing the name from the list of shown members • app/lib/edit_history_keeper.dart:5:32 • unused_shown_name
+warning • Unused import: 'dart:convert'. Try removing the import directive • app/lib/editor_screen.dart:2:8 • unused_import
+   info • Don't use 'BuildContext's across async gaps. Try rewriting the code to not use the 'BuildContext', or guard the use with a 'mounted' check • app/lib/editor_screen.dart:5159:36 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps. Try rewriting the code to not use the 'BuildContext', or guard the use with a 'mounted' check • app/lib/editor_screen.dart:5320:49 • use_build_context_synchronously
+warning • The value of the local variable 'compact' isn't used. Try removing the variable or using it • app/lib/editor_screen.dart:7953:11 • unused_local_variable
+warning • The declaration '_buildMobileTabsButton' isn't referenced. Try removing the declaration of '_buildMobileTabsButton' • app/lib/editor_screen.dart:9225:10 • unused_element
+warning • A value for optional parameter 'sheetTitle' isn't ever given. Try removing the unused parameter • app/lib/editor_screen.dart:11261:10 • unused_element_parameter
+warning • The value of the field 'create' isn't used. Try removing the field, or using it • app/lib/editor_screen.dart:11301:3 • unused_field
+warning • The value of the field 'primary' isn't used. Try removing the field, or using it • app/lib/editor_screen.dart:11304:3 • unused_field
+warning • The value of the field 'export' isn't used. Try removing the field, or using it • app/lib/editor_screen.dart:11307:3 • unused_field
+warning • The value of the field 'moreTools' isn't used. Try removing the field, or using it • app/lib/editor_screen.dart:11310:3 • unused_field
+warning • The value of the field 'app' isn't used. Try removing the field, or using it • app/lib/editor_screen.dart:11317:3 • unused_field
+   info • Use an initializing formal to assign a parameter to a field. Try using an initializing formal ('this.starred') to initialize the field • app/lib/home_screen.dart:47:8 • prefer_initializing_formals
+   info • The import of 'dart:typed_data' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/foundation.dart'. Try removing the import directive • app/lib/image_to_pdf.dart:2:8 • unnecessary_import
+   info • The import of 'package:flutter/foundation.dart' is unnecessary because all of the used elements are also provided by the import of 'package:material_ui/material_ui.dart'. Try removing the import directive • app/lib/measure_scale_setting.dart:5:8 • unnecessary_import
+   info • The import of 'dart:typed_data' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/foundation.dart'. Try removing the import directive • app/lib/ocr_cache.dart:2:8 • unnecessary_import
+   info • Don't use 'BuildContext's across async gaps. Try rewriting the code to not use the 'BuildContext', or guard the use with a 'mounted' check • app/lib/ocr_web.dart:177:20 • use_build_context_synchronously
+   info • The import of 'dart:typed_data' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/services.dart'. Try removing the import directive • app/lib/office_convert_io.dart:2:8 • unnecessary_import
+   info • The import of 'package:file_selector/file_selector.dart' is unnecessary because all of the used elements are also provided by the import of 'package:share_plus/share_plus.dart'. Try removing the import directive • app/lib/open_file_external.dart:1:8 • unnecessary_import
+   info • The import of 'package:flutter/widgets.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/services.dart'. Try removing the import directive • app/lib/open_file_external.dart:4:8 • unnecessary_import
+   info • Unnecessary escape in string literal. Remove the '\' escape • app/lib/open_with_rank.dart:20:12 • unnecessary_string_escapes
+   info • Unnecessary escape in string literal. Remove the '\' escape • app/lib/open_with_rank.dart:20:22 • unnecessary_string_escapes
+   info • Unnecessary escape in string literal. Remove the '\' escape • app/lib/open_with_rank.dart:31:46 • unnecessary_string_escapes
+   info • Unnecessary escape in string literal. Remove the '\' escape • app/lib/open_with_rank.dart:31:56 • unnecessary_string_escapes
+   info • Invalid use of a private type in a public API. Try making the private type public, or making the API that uses the private type also be private • app/lib/pdf_conversions.dart:1063:47 • library_private_types_in_public_api
+   info • The import of 'package:flutter/foundation.dart' is unnecessary because all of the used elements are also provided by the import of 'package:material_ui/material_ui.dart'. Try removing the import directive • app/lib/photo_size_setting.dart:1:8 • unnecessary_import
+warning • Unused import: 'dart:typed_data'. Try removing the import directive • app/lib/platform_fonts_web.dart:3:8 • unused_import
+   info • The import of 'dart:typed_data' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/foundation.dart'. Try removing the import directive • app/lib/save_folder.dart:1:8 • unnecessary_import
+   info • The import of 'package:flutter/rendering.dart' is unnecessary because all of the used elements are also provided by the import of 'package:material_ui/material_ui.dart'. Try removing the import directive • app/lib/scatola_nera.dart:4:8 • unnecessary_import
+   info • The import of 'dart:typed_data' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/foundation.dart'. Try removing the import directive • app/lib/whatsapp_send.dart:2:8 • unnecessary_import
+   info • The null check operator shouldn't be used on a variable whose type is a potentially nullable type parameter. Try explicitly testing for 'null' • packages/dart_pdf_editor/lib/src/design/material_presenter.dart:143:27 • null_check_on_nullable_type_parameter
+   info • The import of 'package:flutter/widgets.dart' is unnecessary because all of the used elements are also provided by the import of 'package:material_ui/material_ui.dart'. Try removing the import directive • packages/dart_pdf_editor/lib/src/editing/editing_overlay.dart:12:8 • unnecessary_import
+   info • Angle brackets will be interpreted as HTML. Try using backticks around the content with angle brackets, or try replacing `<` with `&lt;` and `>` with `&gt;` • packages/dart_pdf_editor/lib/src/editing/editing_overlay.dart:4618:31 • unintended_html_in_doc_comment
+   info • Angle brackets will be interpreted as HTML. Try using backticks around the content with angle brackets, or try replacing `<` with `&lt;` and `>` with `&gt;` • packages/dart_pdf_editor/lib/src/editing/editing_overlay.dart:4618:49 • unintended_html_in_doc_comment
+warning • Dead code. Try removing the code, or fixing the code before it so that it can be reached • packages/dart_pdf_editor/lib/src/editing/editing_overlay.dart:4834:13 • dead_code
+warning • Dead code. Try removing the code, or fixing the code before it so that it can be reached • packages/dart_pdf_editor/lib/src/editing/editing_overlay.dart:4835:29 • dead_code
+warning • Dead code. Try removing the code, or fixing the code before it so that it can be reached • packages/dart_pdf_editor/lib/src/editing/editing_overlay.dart:4836:26 • dead_code
+warning • Dead code. Try removing the code, or fixing the code before it so that it can be reached • packages/dart_pdf_editor/lib/src/editing/editing_overlay.dart:4837:52 • dead_code
+warning • The declaration '_showLineCursorPadFloating' isn't referenced. Try removing the declaration of '_showLineCursorPadFloating' • packages/dart_pdf_editor/lib/src/editing/editing_overlay.dart:4929:8 • unused_element
+warning • The '!' will have no effect because the receiver can't be null. Try removing the '!' operator • packages/dart_pdf_editor/lib/src/editing/editing_overlay.dart:10294:64 • unnecessary_non_null_assertion
+warning • Unused import: 'package:flutter/rendering.dart'. Try removing the import directive • packages/dart_pdf_editor/lib/src/editing/editing_step_buttons.dart:1:8 • unused_import
+warning • The declaration '_toggleTool' isn't referenced. Try removing the declaration of '_toggleTool' • packages/dart_pdf_editor/lib/src/editing/editing_toolbar.dart:700:8 • unused_element
+warning • The declaration '_openRecentTools' isn't referenced. Try removing the declaration of '_openRecentTools' • packages/dart_pdf_editor/lib/src/editing/editing_toolbar.dart:3171:16 • unused_element
+warning • The declaration '_GroupChip.toolsHandle' isn't referenced. Try removing the declaration of '_GroupChip.toolsHandle' • packages/dart_pdf_editor/lib/src/editing/editing_toolbar.dart:3893:20 • unused_element
+warning • A value for optional parameter 'key' isn't ever given. Try removing the unused parameter • packages/dart_pdf_editor/lib/src/editing/editing_toolbar.dart:3894:11 • unused_element_parameter
+warning • The value of the field '_markSnapped' isn't used. Try removing the field, or using it • packages/dart_pdf_editor/lib/src/pdf_viewer.dart:7832:8 • unused_field
+   info • The import of 'package:flutter/foundation.dart' is unnecessary because all of the used elements are also provided by the import of 'package:material_ui/material_ui.dart'. Try removing the import directive • packages/dart_pdf_editor/lib/src/viewer_rulers.dart:3:8 • unnecessary_import
+   info • Unnecessary 'this.' qualifier. Try removing 'this.' • packages/pdf_document/lib/src/page_compose.dart:116:5 • unnecessary_this
+warning • The operand can't be 'null', so the condition is always 'true'. Remove the condition • packages/pdf_graphics/lib/src/interpreter.dart:3302:20 • unnecessary_null_comparison
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • packages/pdf_graphics/lib/src/line_fields.dart:249:7 • curly_braces_in_flow_control_structures
+
+55 issues found. (ran in 21.8s)
