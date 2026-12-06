@@ -51,6 +51,13 @@ class MainActivity : Activity() {
             textSize = 16f
             setPadding(0, margine / 2, 0, margine / 2)
         })
+        colonna.addView(TextView(this).apply {
+            text = "Usa LibreOffice 25.8 (licenza MPL 2.0). Sorgenti: " +
+                "github.com/LibreOffice/core, ramo libreoffice-25-8. " +
+                "Modifiche in github.com/tesonepdf/dart-pdf, cartella convertitore/."
+            textSize = 12f
+            setPadding(0, 0, 0, margine / 2)
+        })
         pulsante = Button(this).apply {
             text = "Prova: converti un file…"
             setOnClickListener { scegliFile() }
