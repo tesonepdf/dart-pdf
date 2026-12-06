@@ -8,6 +8,9 @@ class ConvertitoreException implements Exception {
   String toString() => message;
 }
 
+/// DartPDF Convertitore esiste solo per Android.
+bool get convertitoreSupportato => false;
+
 Future<bool> convertitoreInstallato() async => false;
 
 Future<Uint8List> convertiConConvertitore(Uint8List bytes, String nome) =>

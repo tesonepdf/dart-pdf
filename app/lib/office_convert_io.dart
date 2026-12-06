@@ -16,6 +16,9 @@ class ConvertitoreException implements Exception {
 
 const _canale = MethodChannel('dev.milanko.dartpdf/convertitore');
 
+/// DartPDF Convertitore esiste solo per Android.
+bool get convertitoreSupportato => Platform.isAndroid;
+
 /// DartPDF Convertitore e' installato (solo Android).
 Future<bool> convertitoreInstallato() async {
   if (!Platform.isAndroid) return false;

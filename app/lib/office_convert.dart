@@ -6,13 +6,12 @@ import 'office_to_pdf.dart';
 
 export 'office_convert_stub.dart'
     if (dart.library.io) 'office_convert_io.dart'
-    show ConvertitoreException;
+    show ConvertitoreException, convertitoreSupportato;
 
 /// Dove si scarica DartPDF Convertitore (stessa release dell'app).
 const kConvertitoreApkUrl =
     'https://github.com/tesonepdf/dart-pdf/releases/download/convertitore-android-latest/DartPDF-Convertitore.apk';
 
-const _wordExt = {'doc', 'docx', 'rtf'};
 const _officeExt = {
   'doc', 'docx', 'rtf', 'odt', //
   'xls', 'xlsx', 'ods', 'csv', //
@@ -52,42 +51,37 @@ class OfficeConversionException implements Exception {
   String toString() => message;
 }
 
-/// Converte un file Office in PDF.
-///
-/// Con DartPDF Convertitore installato lo usa (PDF uguale all'originale). Se
-/// non c'e', per Word/RTF ripiega sul convertitore interno, che rifa' solo il
-/// testo, e chiama [hint] una volta per suggerire l'installazione. Per Excel,
-/// PowerPoint e OpenDocument il convertitore interno non basta: chiama
-/// [askInstall], che propone l'installazione.
+/// Converte un file Office in PDF con DartPDF Convertitore (LibreOffice):
+/// il PDF e' uguale all'originale e un foglio Excel sta su una pagina sola.
+/// Non c'e' un convertitore di ripiego: senza l'app propone di installarla
+/// con [askInstall].
 Future<Uint8List> officeToPdfBytes(
   Uint8List bytes,
   String name,
   String ext, {
   required Future<bool> Function() askInstall,
-  required void Function() hint,
 }) async {
-  final isWord = _wordExt.contains(ext);
-  final base = name.lastIndexOf('.') > 0
-      ? name.substring(0, name.lastIndexOf('.'))
-      : name;
-  if (await platform.convertitoreInstallato()) {
-    try {
-      return await platform.convertiConConvertitore(bytes, '$base.$ext');
-    } on platform.ConvertitoreException catch (e) {
-      if (!isWord) throw OfficeConversionException(e.message);
-      // Word: ripiego sul convertitore interno.
-    }
-  } else if (!isWord) {
+  if (!platform.convertitoreSupportato) {
+    throw const OfficeConversionException(
+        'I file Word, Excel e PowerPoint si convertono con DartPDF '
+        'Convertitore, disponibile per ora solo su Android.');
+  }
+  if (!await platform.convertitoreInstallato()) {
     if (await askInstall()) {
       throw const OfficeConversionException(
-          "Installa DartPDF Convertitore, poi apri di nuovo il file.");
+          'Installa DartPDF Convertitore, poi apri di nuovo il file.');
     }
     throw const OfficeConversionException(
         'Per aprire questo file serve DartPDF Convertitore.');
-  } else {
-    hint();
   }
-  return wordBytesToPdfAsync(bytes);
+  final base = name.lastIndexOf('.') > 0
+      ? name.substring(0, name.lastIndexOf('.'))
+      : name;
+  try {
+    return await platform.convertiConConvertitore(bytes, '$base.$ext');
+  } on platform.ConvertitoreException catch (e) {
+    throw OfficeConversionException(e.message);
+  }
 }
 
 /// Scarica e installa DartPDF Convertitore (Android).

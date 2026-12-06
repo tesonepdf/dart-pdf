@@ -3527,7 +3527,6 @@ class _EditorScreenState extends State<EditorScreen>
         name,
         ext,
         askInstall: () => proponiConvertitore(context),
-        hint: () => suggerisciConvertitore(context),
       );
 
   /// I byte di un file da unire, come PDF: i file Office e le foto si

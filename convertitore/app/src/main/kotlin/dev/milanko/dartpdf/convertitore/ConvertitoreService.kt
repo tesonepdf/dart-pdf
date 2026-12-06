@@ -121,7 +121,15 @@ class ConvertitoreService : Service() {
                     "LibreOffice non riesce ad aprire il file: ${ufficio.error}"
             val pdf = File(cartella, "documento.pdf")
             try {
-                documento.saveAs("file://" + pdf.absolutePath, "pdf", "")
+                // Fogli di calcolo: ogni foglio su una pagina sola del PDF, non
+                // spezzato su piu' pagine (opzione FullSheetPreview di LOK, che
+                // attiva SinglePageSheets del filtro PDF di Calc).
+                val opzioni = if (documento.documentType == Document.DOCTYPE_SPREADSHEET) {
+                    ",FullSheetPreview=trueFULLSHEETPREVEND"
+                } else {
+                    ""
+                }
+                documento.saveAs("file://" + pdf.absolutePath, "pdf", opzioni)
             } finally {
                 documento.destroy()
             }

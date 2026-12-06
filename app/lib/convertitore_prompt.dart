@@ -3,8 +3,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'office_convert.dart';
 
-bool _suggerimentoMostrato = false;
-
 bool _italiano(BuildContext context) =>
     Localizations.localeOf(context).languageCode == 'it';
 
@@ -18,12 +16,12 @@ Future<bool> proponiConvertitore(BuildContext context) async {
     builder: (context) => AlertDialog(
       title: Text(it ? 'Serve DartPDF Convertitore' : 'DartPDF Converter needed'),
       content: Text(it
-          ? 'Per aprire file Excel, PowerPoint e per avere i file Word identici '
-              "all'originale serve DartPDF Convertitore, un'app a parte che "
-              'converte sul telefono, senza internet. Peso circa 90 MB.'
-          : 'To open Excel and PowerPoint files, and to get Word files exactly '
-              'as in the original, DartPDF Converter is needed: a separate app '
-              'that converts on the phone, offline. About 90 MB.'),
+          ? 'Per aprire file Word, Excel e PowerPoint serve DartPDF '
+              "Convertitore, un'app a parte che li converte in PDF con "
+              'LibreOffice sul telefono, senza internet. Peso circa 90 MB.'
+          : 'To open Word, Excel and PowerPoint files DartPDF Converter is '
+              'needed: a separate app that converts them to PDF with '
+              'LibreOffice on the phone, offline. About 90 MB.'),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
@@ -64,23 +62,4 @@ Future<bool> proponiConvertitore(BuildContext context) async {
     if (context.mounted) Navigator.of(context).pop();
     progresso.dispose();
   }
-}
-
-/// Una volta per sessione: un file Word si e' aperto col convertitore interno
-/// (solo testo); suggerisce di installare quello vero.
-void suggerisciConvertitore(BuildContext context) {
-  if (_suggerimentoMostrato || kIsWeb) return;
-  if (defaultTargetPlatform != TargetPlatform.android) return;
-  _suggerimentoMostrato = true;
-  final it = _italiano(context);
-  ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
-    duration: const Duration(seconds: 8),
-    content: Text(it
-        ? "Aperto con il convertitore semplice: solo testo. Per averlo identico a Word installa DartPDF Convertitore."
-        : 'Opened with the basic converter: text only. Install DartPDF Converter for an exact copy.'),
-    action: SnackBarAction(
-      label: it ? 'Installa' : 'Install',
-      onPressed: () => proponiConvertitore(context),
-    ),
-  ));
 }
