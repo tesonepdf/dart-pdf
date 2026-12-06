@@ -242,6 +242,8 @@
     <queries>
         <package android:name="com.whatsapp"/>
         <package android:name="com.whatsapp.w4b"/>
+        <!-- DartPDF Convertitore: serve a sapere se e' installato. -->
+        <package android:name="dev.milanko.dartpdf.convertitore"/>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

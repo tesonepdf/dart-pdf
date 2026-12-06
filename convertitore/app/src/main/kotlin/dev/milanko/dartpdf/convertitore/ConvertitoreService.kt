@@ -1,0 +1,156 @@
+package dev.milanko.dartpdf.convertitore
+
+import android.app.Service
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
+import android.os.ParcelFileDescriptor
+import org.libreoffice.kit.Document
+import org.libreoffice.kit.LibreOfficeKit
+import org.libreoffice.kit.Office
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.util.concurrent.Executors
+
+/**
+ * Riceve da DartPDF un documento e restituisce il PDF.
+ *
+ * Il motore e' LibreOffice (LibreOfficeKit), compilato per Android: carica il
+ * documento e lo salva come PDF. LibreOfficeKit va usato sempre dallo stesso
+ * thread, per questo le conversioni passano da un executor a un solo thread.
+ */
+class ConvertitoreService : Service() {
+    private val lavoro = Executors.newSingleThreadExecutor()
+
+    private val gestore = Handler(Looper.getMainLooper()) { msg ->
+        when (msg.what) {
+            Protocollo.MSG_FORMATI -> rispondiFormati(msg)
+            Protocollo.MSG_CONVERTI -> avviaConversione(msg)
+        }
+        true
+    }
+
+    private val messenger = Messenger(gestore)
+
+    override fun onBind(intent: Intent?): IBinder = messenger.binder
+
+    override fun onDestroy() {
+        lavoro.shutdownNow()
+        super.onDestroy()
+    }
+
+    private fun rispondiFormati(msg: Message) {
+        val risposta = Message.obtain(null, Protocollo.MSG_FORMATI_RISPOSTA)
+        risposta.data = Bundle().apply {
+            putStringArrayList(Protocollo.CHIAVE_FORMATI, Protocollo.FORMATI)
+        }
+        try {
+            msg.replyTo?.send(risposta)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun avviaConversione(msg: Message) {
+        val dati = msg.data
+        val ingresso = dati.getParcelable<ParcelFileDescriptor>(Protocollo.CHIAVE_INGRESSO)
+        val uscita = dati.getParcelable<ParcelFileDescriptor>(Protocollo.CHIAVE_USCITA)
+        val nome = dati.getString(Protocollo.CHIAVE_NOME).orEmpty()
+        val rispondiA = msg.replyTo
+        ultimoRichiedente = rispondiA
+        lavoro.execute {
+            val (esito, errore) = try {
+                converti(ingresso, uscita, nome)
+            } catch (e: Exception) {
+                Protocollo.ESITO_ERRORE to (e.message ?: e.javaClass.simpleName)
+            } finally {
+                ingresso?.close()
+                uscita?.close()
+            }
+            val risposta = Message.obtain(null, Protocollo.MSG_ESITO, esito, 0)
+            risposta.data = Bundle().apply {
+                if (errore != null) putString(Protocollo.CHIAVE_ERRORE, errore)
+            }
+            try {
+                rispondiA?.send(risposta)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /** Quanto puo' durare una conversione prima di arrendersi. */
+    private val tempoMassimoMs = 3 * 60 * 1000L
+
+    /** Esito e, se non e' andata, il motivo. */
+    private fun converti(
+        ingresso: ParcelFileDescriptor?,
+        uscita: ParcelFileDescriptor?,
+        nome: String,
+    ): Pair<Int, String?> {
+        if (ingresso == null || uscita == null) {
+            return Protocollo.ESITO_ERRORE to "file mancanti nella richiesta"
+        }
+        val estensione = nome.substringAfterLast('.', "").lowercase()
+        if (estensione !in Protocollo.FORMATI) {
+            return Protocollo.ESITO_FORMATO_NON_SUPPORTATO to "formato .$estensione non supportato"
+        }
+
+        val cartella = File(cacheDir, "lavoro-${System.nanoTime()}").apply { mkdirs() }
+        // Se LibreOffice si pianta, non si puo' interrompere dal Java: dopo il
+        // tempo massimo si risponde e si chiude il processo (riparte al prossimo uso).
+        val controllo = Runnable {
+            rispondiTempoScaduto()
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
+        gestore.postDelayed(controllo, tempoMassimoMs)
+        try {
+            val sorgente = File(cartella, "documento.$estensione")
+            FileInputStream(ingresso.fileDescriptor).use { dentro ->
+                sorgente.outputStream().use { fuori -> dentro.copyTo(fuori) }
+            }
+
+            LibreOfficeKit.initializeLibrary()
+            LibreOfficeKit.init(applicationContext)
+            val ufficio = Office(LibreOfficeKit.getLibreOfficeKitHandle())
+            val documento: Document = ufficio.documentLoad(sorgente.absolutePath)
+                ?: return Protocollo.ESITO_ERRORE to
+                    "LibreOffice non riesce ad aprire il file: ${ufficio.error}"
+            val pdf = File(cartella, "documento.pdf")
+            try {
+                documento.saveAs("file://" + pdf.absolutePath, "pdf", "")
+            } finally {
+                documento.destroy()
+            }
+            if (!pdf.exists() || pdf.length() == 0L) {
+                return Protocollo.ESITO_ERRORE to "LibreOffice non ha prodotto il PDF: ${ufficio.error}"
+            }
+            FileOutputStream(uscita.fileDescriptor).use { fuori ->
+                pdf.inputStream().use { dentro -> dentro.copyTo(fuori) }
+                fuori.flush()
+            }
+            return Protocollo.ESITO_OK to null
+        } finally {
+            gestore.removeCallbacks(controllo)
+            cartella.deleteRecursively()
+        }
+    }
+
+    /** Messaggio all'ultimo richiedente: la conversione e' scaduta. */
+    @Volatile
+    private var ultimoRichiedente: Messenger? = null
+
+    private fun rispondiTempoScaduto() {
+        val risposta = Message.obtain(null, Protocollo.MSG_ESITO, Protocollo.ESITO_TEMPO_SCADUTO, 0)
+        risposta.data = Bundle().apply {
+            putString(Protocollo.CHIAVE_ERRORE, "la conversione ha superato i 3 minuti")
+        }
+        try {
+            ultimoRichiedente?.send(risposta)
+        } catch (_: Exception) {
+        }
+    }
+}

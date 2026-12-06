@@ -41,6 +41,7 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
     private val mobileFileChannelName = "dev.milanko.dartpdf/mobile_file"
     private val memoryChannelName = "dev.milanko.dartpdf/memory"
     private val updateChannelName = "dev.milanko.dartpdf/update"
+    private val convertitoreChannelName = "dev.milanko.dartpdf/convertitore"
     private var channel: MethodChannel? = null
     private var keyboardChannel: MethodChannel? = null
     private var keyboardInputManager: InputManager? = null
@@ -382,6 +383,31 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
                                 result.success(installUpdateApk(path))
                             } catch (e: Exception) {
                                 result.error("install_error", e.message, null)
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        // DartPDF Convertitore: app a parte che converte Word/Excel/PowerPoint in PDF.
+        val convertitore = ConvertitoreClient(this)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, convertitoreChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "installato" -> result.success(convertitore.installato())
+                    "converti" -> {
+                        val bytes = call.argument<ByteArray>("bytes")
+                        val nome = call.argument<String>("nome")
+                        if (bytes == null || nome == null) {
+                            result.error("bad_args", "converti richiede bytes e nome", null)
+                        } else {
+                            convertitore.converti(bytes, nome) { pdf, errore ->
+                                if (pdf != null) {
+                                    result.success(pdf)
+                                } else {
+                                    result.error("conversione", errore ?: "conversione non riuscita", null)
+                                }
                             }
                         }
                     }

@@ -1,0 +1,19 @@
+import 'dart:typed_data';
+
+class ConvertitoreException implements Exception {
+  const ConvertitoreException(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+Future<bool> convertitoreInstallato() async => false;
+
+Future<Uint8List> convertiConConvertitore(Uint8List bytes, String nome) =>
+    throw const ConvertitoreException('DartPDF Convertitore non e\' disponibile qui');
+
+Future<void> scaricaEInstallaConvertitore(
+        {void Function(double? progress)? progress}) =>
+    throw const ConvertitoreException(
+        'DartPDF Convertitore e\' disponibile solo su Android');

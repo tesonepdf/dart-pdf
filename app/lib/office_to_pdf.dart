@@ -45,6 +45,27 @@ WordKind? sniffWord(Uint8List b) {
   return null;
 }
 
+/// Estensione di un file Office dentro uno zip (`xlsx`, `pptx`, `odt`, `ods`,
+/// `odp`), o null. Serve per i file condivisi senza estensione nel nome.
+String? sniffOfficeZip(Uint8List b) {
+  if (b.length < 8 || b[0] != 0x50 || b[1] != 0x4B || b[2] != 0x03 || b[3] != 0x04) {
+    return null;
+  }
+  try {
+    final archive = ZipDecoder().decodeBytes(b);
+    if (archive.findFile('xl/workbook.xml') != null) return 'xlsx';
+    if (archive.findFile('ppt/presentation.xml') != null) return 'pptx';
+    final mime = archive.findFile('mimetype');
+    if (mime != null) {
+      final t = utf8.decode(mime.content as List<int>, allowMalformed: true);
+      if (t.contains('opendocument.text')) return 'odt';
+      if (t.contains('opendocument.spreadsheet')) return 'ods';
+      if (t.contains('opendocument.presentation')) return 'odp';
+    }
+  } catch (_) {}
+  return null;
+}
+
 /// Converte [bytes] (un file Word) in PDF. Lancia [FormatException] se il
 /// file non e' leggibile.
 Uint8List wordBytesToPdf(Uint8List bytes) {

@@ -53,7 +53,8 @@ import 'image_export.dart';
 import 'standard_sizes.dart';
 import 'strip_remove.dart';
 import 'image_to_pdf.dart';
-import 'office_to_pdf.dart';
+import 'convertitore_prompt.dart';
+import 'office_convert.dart';
 import 'image_source_picker.dart';
 import 'incoming_file.dart';
 import 'keyless_identity_cache.dart';
@@ -1895,10 +1896,13 @@ class _EditorScreenState extends State<EditorScreen>
         originPath = null;
         originBookmark = null;
       }
-      // Un file Word (.docx, .doc, RTF) diventa un PDF di testo. Il risultato
-      // e' un documento nuovo: salvare non deve scrivere un PDF sul .doc.
-      if (!looksLikePdf(rawBytes) && sniffWord(rawBytes) != null) {
-        rawBytes = await wordBytesToPdfAsync(rawBytes);
+      // Un file Word, Excel o PowerPoint diventa un PDF (con DartPDF
+      // Convertitore se c'e'). Il risultato e' un documento nuovo: salvare
+      // non deve scrivere un PDF sul file originale.
+      final officeExt =
+          looksLikePdf(rawBytes) ? null : officeExtensionOf(rawBytes, title);
+      if (officeExt != null) {
+        rawBytes = await _convertOffice(rawBytes, title, officeExt);
         title = imageTitleAsPdf(title);
         originPath = null;
         originBookmark = null;
@@ -2574,7 +2578,7 @@ class _EditorScreenState extends State<EditorScreen>
     // is converted to a one-page PDF.
     if (!defer &&
         !isImageFileName(file.name) &&
-        !isWordFileName(file.name) &&
+        !isOfficeFileName(file.name) &&
         progressiveOpenSupported(path) &&
         !file.name.toLowerCase().endsWith('.xdp')) {
       await _openProgressive(
@@ -2662,7 +2666,7 @@ class _EditorScreenState extends State<EditorScreen>
           !defer &&
           seekable == true &&
           !isImageFileName(pick.name) &&
-          !isWordFileName(pick.name);
+          !isOfficeFileName(pick.name);
       final reason = progressive
           ? 'single-seekable'
           : defer
@@ -3449,7 +3453,7 @@ class _EditorScreenState extends State<EditorScreen>
     // raw bytes (Android content://, web handle) is already fully in memory.
     if (file.bytes == null &&
         !isImageFileName(file.name) &&
-        !isWordFileName(file.name) &&
+        !isOfficeFileName(file.name) &&
         progressiveOpenSupported(file.path)) {
       await _openProgressive(
           title: file.name, path: file.path!, bookmark: file.bookmark);
@@ -3515,11 +3519,23 @@ class _EditorScreenState extends State<EditorScreen>
     }
   }
 
-  /// I byte di un file da unire, come PDF: i file Word e le foto si
+  /// Converte un file Office in PDF (vedi [officeToPdfBytes]).
+  Future<Uint8List> _convertOffice(
+          Uint8List bytes, String name, String ext) =>
+      officeToPdfBytes(
+        bytes,
+        name,
+        ext,
+        askInstall: () => proponiConvertitore(context),
+        hint: () => suggerisciConvertitore(context),
+      );
+
+  /// I byte di un file da unire, come PDF: i file Office e le foto si
   /// convertono, un PDF resta com'e'.
-  Future<Uint8List> _asPdfBytes(Uint8List bytes) async {
+  Future<Uint8List> _asPdfBytes(Uint8List bytes, String name) async {
     if (looksLikePdf(bytes)) return bytes;
-    if (sniffWord(bytes) != null) return wordBytesToPdfAsync(bytes);
+    final ext = officeExtensionOf(bytes, name);
+    if (ext != null) return _convertOffice(bytes, name, ext);
     if (looksLikeImageBytes(bytes)) {
       return imageBytesToPdfAsync(bytes, sizeId: kAutoPhotoSize);
     }
@@ -3543,7 +3559,7 @@ class _EditorScreenState extends State<EditorScreen>
               (file.bytes != null
                       ? Future<Uint8List>.value(file.bytes!)
                       : readPdfAtPath(file.path!, bookmark: file.bookmark))
-                  .then(_asPdfBytes),
+                  .then((b) => _asPdfBytes(b, file.name)),
           ]),
           perSheet: perSheet);
       if (!mounted) return;
@@ -3692,7 +3708,7 @@ class _EditorScreenState extends State<EditorScreen>
       final bookmark = await securityBookmarkForPath(path);
       if (!defer &&
           progressiveOpenSupported(path) &&
-          !isWordFileName(item.name) &&
+          !isOfficeFileName(item.name) &&
           !item.name.toLowerCase().endsWith('.xdp')) {
         await _openProgressive(
             title: item.name, path: path!, bookmark: bookmark, into: loading);
