@@ -390,13 +390,12 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
                 }
             }
 
-        // DartPDF Convertitore: app a parte che converte Word/Excel/PowerPoint in PDF.
+        // Conversione di Word/Excel/PowerPoint in PDF con LibreOffice (processo a parte).
         val convertitore = ConvertitoreClient(this)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, convertitoreChannelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "installato" -> result.success(convertitore.installato())
-                    "versione" -> result.success(convertitore.versione())
+                    "disponibile" -> result.success(convertitore.disponibile())
                     "converti" -> {
                         val bytes = call.argument<ByteArray>("bytes")
                         val nome = call.argument<String>("nome")
@@ -572,7 +571,17 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
                     "application/pdf",
                     "image/*",
                     "application/msword",
-                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "application/vnd.ms-excel",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "application/vnd.ms-powerpoint",
+                    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                    "application/vnd.oasis.opendocument.text",
+                    "application/vnd.oasis.opendocument.spreadsheet",
+                    "application/vnd.oasis.opendocument.presentation",
+                    "application/rtf",
+                    "text/rtf",
+                    "text/csv"
                 )
             )
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)

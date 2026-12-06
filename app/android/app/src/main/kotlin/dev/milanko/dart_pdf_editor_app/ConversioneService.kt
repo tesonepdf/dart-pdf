@@ -1,8 +1,7 @@
-package dev.milanko.dartpdf.convertitore
+package dev.milanko.dart_pdf_editor_app
 
 import android.app.Service
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -25,20 +24,16 @@ import java.util.concurrent.Executors
  * documento e lo salva come PDF. LibreOfficeKit va usato sempre dallo stesso
  * thread, per questo le conversioni passano da un executor a un solo thread.
  */
-class ConvertitoreService : Service() {
-    private val lavoro = Executors.newSingleThreadExecutor()
+class ConversioneService : Service() {
+    // LibreOffice usa molto stack: un thread Java normale (1 MB) non basta.
+    private val lavoro = Executors.newSingleThreadExecutor { r ->
+        Thread(null, r, "lok", 64L * 1024 * 1024)
+    }
 
     private val gestore = Handler(Looper.getMainLooper()) { msg ->
-        // Solo app firmate con la stessa chiave del convertitore (cioe' DartPDF).
-        if (packageManager.checkSignatures(msg.sendingUid, android.os.Process.myUid()) !=
-            PackageManager.SIGNATURE_MATCH
-        ) {
-            return@Handler true
-        }
         when (msg.what) {
-            Protocollo.MSG_FORMATI -> rispondiFormati(msg)
-            Protocollo.MSG_DIAGNOSTICA -> rispondiDiagnostica(msg)
-            Protocollo.MSG_CONVERTI -> avviaConversione(msg)
+            Conversione.MSG_DIAGNOSTICA -> rispondiDiagnostica(msg)
+            Conversione.MSG_CONVERTI -> avviaConversione(msg)
         }
         true
     }
@@ -52,21 +47,10 @@ class ConvertitoreService : Service() {
         super.onDestroy()
     }
 
-    private fun rispondiFormati(msg: Message) {
-        val risposta = Message.obtain(null, Protocollo.MSG_FORMATI_RISPOSTA)
-        risposta.data = Bundle().apply {
-            putStringArrayList(Protocollo.CHIAVE_FORMATI, Protocollo.FORMATI)
-        }
-        try {
-            msg.replyTo?.send(risposta)
-        } catch (_: Exception) {
-        }
-    }
-
     private fun rispondiDiagnostica(msg: Message) {
-        val risposta = Message.obtain(null, Protocollo.MSG_DIAGNOSTICA_RISPOSTA)
+        val risposta = Message.obtain(null, Conversione.MSG_DIAGNOSTICA_RISPOSTA)
         risposta.data = Bundle().apply {
-            putString(Protocollo.CHIAVE_TESTO, Diagnostica.testo(this@ConvertitoreService))
+            putString(Conversione.CHIAVE_TESTO, Diagnostica.testo(this@ConversioneService))
         }
         try {
             msg.replyTo?.send(risposta)
@@ -76,23 +60,23 @@ class ConvertitoreService : Service() {
 
     private fun avviaConversione(msg: Message) {
         val dati = msg.data
-        val ingresso = dati.getParcelable<ParcelFileDescriptor>(Protocollo.CHIAVE_INGRESSO)
-        val uscita = dati.getParcelable<ParcelFileDescriptor>(Protocollo.CHIAVE_USCITA)
-        val nome = dati.getString(Protocollo.CHIAVE_NOME).orEmpty()
+        val ingresso = dati.getParcelable<ParcelFileDescriptor>(Conversione.CHIAVE_INGRESSO)
+        val uscita = dati.getParcelable<ParcelFileDescriptor>(Conversione.CHIAVE_USCITA)
+        val nome = dati.getString(Conversione.CHIAVE_NOME).orEmpty()
         val rispondiA = msg.replyTo
         ultimoRichiedente = rispondiA
         lavoro.execute {
             val (esito, errore) = try {
                 converti(ingresso, uscita, nome)
             } catch (e: Exception) {
-                Protocollo.ESITO_ERRORE to (e.toString() + "\n" + e.stackTrace.take(8).joinToString("\n"))
+                Conversione.ESITO_ERRORE to (e.toString() + "\n" + e.stackTrace.take(8).joinToString("\n"))
             } finally {
                 ingresso?.close()
                 uscita?.close()
             }
-            val risposta = Message.obtain(null, Protocollo.MSG_ESITO, esito, 0)
+            val risposta = Message.obtain(null, Conversione.MSG_ESITO, esito, 0)
             risposta.data = Bundle().apply {
-                if (errore != null) putString(Protocollo.CHIAVE_ERRORE, errore)
+                if (errore != null) putString(Conversione.CHIAVE_ERRORE, errore)
             }
             try {
                 rispondiA?.send(risposta)
@@ -111,11 +95,11 @@ class ConvertitoreService : Service() {
         nome: String,
     ): Pair<Int, String?> {
         if (ingresso == null || uscita == null) {
-            return Protocollo.ESITO_ERRORE to "file mancanti nella richiesta"
+            return Conversione.ESITO_ERRORE to "file mancanti nella richiesta"
         }
         val estensione = nome.substringAfterLast('.', "").lowercase()
-        if (estensione !in Protocollo.FORMATI) {
-            return Protocollo.ESITO_FORMATO_NON_SUPPORTATO to "formato .$estensione non supportato"
+        if (estensione !in Conversione.FORMATI) {
+            return Conversione.ESITO_FORMATO_NON_SUPPORTATO to "formato .$estensione non supportato"
         }
 
         Diagnostica.inizio(this, "$nome (${nome.substringAfterLast('.', "")}), ${ingresso.statSize / 1024} KB")
@@ -140,7 +124,7 @@ class ConvertitoreService : Service() {
             Diagnostica.fase(this, "LibreOffice avviato, apro il documento")
             val ufficio = Office(LibreOfficeKit.getLibreOfficeKitHandle())
             val documento: Document = ufficio.documentLoad(sorgente.absolutePath)
-                ?: return Protocollo.ESITO_ERRORE to
+                ?: return Conversione.ESITO_ERRORE to
                     "LibreOffice non riesce ad aprire il file: ${ufficio.error}"
             val pdf = File(cartella, "documento.pdf")
             try {
@@ -158,13 +142,13 @@ class ConvertitoreService : Service() {
                 documento.destroy()
             }
             if (!pdf.exists() || pdf.length() == 0L) {
-                return Protocollo.ESITO_ERRORE to "LibreOffice non ha prodotto il PDF: ${ufficio.error}"
+                return Conversione.ESITO_ERRORE to "LibreOffice non ha prodotto il PDF: ${ufficio.error}"
             }
             FileOutputStream(uscita.fileDescriptor).use { fuori ->
                 pdf.inputStream().use { dentro -> dentro.copyTo(fuori) }
                 fuori.flush()
             }
-            return Protocollo.ESITO_OK to null
+            return Conversione.ESITO_OK to null
         } finally {
             // Se il processo muore la riga non arriva qui: il file resta e dice dove.
             Diagnostica.fine(this)
@@ -178,9 +162,9 @@ class ConvertitoreService : Service() {
     private var ultimoRichiedente: Messenger? = null
 
     private fun rispondiTempoScaduto() {
-        val risposta = Message.obtain(null, Protocollo.MSG_ESITO, Protocollo.ESITO_TEMPO_SCADUTO, 0)
+        val risposta = Message.obtain(null, Conversione.MSG_ESITO, Conversione.ESITO_TEMPO_SCADUTO, 0)
         risposta.data = Bundle().apply {
-            putString(Protocollo.CHIAVE_ERRORE, "la conversione ha superato i 3 minuti")
+            putString(Conversione.CHIAVE_ERRORE, "la conversione ha superato i 3 minuti")
         }
         try {
             ultimoRichiedente?.send(risposta)

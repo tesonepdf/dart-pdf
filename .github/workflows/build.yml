@@ -259,6 +259,21 @@ jobs:
             "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > app/android/key.properties
           echo "Chiave di firma pronta."
 
+      - name: Librerie e risorse di LibreOffice
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/lo"
+          gh release download libreoffice-android-arm64 --repo "$GITHUB_REPOSITORY" \
+            --pattern 'LibreOfficeViewer-*.apk' --dir "$RUNNER_TEMP/lo"
+          cd "$RUNNER_TEMP/lo"
+          unzip -q LibreOfficeViewer-*.apk 'lib/arm64-v8a/*' 'assets/*'
+          MAIN="$GITHUB_WORKSPACE/app/android/app/src/main"
+          mkdir -p "$MAIN/jniLibs" "$MAIN/assets"
+          cp -r lib/arm64-v8a "$MAIN/jniLibs/"
+          cp -r assets/. "$MAIN/assets/"
+          du -sh "$MAIN/jniLibs" "$MAIN/assets"
+
       - name: Compila l'APK
         working-directory: app
         run: |

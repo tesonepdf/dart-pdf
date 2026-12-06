@@ -1,4 +1,4 @@
-package dev.milanko.dartpdf.convertitore
+package dev.milanko.dart_pdf_editor_app
 
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
@@ -52,6 +52,8 @@ object Diagnostica {
                 emptyList()
             }
             for (info in chiusure) {
+                // Solo il processo di conversione (l'app principale ha altre chiusure).
+                if (info.processName?.endsWith(":conversione") != true) continue
                 b.append("Chiusura del processo: ").append(motivo(info.reason))
                 b.append(", stato ").append(info.status)
                 b.append(", ").append(info.description ?: "senza descrizione")

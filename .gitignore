@@ -103,3 +103,9 @@ __pycache__/
 /menu.md
 /DA-VALUTARE/
 /note/
+
+# LibreOffice per Android: la CI le scarica dalla release libreoffice-android-arm64.
+app/android/app/src/main/jniLibs/arm64-v8a/
+app/android/app/src/main/assets/share/
+app/android/app/src/main/assets/unpack/
+app/android/app/src/main/assets/program/

@@ -16,42 +16,26 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Parla con DartPDF Convertitore (app a parte, con LibreOffice dentro).
- *
- * Il protocollo e' quello di Protocollo.kt del convertitore: servizio
- * collegato con Messenger; si passano due file aperti (documento in
- * ingresso, PDF vuoto in uscita) e si riceve l'esito.
+ * Parla con il servizio di conversione (LibreOffice), che sta in questa app
+ * ma in un processo a parte: se LibreOffice si pianta, DartPDF resta aperto.
+ * Servizio collegato con Messenger; si passano due file aperti (documento in
+ * ingresso, PDF vuoto in uscita) e si riceve l'esito. Vedi Conversione.kt.
  */
 class ConvertitoreClient(private val context: Context) {
     companion object {
-        const val PACCHETTO = "dev.milanko.dartpdf.convertitore"
-        private const val AZIONE = "dev.milanko.dartpdf.convertitore.CONVERTI"
-        private const val MSG_CONVERTI = 1
-        private const val MSG_ESITO = 2
-        private const val MSG_DIAGNOSTICA = 5
-        private const val MSG_DIAGNOSTICA_RISPOSTA = 6
-        private const val ESITO_OK = 0
         private const val TEMPO_MASSIMO_MS = 4 * 60 * 1000L
     }
 
-    /** Numero di versione del convertitore installato, -1 se non c'e'. */
-    fun versione(): Long = try {
-        val info = context.packageManager.getPackageInfo(PACCHETTO, 0)
-        if (android.os.Build.VERSION.SDK_INT >= 28) {
-            info.longVersionCode
+    /** Le librerie di LibreOffice sono nell'APK e il telefono e' a 64 bit. */
+    fun disponibile(): Boolean = try {
+        if (!android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a")) {
+            false
         } else {
-            @Suppress("DEPRECATION")
-            info.versionCode.toLong()
+            java.util.zip.ZipFile(context.applicationInfo.sourceDir).use {
+                it.getEntry("lib/arm64-v8a/liblo-native-code.so") != null
+            }
         }
-    } catch (_: PackageManager.NameNotFoundException) {
-        -1L
-    }
-
-    /** Il convertitore e' installato. */
-    fun installato(): Boolean = try {
-        context.packageManager.getPackageInfo(PACCHETTO, 0)
-        true
-    } catch (_: PackageManager.NameNotFoundException) {
+    } catch (_: Exception) {
         false
     }
 
@@ -74,13 +58,13 @@ class ConvertitoreClient(private val context: Context) {
             esito(testo)
         }
         val risposte = Messenger(Handler(Looper.getMainLooper()) { msg ->
-            if (msg.what == MSG_DIAGNOSTICA_RISPOSTA) concludi(msg.data?.getString("testo"))
+            if (msg.what == Conversione.MSG_DIAGNOSTICA_RISPOSTA) concludi(msg.data?.getString("testo"))
             true
         })
         collegamento = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
                 try {
-                    Messenger(service).send(Message.obtain(null, MSG_DIAGNOSTICA).apply { replyTo = risposte })
+                    Messenger(service).send(Message.obtain(null, Conversione.MSG_DIAGNOSTICA).apply { replyTo = risposte })
                 } catch (_: Exception) {
                     concludi(null)
                 }
@@ -88,7 +72,7 @@ class ConvertitoreClient(private val context: Context) {
 
             override fun onServiceDisconnected(name: ComponentName?) {}
         }
-        val intent = Intent(AZIONE).setPackage(PACCHETTO)
+        val intent = Intent(context, ConversioneService::class.java)
         if (!context.bindService(intent, collegamento, Context.BIND_AUTO_CREATE)) {
             concludi(null)
             return
@@ -143,15 +127,15 @@ class ConvertitoreClient(private val context: Context) {
         }
 
         val risposte = Messenger(Handler(Looper.getMainLooper()) { msg ->
-            if (msg.what == MSG_ESITO) {
-                if (msg.arg1 == ESITO_OK) {
+            if (msg.what == Conversione.MSG_ESITO) {
+                if (msg.arg1 == Conversione.ESITO_OK) {
                     val pdf = try {
                         uscita.readBytes()
                     } catch (_: Exception) {
                         null
                     }
                     if (pdf == null || pdf.isEmpty()) {
-                        concludi(null, "il convertitore non ha prodotto il PDF", true)
+                        concludi(null, "la conversione non ha prodotto il PDF", true)
                     } else {
                         concludi(pdf, null)
                     }
@@ -177,7 +161,7 @@ class ConvertitoreClient(private val context: Context) {
                         putParcelable("uscita", pfdUscita)
                         putString("nome", nome)
                     }
-                    val richiesta = Message.obtain(null, MSG_CONVERTI).apply {
+                    val richiesta = Message.obtain(null, Conversione.MSG_CONVERTI).apply {
                         data = dati
                         replyTo = risposte
                     }
@@ -188,11 +172,11 @@ class ConvertitoreClient(private val context: Context) {
             }
 
             override fun onServiceDisconnected(name: ComponentName?) {
-                concludi(null, "il convertitore si e' chiuso durante la conversione", true)
+                concludi(null, "la conversione si e' interrotta: il processo e' stato chiuso", true)
             }
         }
 
-        val intent = Intent(AZIONE).setPackage(PACCHETTO)
+        val intent = Intent(context, ConversioneService::class.java)
         if (!context.bindService(intent, collegamento, Context.BIND_AUTO_CREATE)) {
             concludi(null, "non riesco a collegarmi al convertitore", false)
             return

@@ -11,17 +11,9 @@ class ConvertitoreException implements Exception {
   String toString() => message;
 }
 
-/// DartPDF Convertitore esiste solo per Android.
-bool get convertitoreSupportato => false;
-
-Future<bool> convertitoreInstallato() async => false;
-
-Future<bool> convertitoreDaAggiornare() async => false;
+/// La conversione con LibreOffice esiste solo su Android.
+Future<bool> convertitoreDisponibile() async => false;
 
 Future<Uint8List> convertiConConvertitore(Uint8List bytes, String nome) =>
-    throw const ConvertitoreException('DartPDF Convertitore non e\' disponibile qui');
-
-Future<void> scaricaEInstallaConvertitore(
-        {void Function(double? progress)? progress}) =>
     throw const ConvertitoreException(
-        'DartPDF Convertitore e\' disponibile solo su Android');
+        'La conversione non e\' disponibile su questa piattaforma');

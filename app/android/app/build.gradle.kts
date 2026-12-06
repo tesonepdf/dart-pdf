@@ -77,6 +77,9 @@ android {
 
     packaging {
         jniLibs {
+            // LibreOffice (14 librerie, circa 200 MB): estratte all'installazione e
+            // compresse nell'APK, che cosi' pesa circa 83 MB in piu' e non 200.
+            useLegacyPackaging = true
             // The onnxruntime plugin (pinned at 1.4.1, unmaintained) bundles a
             // prebuilt libonnxruntime.so from ORT 1.15.1 whose 64-bit LOAD
             // segments are 4 KB-aligned, which Google Play now rejects ("does

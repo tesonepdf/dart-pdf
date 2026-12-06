@@ -64,19 +64,29 @@ XTypeGroup wordTypeGroup(String label) => XTypeGroup(
 const _docxMime =
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
-/// PDFs, Word files (.doc/.docx) and every common photo/bitmap format, for
-/// the "open" picker.
+/// PDFs, Word/Excel/PowerPoint/OpenDocument files and every common
+/// photo/bitmap format, for the "open" picker.
 XTypeGroup documentTypeGroup(String label) => XTypeGroup(
       label: label,
       extensions: const [
         'pdf', 'jpg', 'jpeg', 'jpe', 'png', 'bmp', 'gif', 'webp', 'tif',
-        'tiff', 'heic', 'heif', 'doc', 'docx', //
+        'tiff', 'heic', 'heif', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', //
+        'odt', 'ods', 'odp', 'rtf', 'csv',
       ],
       mimeTypes: const [
         'application/pdf',
         'image/*',
         'application/msword',
         _docxMime,
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/vnd.ms-powerpoint',
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'application/vnd.oasis.opendocument.text',
+        'application/vnd.oasis.opendocument.spreadsheet',
+        'application/vnd.oasis.opendocument.presentation',
+        'application/rtf',
+        'text/csv',
       ],
       uniformTypeIdentifiers: const [
         'com.adobe.pdf',

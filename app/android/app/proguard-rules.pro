@@ -27,3 +27,7 @@
 -dontwarn kotlin.**
 -dontwarn kotlinx.coroutines.**
 -dontobfuscate
+
+# LibreOffice: le librerie native cercano queste classi Java per nome (JNI).
+-keep class org.libreoffice.kit.** { *; }
+-keep class dev.milanko.dart_pdf_editor_app.ConversioneService { *; }
