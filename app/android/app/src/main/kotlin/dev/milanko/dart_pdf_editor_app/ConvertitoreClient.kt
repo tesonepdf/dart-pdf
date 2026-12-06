@@ -34,6 +34,19 @@ class ConvertitoreClient(private val context: Context) {
         private const val TEMPO_MASSIMO_MS = 4 * 60 * 1000L
     }
 
+    /** Numero di versione del convertitore installato, -1 se non c'e'. */
+    fun versione(): Long = try {
+        val info = context.packageManager.getPackageInfo(PACCHETTO, 0)
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            info.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            info.versionCode.toLong()
+        }
+    } catch (_: PackageManager.NameNotFoundException) {
+        -1L
+    }
+
     /** Il convertitore e' installato. */
     fun installato(): Boolean = try {
         context.packageManager.getPackageInfo(PACCHETTO, 0)

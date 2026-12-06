@@ -16,6 +16,8 @@ bool get convertitoreSupportato => false;
 
 Future<bool> convertitoreInstallato() async => false;
 
+Future<bool> convertitoreDaAggiornare() async => false;
+
 Future<Uint8List> convertiConConvertitore(Uint8List bytes, String nome) =>
     throw const ConvertitoreException('DartPDF Convertitore non e\' disponibile qui');
 

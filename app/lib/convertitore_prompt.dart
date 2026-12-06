@@ -36,12 +36,26 @@ Future<bool> proponiConvertitore(BuildContext context) async {
   );
   if (installa != true || !context.mounted) return false;
 
+  return _scaricaConAvanzamento(
+      context, it ? 'Scarico il convertitore…' : 'Downloading…');
+}
+
+/// Aggiorna DartPDF Convertitore da solo (e' piu' vecchio di quello
+/// pubblicato). True se l'installazione e' partita.
+Future<bool> aggiornaConvertitore(BuildContext context) {
+  final it = _italiano(context);
+  return _scaricaConAvanzamento(
+      context, it ? 'Aggiorno il convertitore…' : 'Updating the converter…');
+}
+
+Future<bool> _scaricaConAvanzamento(BuildContext context, String titolo) async {
+  final it = _italiano(context);
   final progresso = ValueNotifier<double?>(null);
   showDialog<void>(
     context: context,
     barrierDismissible: false,
     builder: (context) => AlertDialog(
-      title: Text(it ? 'Scarico il convertitore…' : 'Downloading…'),
+      title: Text(titolo),
       content: ValueListenableBuilder<double?>(
         valueListenable: progresso,
         builder: (context, value, _) => LinearProgressIndicator(value: value),

@@ -76,7 +76,8 @@ jobs:
         run: |
           set -o pipefail
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          gradle -p convertitore assembleRelease --stacktrace --no-daemon 2>&1 | tail -30
+          gradle -p convertitore assembleRelease --stacktrace --no-daemon \
+            -PversionCode=${{ github.run_number }} -PversionName=0.1.${{ github.run_number }} 2>&1 | tail -30
           ls -l convertitore/app/build/outputs/apk/release/
 
       - name: Pubblica nella release convertitore-android-latest
@@ -86,11 +87,13 @@ jobs:
           TAG=convertitore-android-latest
           APK=convertitore/app/build/outputs/apk/release/app-release.apk
           cp "$APK" DartPDF-Convertitore.apk
+          # DartPDF legge questo numero e lo confronta con quello installato.
+          echo "${{ github.run_number }}" > convertitore-versione.txt
           NOTE="DartPDF Convertitore: l'app che converte Word, Excel e PowerPoint in PDF con LibreOffice, sul telefono e senza internet. Si installa da DartPDF alla prima conversione. Commit ${GITHUB_SHA::7}."
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" DartPDF-Convertitore.apk --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload "$TAG" DartPDF-Convertitore.apk convertitore-versione.txt --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes "$NOTE" --latest=false
           else
-            gh release create "$TAG" DartPDF-Convertitore.apk --repo "$GITHUB_REPOSITORY" \
+            gh release create "$TAG" DartPDF-Convertitore.apk convertitore-versione.txt --repo "$GITHUB_REPOSITORY" \
               --title "DartPDF Convertitore (Android)" --notes "$NOTE" --latest=false
           fi

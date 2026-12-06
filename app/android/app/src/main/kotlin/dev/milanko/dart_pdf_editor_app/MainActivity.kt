@@ -396,6 +396,7 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "installato" -> result.success(convertitore.installato())
+                    "versione" -> result.success(convertitore.versione())
                     "converti" -> {
                         val bytes = call.argument<ByteArray>("bytes")
                         val nome = call.argument<String>("nome")

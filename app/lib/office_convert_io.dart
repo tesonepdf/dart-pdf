@@ -1,10 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
-import 'office_convert.dart' show kConvertitoreApkUrl;
+import 'office_convert.dart' show kConvertitoreApkUrl, kConvertitoreVersioneUrl;
 
 class ConvertitoreException implements Exception {
   const ConvertitoreException(this.message, [this.details]);
@@ -32,6 +33,41 @@ Future<bool> convertitoreInstallato() async {
   } on PlatformException {
     return false;
   }
+}
+
+DateTime? _ultimoControllo;
+bool _daAggiornare = false;
+
+/// Il convertitore installato e' piu' vecchio di quello pubblicato. Guarda la
+/// rete al massimo ogni 6 ore; senza rete o con un errore dice di no.
+Future<bool> convertitoreDaAggiornare() async {
+  final adesso = DateTime.now();
+  final ultimo = _ultimoControllo;
+  if (ultimo != null && adesso.difference(ultimo) < const Duration(hours: 6)) {
+    return _daAggiornare;
+  }
+  _ultimoControllo = adesso;
+  _daAggiornare = false;
+  if (!Platform.isAndroid) return false;
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+  try {
+    final installata = await _canale.invokeMethod<int>('versione');
+    if (installata == null || installata < 0) return false;
+    final richiesta = await client.getUrl(Uri.parse(kConvertitoreVersioneUrl));
+    final risposta = await richiesta.close().timeout(const Duration(seconds: 8));
+    if (risposta.statusCode != 200) return false;
+    final testo = await risposta
+        .transform(utf8.decoder)
+        .join()
+        .timeout(const Duration(seconds: 8));
+    final pubblicata = int.tryParse(testo.trim());
+    _daAggiornare = pubblicata != null && pubblicata > installata;
+  } catch (_) {
+    _daAggiornare = false;
+  } finally {
+    client.close();
+  }
+  return _daAggiornare;
 }
 
 /// Manda il file al convertitore e restituisce il PDF.
@@ -88,6 +124,8 @@ Future<void> scaricaEInstallaConvertitore(
   } finally {
     client.close();
   }
+  // Dopo l'installazione si ricontrolla subito la versione.
+  _ultimoControllo = null;
   final permesso = await const MethodChannel('dev.milanko.dartpdf/update')
       .invokeMethod<bool>('installApk', {'path': file.path});
   if (permesso != true) {

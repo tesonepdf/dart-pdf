@@ -55,12 +55,13 @@ class OfficeConversionException implements Exception {
 /// Converte un file Office in PDF con DartPDF Convertitore (LibreOffice):
 /// il PDF e' uguale all'originale e un foglio Excel sta su una pagina sola.
 /// Non c'e' un convertitore di ripiego: senza l'app propone di installarla
-/// con [askInstall].
+/// con [askInstall]; se e' vecchio lo aggiorna con [update].
 Future<Uint8List> officeToPdfBytes(
   Uint8List bytes,
   String name,
   String ext, {
   required Future<bool> Function() askInstall,
+  required Future<bool> Function() update,
 }) async {
   if (!platform.convertitoreSupportato) {
     throw const OfficeConversionException(
@@ -74,6 +75,12 @@ Future<Uint8List> officeToPdfBytes(
     }
     throw const OfficeConversionException(
         'Per aprire questo file serve DartPDF Convertitore.');
+  }
+  // Convertitore vecchio: si aggiorna da solo prima di usarlo. Se
+  // l'aggiornamento non parte (rete, permesso) si usa quello che c'e'.
+  if (await platform.convertitoreDaAggiornare() && await update()) {
+    throw const OfficeConversionException(
+        'Convertitore aggiornato: dopo l\'installazione apri di nuovo il file.');
   }
   final base = name.lastIndexOf('.') > 0
       ? name.substring(0, name.lastIndexOf('.'))
@@ -91,6 +98,10 @@ Future<Uint8List> officeToPdfBytes(
     throw OfficeConversionException(e.message);
   }
 }
+
+/// Numero di versione pubblicato: la CI lo scrive accanto all'APK.
+const kConvertitoreVersioneUrl =
+    'https://github.com/tesonepdf/dart-pdf/releases/download/convertitore-android-latest/convertitore-versione.txt';
 
 /// Scarica e installa DartPDF Convertitore (Android).
 Future<void> scaricaEInstallaConvertitore(

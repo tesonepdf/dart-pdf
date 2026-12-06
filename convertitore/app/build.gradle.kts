@@ -20,8 +20,10 @@ android {
         applicationId = "dev.milanko.dartpdf.convertitore"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // La CI passa il numero della compilazione (sempre crescente): serve a
+        // DartPDF per sapere se il convertitore installato e' vecchio.
+        versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("versionName").orNull ?: "0.1.0"
 
         // LibreOffice si compila solo per i telefoni a 64 bit.
         ndk {
