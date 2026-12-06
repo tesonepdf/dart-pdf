@@ -22,6 +22,13 @@ object Protocollo {
     /** Risposta ai formati: elenco di estensioni in CHIAVE_FORMATI. */
     const val MSG_FORMATI_RISPOSTA = 4
 
+    /** Richiesta: cos'e' successo l'ultima volta (fasi, motivo della chiusura). */
+    const val MSG_DIAGNOSTICA = 5
+
+    /** Risposta: il testo in CHIAVE_TESTO. */
+    const val MSG_DIAGNOSTICA_RISPOSTA = 6
+
+    const val CHIAVE_TESTO = "testo"
     const val CHIAVE_INGRESSO = "ingresso" // ParcelFileDescriptor in lettura
     const val CHIAVE_USCITA = "uscita" // ParcelFileDescriptor in scrittura
     const val CHIAVE_NOME = "nome" // nome del file, con l'estensione

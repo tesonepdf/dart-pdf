@@ -30,6 +30,7 @@ class ConvertitoreService : Service() {
     private val gestore = Handler(Looper.getMainLooper()) { msg ->
         when (msg.what) {
             Protocollo.MSG_FORMATI -> rispondiFormati(msg)
+            Protocollo.MSG_DIAGNOSTICA -> rispondiDiagnostica(msg)
             Protocollo.MSG_CONVERTI -> avviaConversione(msg)
         }
         true
@@ -55,6 +56,17 @@ class ConvertitoreService : Service() {
         }
     }
 
+    private fun rispondiDiagnostica(msg: Message) {
+        val risposta = Message.obtain(null, Protocollo.MSG_DIAGNOSTICA_RISPOSTA)
+        risposta.data = Bundle().apply {
+            putString(Protocollo.CHIAVE_TESTO, Diagnostica.testo(this@ConvertitoreService))
+        }
+        try {
+            msg.replyTo?.send(risposta)
+        } catch (_: Exception) {
+        }
+    }
+
     private fun avviaConversione(msg: Message) {
         val dati = msg.data
         val ingresso = dati.getParcelable<ParcelFileDescriptor>(Protocollo.CHIAVE_INGRESSO)
@@ -66,7 +78,7 @@ class ConvertitoreService : Service() {
             val (esito, errore) = try {
                 converti(ingresso, uscita, nome)
             } catch (e: Exception) {
-                Protocollo.ESITO_ERRORE to (e.message ?: e.javaClass.simpleName)
+                Protocollo.ESITO_ERRORE to (e.toString() + "\n" + e.stackTrace.take(8).joinToString("\n"))
             } finally {
                 ingresso?.close()
                 uscita?.close()
@@ -99,6 +111,7 @@ class ConvertitoreService : Service() {
             return Protocollo.ESITO_FORMATO_NON_SUPPORTATO to "formato .$estensione non supportato"
         }
 
+        Diagnostica.inizio(this, "$nome (${nome.substringAfterLast('.', "")}), ${ingresso.statSize / 1024} KB")
         val cartella = File(cacheDir, "lavoro-${System.nanoTime()}").apply { mkdirs() }
         // Se LibreOffice si pianta, non si puo' interrompere dal Java: dopo il
         // tempo massimo si risponde e si chiude il processo (riparte al prossimo uso).
@@ -113,8 +126,11 @@ class ConvertitoreService : Service() {
                 sorgente.outputStream().use { fuori -> dentro.copyTo(fuori) }
             }
 
+            Diagnostica.fase(this, "file copiato, avvio LibreOffice")
             LibreOfficeKit.initializeLibrary()
+            Diagnostica.fase(this, "libreria caricata")
             LibreOfficeKit.init(applicationContext)
+            Diagnostica.fase(this, "LibreOffice avviato, apro il documento")
             val ufficio = Office(LibreOfficeKit.getLibreOfficeKitHandle())
             val documento: Document = ufficio.documentLoad(sorgente.absolutePath)
                 ?: return Protocollo.ESITO_ERRORE to
@@ -129,6 +145,7 @@ class ConvertitoreService : Service() {
                 } else {
                     ""
                 }
+                Diagnostica.fase(this, "documento aperto, salvo il PDF")
                 documento.saveAs("file://" + pdf.absolutePath, "pdf", opzioni)
             } finally {
                 documento.destroy()
@@ -142,6 +159,8 @@ class ConvertitoreService : Service() {
             }
             return Protocollo.ESITO_OK to null
         } finally {
+            // Se il processo muore la riga non arriva qui: il file resta e dice dove.
+            Diagnostica.fine(this)
             gestore.removeCallbacks(controllo)
             cartella.deleteRecursively()
         }

@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'app_log.dart';
 import 'office_convert_stub.dart'
     if (dart.library.io) 'office_convert_io.dart' as platform;
 import 'office_to_pdf.dart';
@@ -80,6 +81,13 @@ Future<Uint8List> officeToPdfBytes(
   try {
     return await platform.convertiConConvertitore(bytes, '$base.$ext');
   } on platform.ConvertitoreException catch (e) {
+    // Nel Log (e quindi nell'invio automatico degli errori): quale file, e
+    // se il convertitore e' morto, in che fase e perche'.
+    AppLog.instance.error(
+      'Conversione documento',
+      '$name ($ext, ${bytes.length ~/ 1024} KB): ${e.message}'
+      '${e.details == null ? '' : '\n${e.details}'}',
+    );
     throw OfficeConversionException(e.message);
   }
 }

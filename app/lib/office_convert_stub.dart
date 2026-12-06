@@ -1,8 +1,11 @@
 import 'dart:typed_data';
 
 class ConvertitoreException implements Exception {
-  const ConvertitoreException(this.message);
+  const ConvertitoreException(this.message, [this.details]);
   final String message;
+
+  /// Dettaglio tecnico per il Log (fasi, motivo della chiusura).
+  final String? details;
 
   @override
   String toString() => message;

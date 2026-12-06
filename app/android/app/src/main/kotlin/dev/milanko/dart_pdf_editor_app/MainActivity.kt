@@ -402,11 +402,11 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
                         if (bytes == null || nome == null) {
                             result.error("bad_args", "converti richiede bytes e nome", null)
                         } else {
-                            convertitore.converti(bytes, nome) { pdf, errore ->
+                            convertitore.converti(bytes, nome) { pdf, errore, dettagli ->
                                 if (pdf != null) {
                                     result.success(pdf)
                                 } else {
-                                    result.error("conversione", errore ?: "conversione non riuscita", null)
+                                    result.error("conversione", errore ?: "conversione non riuscita", dettagli)
                                 }
                             }
                         }

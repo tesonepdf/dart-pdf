@@ -7,8 +7,11 @@ import 'package:path_provider/path_provider.dart';
 import 'office_convert.dart' show kConvertitoreApkUrl;
 
 class ConvertitoreException implements Exception {
-  const ConvertitoreException(this.message);
+  const ConvertitoreException(this.message, [this.details]);
   final String message;
+
+  /// Dettaglio tecnico per il Log (fasi, motivo della chiusura).
+  final String? details;
 
   @override
   String toString() => message;
@@ -42,7 +45,7 @@ Future<Uint8List> convertiConConvertitore(Uint8List bytes, String nome) async {
     }
     return pdf;
   } on PlatformException catch (e) {
-    throw ConvertitoreException(e.message ?? e.code);
+    throw ConvertitoreException(e.message ?? e.code, e.details?.toString());
   } on MissingPluginException {
     throw const ConvertitoreException('Convertitore non raggiungibile');
   }

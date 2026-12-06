@@ -87,6 +87,7 @@ AppLogType appLogTypeOf(String context) {
     return AppLogType.invioStampa;
   }
   if (c == 'salvataggio documento' ||
+      c == 'conversione documento' ||
       c == 'apertura documento' ||
       c == 'chiusura documento' ||
       c.contains('cartella di salvataggio')) {

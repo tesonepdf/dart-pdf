@@ -28,6 +28,8 @@ class ConvertitoreClient(private val context: Context) {
         private const val AZIONE = "dev.milanko.dartpdf.convertitore.CONVERTI"
         private const val MSG_CONVERTI = 1
         private const val MSG_ESITO = 2
+        private const val MSG_DIAGNOSTICA = 5
+        private const val MSG_DIAGNOSTICA_RISPOSTA = 6
         private const val ESITO_OK = 0
         private const val TEMPO_MASSIMO_MS = 4 * 60 * 1000L
     }
@@ -40,8 +42,52 @@ class ConvertitoreClient(private val context: Context) {
         false
     }
 
-    /** Converte [bytes] in PDF; [fine] riceve il PDF oppure il motivo dell'errore. */
-    fun converti(bytes: ByteArray, nome: String, fine: (ByteArray?, String?) -> Unit) {
+    /**
+     * Chiede al convertitore cos'e' successo l'ultima volta (fasi e motivo
+     * della chiusura). Si usa quando il convertitore muore durante una
+     * conversione: riparte da solo al collegamento e risponde. Al massimo 8 s.
+     */
+    private fun diagnostica(esito: (String?) -> Unit) {
+        val gestore = Handler(Looper.getMainLooper())
+        val chiuso = AtomicBoolean(false)
+        var collegamento: ServiceConnection? = null
+        fun concludi(testo: String?) {
+            if (!chiuso.compareAndSet(false, true)) return
+            gestore.removeCallbacksAndMessages(null)
+            try {
+                collegamento?.let { context.unbindService(it) }
+            } catch (_: Exception) {
+            }
+            esito(testo)
+        }
+        val risposte = Messenger(Handler(Looper.getMainLooper()) { msg ->
+            if (msg.what == MSG_DIAGNOSTICA_RISPOSTA) concludi(msg.data?.getString("testo"))
+            true
+        })
+        collegamento = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+                try {
+                    Messenger(service).send(Message.obtain(null, MSG_DIAGNOSTICA).apply { replyTo = risposte })
+                } catch (_: Exception) {
+                    concludi(null)
+                }
+            }
+
+            override fun onServiceDisconnected(name: ComponentName?) {}
+        }
+        val intent = Intent(AZIONE).setPackage(PACCHETTO)
+        if (!context.bindService(intent, collegamento, Context.BIND_AUTO_CREATE)) {
+            concludi(null)
+            return
+        }
+        gestore.postDelayed({ concludi(null) }, 8000L)
+    }
+
+    /**
+     * Converte [bytes] in PDF; [fine] riceve il PDF oppure il motivo
+     * dell'errore e, se c'e', il dettaglio per il Log.
+     */
+    fun converti(bytes: ByteArray, nome: String, fine: (ByteArray?, String?, String?) -> Unit) {
         val cartella = File(context.cacheDir, "convertitore").apply { mkdirs() }
         val sigla = System.nanoTime()
         val ingresso = File(cartella, "ingresso-$sigla")
@@ -50,7 +96,7 @@ class ConvertitoreClient(private val context: Context) {
             ingresso.writeBytes(bytes)
             uscita.createNewFile()
         } catch (e: Exception) {
-            fine(null, "non riesco a preparare i file: ${e.message}")
+            fine(null, "non riesco a preparare i file: ${e.message}", null)
             return
         }
 
@@ -60,7 +106,12 @@ class ConvertitoreClient(private val context: Context) {
         var pfdIngresso: ParcelFileDescriptor? = null
         var pfdUscita: ParcelFileDescriptor? = null
 
-        fun concludi(pdf: ByteArray?, errore: String?) {
+        fun concludi(
+            pdf: ByteArray?,
+            errore: String?,
+            conDiagnostica: Boolean = false,
+            dettagli: String? = null,
+        ) {
             if (!chiuso.compareAndSet(false, true)) return
             gestore.removeCallbacksAndMessages(null)
             try {
@@ -71,7 +122,11 @@ class ConvertitoreClient(private val context: Context) {
             pfdUscita?.close()
             ingresso.delete()
             uscita.delete()
-            fine(pdf, errore)
+            if (conDiagnostica) {
+                diagnostica { testo -> fine(pdf, errore, testo) }
+            } else {
+                fine(pdf, errore, dettagli)
+            }
         }
 
         val risposte = Messenger(Handler(Looper.getMainLooper()) { msg ->
@@ -83,16 +138,17 @@ class ConvertitoreClient(private val context: Context) {
                         null
                     }
                     if (pdf == null || pdf.isEmpty()) {
-                        concludi(null, "il convertitore non ha prodotto il PDF")
+                        concludi(null, "il convertitore non ha prodotto il PDF", true)
                     } else {
                         concludi(pdf, null)
                     }
                 } else {
-                    concludi(
-                        null,
-                        msg.data?.getString("errore")
-                            ?: "conversione non riuscita (codice ${msg.arg1})",
-                    )
+                    // Prima riga = motivo breve per lo schermo; il resto (errore Java
+                    // con le righe dello stack) va nel Log come dettaglio.
+                    val errore = msg.data?.getString("errore")
+                        ?: "conversione non riuscita (codice ${msg.arg1})"
+                    val resto = errore.substringAfter('\n', "")
+                    concludi(null, errore.lineSequence().first(), false, resto.ifEmpty { null })
                 }
             }
             true
@@ -114,22 +170,22 @@ class ConvertitoreClient(private val context: Context) {
                     }
                     Messenger(service).send(richiesta)
                 } catch (e: Exception) {
-                    concludi(null, "richiesta al convertitore non riuscita: ${e.message}")
+                    concludi(null, "richiesta al convertitore non riuscita: ${e.message}", true)
                 }
             }
 
             override fun onServiceDisconnected(name: ComponentName?) {
-                concludi(null, "il convertitore si e' chiuso durante la conversione")
+                concludi(null, "il convertitore si e' chiuso durante la conversione", true)
             }
         }
 
         val intent = Intent(AZIONE).setPackage(PACCHETTO)
         if (!context.bindService(intent, collegamento, Context.BIND_AUTO_CREATE)) {
-            concludi(null, "non riesco a collegarmi al convertitore")
+            concludi(null, "non riesco a collegarmi al convertitore", false)
             return
         }
         gestore.postDelayed(
-            { concludi(null, "la conversione ha superato i 4 minuti") },
+            { concludi(null, "la conversione ha superato i 4 minuti", true) },
             TEMPO_MASSIMO_MS,
         )
     }
