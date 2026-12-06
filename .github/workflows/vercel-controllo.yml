@@ -16,6 +16,9 @@ on:
 permissions:
   contents: read
 
+env:
+  TZ: Europe/Rome
+
 jobs:
   controllo:
     runs-on: ubuntu-latest

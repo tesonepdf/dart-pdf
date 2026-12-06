@@ -42,6 +42,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  TZ: Europe/Rome
   FLUTTER_VERSION: '3.50.0'
   # Il ramo prova-sviluppatore produce un'app separata ("DartPDF Prova", id
   # it.tesonepdf.pdf.prova) con le proprie release e il proprio canale di
