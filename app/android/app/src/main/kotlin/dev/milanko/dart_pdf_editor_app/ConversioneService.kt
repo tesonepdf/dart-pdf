@@ -2,6 +2,8 @@ package dev.milanko.dart_pdf_editor_app
 
 import android.app.Service
 import android.content.Intent
+import android.content.res.AssetManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -117,9 +119,11 @@ class ConversioneService : Service() {
                 sorgente.outputStream().use { fuori -> dentro.copyTo(fuori) }
             }
 
+            preparaRisorse()
             Diagnostica.fase(this, "file copiato, avvio LibreOffice")
             LibreOfficeKit.initializeLibrary()
             Diagnostica.fase(this, "libreria caricata")
+            LibreOfficeKit.putenv("SAL_LOK_OPTIONS=compact_fonts")
             LibreOfficeKit.init(applicationContext)
             Diagnostica.fase(this, "LibreOffice avviato, apro il documento")
             val ufficio = Office(LibreOfficeKit.getLibreOfficeKitHandle())
@@ -154,6 +158,48 @@ class ConversioneService : Service() {
             Diagnostica.fine(this)
             gestore.removeCallbacks(controllo)
             cartella.deleteRecursively()
+        }
+    }
+
+    /**
+     * LibreOffice cerca i suoi file di registro (servizi, tipi, configurazione)
+     * nella cartella dati dell'app, non dentro l'APK. Il Viewer di LibreOffice
+     * copia assets/unpack li' prima di avviarsi; senza questa copia l'avvio si
+     * ferma con DeploymentException. Si rifa' a ogni nuova versione dell'app.
+     */
+    private fun preparaRisorse() {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        val versione = (if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong())
+            .toString() + "-" + info.lastUpdateTime
+        val dati = applicationInfo.dataDir
+        val segno = File(dati, "risorse-libreoffice.txt")
+        if (segno.exists() && segno.readText() == versione) return
+        Diagnostica.fase(this, "copio le risorse di LibreOffice (assets/unpack)")
+        if (!copiaDaAssets(assets, "unpack", dati)) {
+            throw IllegalStateException("copia delle risorse di LibreOffice non riuscita")
+        }
+        segno.writeText(versione)
+        Diagnostica.fase(this, "risorse copiate")
+    }
+
+    private fun copiaDaAssets(gestore: AssetManager, da: String, verso: String): Boolean {
+        return try {
+            var ok = true
+            for (nome in gestore.list(da) ?: emptyArray()) {
+                val percorso = "$da/$nome"
+                val destinazione = File(verso, nome)
+                if ((gestore.list(percorso) ?: emptyArray()).isEmpty()) {
+                    File(verso).mkdirs()
+                    gestore.open(percorso).use { dentro ->
+                        destinazione.outputStream().use { fuori -> dentro.copyTo(fuori) }
+                    }
+                } else {
+                    ok = copiaDaAssets(gestore, percorso, destinazione.path) && ok
+                }
+            }
+            ok
+        } catch (_: Exception) {
+            false
         }
     }
 
