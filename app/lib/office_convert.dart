@@ -9,6 +9,7 @@ export 'office_convert_stub.dart'
     if (dart.library.io) 'office_convert_io.dart'
     show ConvertitoreException;
 
+const _wordExt = {'doc', 'docx', 'rtf'};
 const _officeExt = {
   'doc', 'docx', 'rtf', 'odt', //
   'xls', 'xlsx', 'ods', 'csv', //
@@ -48,15 +49,31 @@ class OfficeConversionException implements Exception {
   String toString() => message;
 }
 
-/// Converte un file Office in PDF con LibreOffice, dentro l'app (in un
-/// processo a parte): il PDF e' uguale all'originale e un foglio Excel sta
-/// su una pagina sola. Non c'e' un convertitore di ripiego.
+/// Converte un file Office in PDF.
+///
+/// Dove c'e' LibreOffice (Android, Windows) usa solo quello: il PDF e' uguale
+/// all'originale e un foglio Excel sta su una pagina sola. Su Windows, se
+/// LibreOffice non c'e', propone di scaricarlo con [askEngine] (una volta
+/// sola). Dove non c'e' (app web, iPhone, Mac) per Word e RTF ripiega sul
+/// convertitore interno, che rifa' solo il testo con la formattazione di
+/// base; Excel, PowerPoint e OpenDocument senza LibreOffice non si convertono.
 Future<Uint8List> officeToPdfBytes(
-    Uint8List bytes, String name, String ext) async {
-  if (!await platform.convertitoreDisponibile()) {
+  Uint8List bytes,
+  String name,
+  String ext, {
+  Future<bool> Function(bool isWord)? askEngine,
+}) async {
+  var disponibile = await platform.convertitoreDisponibile();
+  if (!disponibile && platform.motoreScaricabile && askEngine != null) {
+    if (await askEngine(_wordExt.contains(ext))) {
+      disponibile = await platform.convertitoreDisponibile();
+    }
+  }
+  if (!disponibile) {
+    if (_wordExt.contains(ext)) return wordBytesToPdfAsync(bytes);
     throw const OfficeConversionException(
-        'La conversione di file Word, Excel e PowerPoint e\' disponibile '
-        'per ora solo su Android (telefoni a 64 bit).');
+        'I file Excel, PowerPoint e OpenDocument si convertono con '
+        'LibreOffice, disponibile su Android e Windows.');
   }
   final base = name.lastIndexOf('.') > 0
       ? name.substring(0, name.lastIndexOf('.'))
@@ -74,3 +91,7 @@ Future<Uint8List> officeToPdfBytes(
     throw OfficeConversionException(e.message);
   }
 }
+
+/// Scarica il motore di conversione (solo Windows).
+Future<void> scaricaMotore({void Function(double? progress)? progress}) =>
+    platform.scaricaMotore(progress: progress);

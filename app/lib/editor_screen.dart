@@ -53,6 +53,7 @@ import 'image_export.dart';
 import 'standard_sizes.dart';
 import 'strip_remove.dart';
 import 'image_to_pdf.dart';
+import 'convertitore_prompt.dart';
 import 'office_convert.dart';
 import 'image_source_picker.dart';
 import 'incoming_file.dart';
@@ -3520,7 +3521,8 @@ class _EditorScreenState extends State<EditorScreen>
 
   /// Converte un file Office in PDF (vedi [officeToPdfBytes]).
   Future<Uint8List> _convertOffice(Uint8List bytes, String name, String ext) =>
-      officeToPdfBytes(bytes, name, ext);
+      officeToPdfBytes(bytes, name, ext,
+          askEngine: (isWord) => proponiMotore(context, isWord));
 
   /// I byte di un file da unire, come PDF: i file Office e le foto si
   /// convertono, un PDF resta com'e'.

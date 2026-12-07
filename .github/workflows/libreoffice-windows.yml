@@ -1,0 +1,70 @@
+name: LibreOffice per Windows (motore di conversione)
+
+run-name: LibreOffice per Windows a comando
+
+# Prepara lo zip di LibreOffice che DartPDF scarica su Windows (una volta sola)
+# per convertire Word, Excel e PowerPoint in PDF. Prende l'ultima versione
+# stabile dal sito ufficiale (https://www.libreoffice.org, licenza MPL 2.0),
+# la estrae dal pacchetto MSI e la pubblica nella release
+# libreoffice-windows-x64. Solo a mano: serve rifarlo solo per aggiornare
+# LibreOffice. Non passa dal sistema degli aggiornamenti a file singoli
+# (le release accettano al massimo 1000 file e LibreOffice ne ha migliaia).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  TZ: Europe/Rome
+
+jobs:
+  motore:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Scarica l'ultima versione stabile di LibreOffice
+        shell: pwsh
+        run: |
+          $html = (Invoke-WebRequest -UseBasicParsing "https://download.documentfoundation.org/libreoffice/stable/").Content
+          $ver = [regex]::Matches($html, 'href="(\d+\.\d+\.\d+)/"') |
+            ForEach-Object { [version]$_.Groups[1].Value } |
+            Sort-Object | Select-Object -Last 1
+          if (-not $ver) { throw "versione stabile non trovata" }
+          "VERSIONE=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $url = "https://download.documentfoundation.org/libreoffice/stable/$ver/win/x86_64/LibreOffice_${ver}_Win_x86-64.msi"
+          Write-Host "Scarico $url"
+          Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile lo.msi
+          (Get-Item lo.msi).Length
+
+      - name: Estrai dal pacchetto e alleggerisci
+        shell: pwsh
+        run: |
+          Start-Process msiexec.exe -ArgumentList '/a', "$PWD\lo.msi", '/qn', "TARGETDIR=$PWD\estratto" -Wait -NoNewWindow
+          $exe = Get-ChildItem estratto -Recurse -Filter soffice.exe | Select-Object -First 1
+          if (-not $exe) { throw "soffice.exe non trovato nel pacchetto" }
+          $root = $exe.Directory.Parent.FullName
+          Write-Host "Radice: $root"
+          # Non servono per convertire: guida e note di rilascio.
+          foreach ($d in 'help', 'readmes') {
+            Remove-Item (Join-Path $root $d) -Recurse -Force -ErrorAction SilentlyContinue
+          }
+          Compress-Archive -Path "$root\*" -DestinationPath libreoffice-windows-x64.zip -CompressionLevel Optimal
+          "{0:N0} byte" -f (Get-Item libreoffice-windows-x64.zip).Length
+
+      - name: Pubblica nella release libreoffice-windows-x64
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = 'libreoffice-windows-x64'
+          $note = "LibreOffice $env:VERSIONE per Windows 64 bit, preso dal sito ufficiale (MPL 2.0) senza modifiche, tolte solo guida e note. DartPDF lo scarica una volta sola per convertire Word, Excel e PowerPoint in PDF."
+          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag libreoffice-windows-x64.zip --repo $env:GITHUB_REPOSITORY --clobber
+            gh release edit $tag --repo $env:GITHUB_REPOSITORY --notes $note --latest=false
+          } else {
+            gh release create $tag libreoffice-windows-x64.zip --repo $env:GITHUB_REPOSITORY --title "LibreOffice per Windows" --notes $note --latest=false
+          }
+          if ($LASTEXITCODE -ne 0) { throw "pubblicazione non riuscita" }
