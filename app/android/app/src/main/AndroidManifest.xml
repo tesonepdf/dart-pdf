@@ -14,8 +14,7 @@
         android:label="${appLabel}"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round"
-        android:extractNativeLibs="false">
+        android:roundIcon="@mipmap/ic_launcher_round">
         <meta-data
             android:name="io.flutter.embedding.android.EnableImpeller"
             android:value="true" />
