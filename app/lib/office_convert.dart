@@ -49,6 +49,23 @@ class OfficeConversionException implements Exception {
   String toString() => message;
 }
 
+/// Convertitore interno (Word e RTF) con controllo contro l'originale: il
+/// risultato va nel Log, e se non rispecchia il file come errore (cosi' arriva
+/// anche con l'invio automatico).
+Future<Uint8List> _internal(Uint8List bytes, String name, String ext) async {
+  final r = await wordBytesToPdfAsync(bytes);
+  final rep = r.report;
+  final msg = '$name ($ext, ${bytes.length ~/ 1024} KB): controllo ${rep.summary}'
+      '${rep.notes.isEmpty ? '' : '; ${rep.notes.join('; ')}'}';
+  if (rep.reliable) {
+    AppLog.instance.info('Conversione documento', 'Convertitore semplice. $msg');
+  } else {
+    AppLog.instance.error('Conversione documento',
+        'Convertitore semplice: il PDF non rispecchia il file. $msg');
+  }
+  return r.pdf;
+}
+
 /// Converte un file Office in PDF.
 ///
 /// Dove c'e' LibreOffice (Android, Windows) usa solo quello: il PDF e' uguale
@@ -70,7 +87,7 @@ Future<Uint8List> officeToPdfBytes(
     }
   }
   if (!disponibile) {
-    if (_wordExt.contains(ext)) return wordBytesToPdfAsync(bytes);
+    if (_wordExt.contains(ext)) return _internal(bytes, name, ext);
     throw const OfficeConversionException(
         'I file Excel, PowerPoint e OpenDocument si convertono con '
         'LibreOffice, disponibile su Android e Windows.');
