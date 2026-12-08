@@ -20,6 +20,9 @@ class AppInfo {
   /// Where the About box sends feedback.
   static const feedbackIssueUrl = '$sourceUrl/issues/new';
 
+  /// Contact email shown in the About box, for users without a GitHub account.
+  static const contactEmail = 'infoesuggerimenti@gmail.com';
+
   /// [name] as the running build presents it: `DartPDF Nightly` for the
   /// rolling nightly, so it is never mistaken for a stable install.
   static const displayName = kProductDisplayName;

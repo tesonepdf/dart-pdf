@@ -32,4 +32,8 @@ void main() {
     expect(AppInfo.feedbackIssueUrl,
         'https://github.com/tesonepdf/dart-pdf/issues/new');
   });
+
+  test('contact email is the shared info address', () {
+    expect(AppInfo.contactEmail, 'infoesuggerimenti@gmail.com');
+  });
 }

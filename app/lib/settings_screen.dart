@@ -797,6 +797,16 @@ List<Widget> _appInformationChildren(BuildContext context) {
             mode: LaunchMode.externalApplication),
       ),
       ListTile(
+        key: const ValueKey('updates-info-email-feedback'),
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.mail_outline),
+        title: Text(appL10n(context).settingsEmailFeedback),
+        subtitle: const Text(AppInfo.contactEmail),
+        trailing: const Icon(Icons.open_in_new, size: 18),
+        onTap: () => launchUrl(Uri.parse('mailto:${AppInfo.contactEmail}'),
+            mode: LaunchMode.externalApplication),
+      ),
+      ListTile(
         key: const ValueKey('updates-info-whats-new'),
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.new_releases_outlined),
