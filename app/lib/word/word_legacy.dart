@@ -260,7 +260,7 @@ List<WPara> _docTextToParagraphs(String raw) {
         text.writeCharCode(r);
     }
   }
-  final out = <_Para>[];
+  final out = <WPara>[];
   var pageBreak = false;
   for (var line in text.toString().split(RegExp('[\r\u000B]'))) {
     line = line
