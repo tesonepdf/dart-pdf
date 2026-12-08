@@ -51,7 +51,7 @@ void main() {
       for (final w in ['Perché', 'già', 'città', 'Grassetto', 'normale', 'casella']) {
         expect(t, contains(w));
       }
-      expect(r.report.reliable, isTrue, reason: r.report.summary);
+      expect(r.report.reliable, isTrue, reason: '${r.report.summary}\n$t');
       expect(r.report.coverage, 1.0);
     });
 
@@ -77,7 +77,8 @@ void main() {
       expect(r.report.reliable, isTrue, reason: r.report.summary);
       // I bordi sono linee tracciate nel contenuto della pagina.
       final stream = latin1.decode(r.pdf, allowInvalid: true);
-      expect(RegExp(r'\n S\n').allMatches(stream).length, greaterThan(6));
+      expect(RegExp(r'(^|\s)S(\s|$)').allMatches(stream).length, greaterThan(6),
+          reason: 'nessun tratto di bordo nel contenuto della pagina');
     });
 
     test('elenco numerato dal file di numerazione', () {

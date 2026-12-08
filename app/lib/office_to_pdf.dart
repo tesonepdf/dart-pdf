@@ -97,36 +97,33 @@ WordResult wordBytesToPdf(Uint8List bytes) {
   };
   final pdf = WordPdfBuilder(doc, report).build();
   _verify(pdf, report);
-  report.sourceWords.clear();
+  report.sourceChars.clear();
   return WordResult(pdf, report);
 }
 
-/// Controllo di affidabilita': le parole del file ci sono tutte nel PDF? Si
-/// legge il testo del PDF prodotto e lo si confronta con quello del file
-/// (parola per parola, senza maiuscole e punteggiatura).
+/// Controllo di affidabilita': il testo del file c'e' tutto nel PDF? Si legge
+/// il testo del PDF prodotto e si confrontano i caratteri (lettere e cifre,
+/// senza maiuscole e punteggiatura) con quelli del file.
 void _verify(Uint8List pdf, WordReport report) {
-  final source = <String, int>{};
-  for (final w in report.sourceWords) {
-    source[w] = (source[w] ?? 0) + 1;
-  }
-  final found = <String, int>{};
+  final found = <int, int>{};
   try {
     final d = PdfDocument.open(pdf);
     for (var i = 0; i < d.pageCount; i++) {
       final text = PdfTextExtractor.extract(d, i).text;
       for (final m in RegExp(r'\S+').allMatches(text)) {
-        final w = normalizeWord(m[0]!);
-        if (w.isNotEmpty) found[w] = (found[w] ?? 0) + 1;
+        for (final u in normalizeWord(m[0]!).codeUnits) {
+          found[u] = (found[u] ?? 0) + 1;
+        }
       }
     }
   } catch (e) {
     report.notes.add('controllo del testo non riuscito: $e');
-    report.wordsPlaced = report.words;
+    report.charsPlaced = report.chars;
     return;
   }
   var matched = 0;
-  source.forEach((w, n) => matched += math.min(n, found[w] ?? 0));
-  report.wordsPlaced = matched;
+  report.sourceChars.forEach((u, n) => matched += math.min(n, found[u] ?? 0));
+  report.charsPlaced = matched;
 }
 
 /// [wordBytesToPdf] fuori dal filo dell'interfaccia.

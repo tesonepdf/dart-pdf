@@ -208,11 +208,14 @@ class WordReport {
   int images = 0;
   int words = 0;
 
-  /// Parole del file (normalizzate): servono al confronto con il testo del PDF.
-  final List<String> sourceWords = [];
+  /// Caratteri (lettere e cifre) del file, e quanti ne ho ritrovati nel PDF.
+  /// Si confrontano i caratteri e non le parole: chi legge il testo del PDF
+  /// puo' unire o separare le parole in modo diverso dal file.
+  int chars = 0;
+  int charsPlaced = 0;
+  final Map<int, int> sourceChars = {};
 
   /// Elementi trovati nel PDF.
-  int wordsPlaced = 0;
   int tablesPlaced = 0;
   int imagesPlaced = 0;
 
@@ -223,7 +226,7 @@ class WordReport {
   /// Note: cosa non e' stato riprodotto.
   final List<String> notes = [];
 
-  double get coverage => words == 0 ? 1.0 : (wordsPlaced / words).clamp(0.0, 1.0);
+  double get coverage => chars == 0 ? 1.0 : (charsPlaced / chars).clamp(0.0, 1.0);
 
   /// Il PDF rispecchia il file: tutto il testo, tutte le tabelle, tutte le
   /// immagini leggibili.
@@ -233,7 +236,7 @@ class WordReport {
       imagesPlaced >= images - imagesSkipped;
 
   String get summary =>
-      'parole ${(coverage * 100).toStringAsFixed(1)}% ($wordsPlaced/$words), '
+      'testo ${(coverage * 100).toStringAsFixed(1)}% ($charsPlaced/$chars caratteri, $words parole), '
       'tabelle $tablesPlaced/$tables, immagini $imagesPlaced/$images'
       '${imagesSkipped > 0 ? ' ($imagesSkipped non leggibili)' : ''}'
       '${floating > 0 ? ', $floating oggetti ancorati messi nel flusso' : ''}';

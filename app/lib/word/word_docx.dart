@@ -698,7 +698,10 @@ void countWords(Iterable<WRun> runs, WordReport report) {
       final w = normalizeWord(m[0]!);
       if (w.isNotEmpty) {
         report.words++;
-        report.sourceWords.add(w);
+        for (final u in w.codeUnits) {
+          report.chars++;
+          report.sourceChars[u] = (report.sourceChars[u] ?? 0) + 1;
+        }
       }
     }
   }
