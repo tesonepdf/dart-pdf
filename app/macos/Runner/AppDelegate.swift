@@ -23,11 +23,16 @@ class AppDelegate: FlutterAppDelegate {
   var dartIncomingReady = false
 
   override func applicationDidFinishLaunching(_ notification: Notification) {
+    // Evita che un cambio di schermi faccia perdere per sempre una richiesta di
+    // vsync (#1346). La modifica vale per tutta la classe: copre anche i link
+    // gia' esistenti, compreso quello della vista unica del NIB.
+    DisplayLinkRepair.install()
     // Finder's "Combine with DartPDF" service (NSServices in Info.plist) calls
     // combinePDFs(_:userData:error:) on this object.
     NSApp.servicesProvider = self
     guard DartPdfWindowingBootstrap.isEnabled else {
       super.applicationDidFinishLaunching(notification)
+      RenderDiagnostics.shared.start(servicesWindow: nil)
       return
     }
 
@@ -41,6 +46,8 @@ class AppDelegate: FlutterAppDelegate {
     servicesWindow.orderOut(nil)
     windowingServicesWindow = servicesWindow
     installWindowActivationRepair()
+    // Registro degli eventi di schermo e voce Aiuto > Dump Render State (#1346).
+    RenderDiagnostics.shared.start(servicesWindow: servicesWindow)
 
     let engine = FlutterEngine(name: "dartpdf-windowing", project: nil)
     windowingEngine = engine
@@ -53,6 +60,7 @@ class AppDelegate: FlutterAppDelegate {
       NotificationCenter.default.removeObserver(observer)
       windowActivationObserver = nil
     }
+    RenderDiagnostics.shared.stop()
     (windowingServicesWindow ?? mainFlutterWindow as? MainFlutterWindow)?.stopMemoryMonitor()
     windowingEngine?.shutDownEngine()
     windowingEngine = nil

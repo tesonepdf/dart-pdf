@@ -4,6 +4,7 @@ import 'app_log.dart';
 import 'app_perf.dart';
 import 'error_log_sender.dart';
 import 'licenze_extra.dart';
+import 'render_diagnostics.dart';
 import 'scatola_nera.dart';
 
 // The perf_log entry, NOT the package entry: main.dart runs before the
@@ -39,6 +40,10 @@ Future<void> main(List<String> args) async {
 
   // PackageInfo (loaded below) needs the binding; ensure it before awaiting.
   WidgetsFlutterBinding.ensureInitialized();
+  // Solo macOS: cane da guardia dei fotogrammi e lato Dart di Aiuto > Dump
+  // Render State, cosi' una finestra che smette di disegnare lascia tracce nel
+  // log di sistema (#1346). Prima di ogni vista, per contare il primo fotogramma.
+  RenderDiagnostics.installIfSupported();
   unawaited(AppLog.instance.install());
   unawaited(ErrorLogSender.instance.start());
   registraLicenzeExtra();

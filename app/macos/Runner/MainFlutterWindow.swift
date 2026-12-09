@@ -120,6 +120,9 @@ class MainFlutterWindow: NSWindow {
       }
     }
 
+    // Istantanee dello stato di disegno per le finestre che si bloccano (#1346).
+    RenderDiagnostics.shared.attach(binaryMessenger: binaryMessenger)
+
     // Pressione di memoria del sistema: Flutter su macOS non la ascolta.
     memoryMonitor.start(binaryMessenger: binaryMessenger)
 
