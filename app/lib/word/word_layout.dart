@@ -21,7 +21,7 @@ const Map<int, int> _winAnsi = {
 };
 
 /// Testo di una parola nei codici WinAnsi dei caratteri standard del PDF.
-String _word(String t) {
+String winAnsiWord(String t) {
   final out = StringBuffer();
   for (final r in t.runes) {
     if (r == 0xA0) {
@@ -220,7 +220,7 @@ class WordPdfBuilder {
         } else if (t == '\u2610' || t == '\u2611' || t == '\u2612') {
           toks.add(_Tok(4, t, size * 0.95, font, size, r.color, false, false));
         } else {
-          final c = _word(t);
+          final c = winAnsiWord(t);
           if (c.isEmpty) continue;
           toks.add(_Tok(0, c, font.measure(c, size), font, size, r.color,
               r.underline, r.strike));
@@ -243,7 +243,7 @@ class WordPdfBuilder {
       final mr = p.markerRun ?? const WRun('');
       final msize = mr.size ?? doc.defaultSize;
       final mfont = _font(mr);
-      final mt = _word(p.marker!);
+      final mt = winAnsiWord(p.marker!);
       final mw = mfont.measure(mt, msize);
       final mx = math.max(0.0, p.left + p.first);
       marker = _Seg(0, mt, mfont, msize, mr.color, mx, mw);

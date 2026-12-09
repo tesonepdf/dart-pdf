@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart' show compute;
 import 'package:pdf_document/pdf_document.dart';
 import 'package:pdf_graphics/pdf_graphics.dart' show PdfTextExtractor;
 
+import 'excel/excel_pdf.dart';
+import 'excel/excel_read.dart';
 import 'word/word_docx.dart';
 import 'word/word_layout.dart';
 import 'word/word_legacy.dart';
@@ -74,6 +76,25 @@ String? sniffOfficeZip(Uint8List b) {
 }
 
 
+/// Converte un foglio di calcolo (`.xlsx`, `.xls`, `.csv`) in PDF: solo i
+/// valori delle celle come si vedono, ogni foglio su una pagina sola. Il tipo
+/// si riconosce dal contenuto; per il testo si usa [ext] (`csv`).
+WordResult excelBytesToPdf(Uint8List bytes) {
+  final report = WordReport();
+  final isZip = bytes.length > 4 && bytes[0] == 0x50 && bytes[1] == 0x4B;
+  final isOle = bytes.length > 4 && bytes[0] == 0xD0 && bytes[1] == 0xCF;
+  final sheets = isZip
+      ? readXlsx(bytes)
+      : isOle
+          ? readXls(bytes)
+          : readCsv(bytes);
+  report.tables = sheets.length;
+  final pdf = sheetsToPdf(sheets, report);
+  _verify(pdf, report);
+  report.sourceChars.clear();
+  return WordResult(pdf, report);
+}
+
 /// Il PDF e il controllo del PDF contro il file originale.
 class WordResult {
   const WordResult(this.pdf, this.report);
@@ -125,6 +146,10 @@ void _verify(Uint8List pdf, WordReport report) {
   report.sourceChars.forEach((u, n) => matched += math.min(n, found[u] ?? 0));
   report.charsPlaced = matched;
 }
+
+/// [excelBytesToPdf] fuori dal filo dell'interfaccia.
+Future<WordResult> excelBytesToPdfAsync(Uint8List bytes) =>
+    compute(excelBytesToPdf, bytes);
 
 /// [wordBytesToPdf] fuori dal filo dell'interfaccia.
 Future<WordResult> wordBytesToPdfAsync(Uint8List bytes) =>

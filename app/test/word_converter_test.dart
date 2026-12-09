@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pdf_document/pdf_document.dart';
 import 'package:pdf_graphics/pdf_graphics.dart' show PdfTextExtractor;
 
+import 'package:dart_pdf_editor_app/excel/excel_pdf.dart';
+import 'package:dart_pdf_editor_app/excel/excel_read.dart';
 import 'package:dart_pdf_editor_app/office_to_pdf.dart';
 
 const _w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
@@ -167,6 +169,90 @@ void main() {
       expect(t, contains('mondo'));
       expect(t, contains('Seconda'));
       expect(r.report.reliable, isTrue, reason: r.report.summary);
+    });
+  });
+
+  group('Excel interno', () {
+    test('.xlsx: valori, data e celle unite, una pagina per foglio', () {
+      final a = Archive();
+      void add(String name, String text) {
+        final b = utf8.encode(text);
+        a.addFile(ArchiveFile(name, b.length, b));
+      }
+
+      add('xl/workbook.xml',
+          '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" $_r>'
+          '<sheets><sheet name="Dati" sheetId="1" r:id="rId1"/></sheets></workbook>');
+      add('xl/_rels/workbook.xml.rels',
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+          '<Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>');
+      add('xl/sharedStrings.xml',
+          '<sst><si><t>Nome</t></si><si><t>Mario</t></si></sst>');
+      add('xl/styles.xml',
+          '<styleSheet><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>');
+      add('xl/worksheets/sheet1.xml',
+          '<worksheet><sheetData>'
+          '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>'
+          '<row r="2"><c r="A2"><v>12.5</v></c><c r="B2" s="1"><v>45000</v></c>'
+          '<c r="C2" t="str"><f>A2*2</f><v>25</v></c></row>'
+          '</sheetData><mergeCells count="1"><mergeCell ref="C1:D1"/></mergeCells></worksheet>');
+      final bytes = Uint8List.fromList(ZipEncoder().encode(a));
+      final r = excelBytesToPdf(bytes);
+      final d = PdfDocument.open(r.pdf);
+      expect(d.pageCount, 1);
+      final t = _text(r.pdf);
+      for (final w in ['Nome', 'Mario', '12,5', '15/03/2023', '25']) {
+        expect(t, contains(w));
+      }
+      expect(r.report.reliable, isTrue, reason: '${r.report.summary}\n$t');
+    });
+
+    test('.csv con punto e virgola', () {
+      final r = excelBytesToPdf(Uint8List.fromList(utf8.encode('Voce;Importo\nPane;2,5\n')));
+      final t = _text(r.pdf);
+      expect(t, contains('Voce'));
+      expect(t, contains('2,5'));
+      expect(r.report.reliable, isTrue, reason: r.report.summary);
+    });
+
+    test('.xls (BIFF8): testo, numeri, RK e data', () {
+      Uint8List rec(int id, List<int> data) => Uint8List.fromList(
+          [id & 255, id >> 8, data.length & 255, data.length >> 8, ...data]);
+      List<int> u16(int v) => [v & 255, v >> 8];
+      List<int> u32(int v) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >> 24) & 255];
+      List<int> text(String s) => [...u16(s.length), 0, ...s.codeUnits];
+
+      final globals = <int>[];
+      globals.addAll(rec(0x0809, [...u16(0x0600), ...u16(0x0005), ...List.filled(12, 0)]));
+      final boundsheetAt = globals.length;
+      globals.addAll(rec(0x0085, [...u32(0), 0, 0, 4, 0, ...'Dati'.codeUnits]));
+      globals.addAll(rec(0x00E0, [...u16(0), ...u16(0), ...List.filled(16, 0)]));
+      globals.addAll(rec(0x00E0, [...u16(0), ...u16(14), ...List.filled(16, 0)]));
+      globals.addAll(rec(0x00FC, [...u32(2), ...u32(2), ...text('Nome'), ...text('Mario')]));
+      globals.addAll(rec(0x000A, const []));
+
+      final sheet = <int>[];
+      sheet.addAll(rec(0x0809, [...u16(0x0600), ...u16(0x0010), ...List.filled(12, 0)]));
+      sheet.addAll(rec(0x00FD, [...u16(0), ...u16(0), ...u16(0), ...u32(0)]));
+      sheet.addAll(rec(0x00FD, [...u16(0), ...u16(1), ...u16(0), ...u32(1)]));
+      final nb = ByteData(8)..setFloat64(0, 12.5, Endian.little);
+      sheet.addAll(rec(0x0203, [...u16(1), ...u16(0), ...u16(0), ...nb.buffer.asUint8List()]));
+      sheet.addAll(rec(0x027E, [...u16(1), ...u16(1), ...u16(1), ...u32((45000 << 2) | 2)]));
+      sheet.addAll(rec(0x000A, const []));
+
+      // La posizione del foglio nel flusso va scritta nel BOUNDSHEET.
+      final sheetAt = globals.length;
+      final at = boundsheetAt + 4;
+      globals.setRange(at, at + 4, u32(sheetAt));
+      final stream = Uint8List.fromList([...globals, ...sheet]);
+
+      final sheets = readXlsWorkbookStream(stream);
+      expect(sheets.length, 1);
+      final pdf = sheetsToPdf(sheets, WordReport());
+      final t = _text(pdf);
+      for (final w in ['Nome', 'Mario', '12,5', '15/03/2023']) {
+        expect(t, contains(w));
+      }
     });
   });
 }

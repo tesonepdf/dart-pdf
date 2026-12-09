@@ -10,6 +10,7 @@ export 'office_convert_stub.dart'
     show ConvertitoreException;
 
 const _wordExt = {'doc', 'docx', 'rtf'};
+const _excelExt = {'xls', 'xlsx', 'csv'};
 const _officeExt = {
   'doc', 'docx', 'rtf', 'odt', //
   'xls', 'xlsx', 'ods', 'csv', //
@@ -49,11 +50,13 @@ class OfficeConversionException implements Exception {
   String toString() => message;
 }
 
-/// Convertitore interno (Word e RTF) con controllo contro l'originale: il
-/// risultato va nel Log, e se non rispecchia il file come errore (cosi' arriva
-/// anche con l'invio automatico).
+/// Convertitore interno (Word, RTF, Excel) con controllo contro l'originale:
+/// il risultato va nel Log, e se non rispecchia il file come errore (cosi'
+/// arriva anche con l'invio automatico).
 Future<Uint8List> _internal(Uint8List bytes, String name, String ext) async {
-  final r = await wordBytesToPdfAsync(bytes);
+  final r = _excelExt.contains(ext)
+      ? await excelBytesToPdfAsync(bytes)
+      : await wordBytesToPdfAsync(bytes);
   final rep = r.report;
   final msg = '$name ($ext, ${bytes.length ~/ 1024} KB): controllo ${rep.summary}'
       '${rep.notes.isEmpty ? '' : '; ${rep.notes.join('; ')}'}';
@@ -71,9 +74,9 @@ Future<Uint8List> _internal(Uint8List bytes, String name, String ext) async {
 /// Dove c'e' LibreOffice (Android, Windows) usa solo quello: il PDF e' uguale
 /// all'originale e un foglio Excel sta su una pagina sola. Su Windows, se
 /// LibreOffice non c'e', propone di scaricarlo con [askEngine] (una volta
-/// sola). Dove non c'e' (app web, iPhone, Mac) per Word e RTF ripiega sul
-/// convertitore interno, che rifa' solo il testo con la formattazione di
-/// base; Excel, PowerPoint e OpenDocument senza LibreOffice non si convertono.
+/// sola). Dove non c'e' (app web, iPhone, Mac) per Word, RTF ed Excel ripiega
+/// sul convertitore interno (Word: testo e impaginazione; Excel: solo i valori
+/// delle celle); PowerPoint e OpenDocument senza LibreOffice non si convertono.
 Future<Uint8List> officeToPdfBytes(
   Uint8List bytes,
   String name,
@@ -87,10 +90,12 @@ Future<Uint8List> officeToPdfBytes(
     }
   }
   if (!disponibile) {
-    if (_wordExt.contains(ext)) return _internal(bytes, name, ext);
+    if (_wordExt.contains(ext) || _excelExt.contains(ext)) {
+      return _internal(bytes, name, ext);
+    }
     throw const OfficeConversionException(
-        'I file Excel, PowerPoint e OpenDocument si convertono con '
-        'LibreOffice, disponibile su Android e Windows.');
+        'I file PowerPoint e OpenDocument si convertono con LibreOffice, '
+        'disponibile su Android e Windows.');
   }
   final base = name.lastIndexOf('.') > 0
       ? name.substring(0, name.lastIndexOf('.'))
