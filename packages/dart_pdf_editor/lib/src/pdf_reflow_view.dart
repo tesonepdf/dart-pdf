@@ -7,6 +7,7 @@ import 'package:pdf_graphics/pdf_graphics.dart';
 
 import 'design/material_host.dart';
 import 'image_decoder.dart';
+import 'image_readback.dart';
 import 'l10n/pdf_l10n.dart';
 import 'pdf_viewer.dart';
 
@@ -702,7 +703,8 @@ class _FullscreenReflowImageState extends State<_FullscreenReflowImage> {
     setState(() => _sharing = true);
     try {
       final data =
-          await widget.image.toByteData(format: ui.ImageByteFormat.png);
+          await readDecodedImageBytes(widget.image,
+              format: ui.ImageByteFormat.png);
       if (!mounted || data == null) return;
       await handler(context, data.buffer.asUint8List());
     } finally {

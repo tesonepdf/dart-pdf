@@ -11,6 +11,7 @@ import 'package:pdf_graphics/pdf_graphics.dart';
 
 import 'browser_jpeg_decode.dart';
 import 'budgeted_cache.dart';
+import 'image_readback.dart';
 import 'jpeg_accelerator.dart';
 import 'perf_log.dart';
 import 'performance_policy.dart';
@@ -1100,7 +1101,7 @@ Future<ui.Image?> _decodeOne(CosDocument cos, CosStream stream,
   if (mask == null && ranges == null && colorKey == null) {
     return base;
   }
-  final raw = await base.toByteData(format: ui.ImageByteFormat.rawRgba);
+  final raw = await readDecodedImageBytes(base);
   if (raw == null) return base;
   final rgba = Uint8List.fromList(raw.buffer.asUint8List());
   if (ranges != null || colorKey != null) {
@@ -1590,7 +1591,7 @@ Future<PdfImageSoftMask?> _resolveDartUiMask(
             : await ui.instantiateImageCodec(dctBytes);
         image = (await codec.getNextFrame()).image;
       }
-      final raw = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      final raw = await readDecodedImageBytes(image);
       if (raw != null) {
         final rgba = raw.buffer.asUint8List(
           raw.offsetInBytes,
