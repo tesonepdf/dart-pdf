@@ -53,6 +53,7 @@ class AppDelegate: FlutterAppDelegate {
       NotificationCenter.default.removeObserver(observer)
       windowActivationObserver = nil
     }
+    (windowingServicesWindow ?? mainFlutterWindow as? MainFlutterWindow)?.stopMemoryMonitor()
     windowingEngine?.shutDownEngine()
     windowingEngine = nil
     super.applicationWillTerminate(notification)

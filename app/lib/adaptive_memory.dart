@@ -263,6 +263,7 @@ class AdaptiveMemoryBudgetController with WidgetsBindingObserver {
     this.sampleInterval = const Duration(seconds: 15),
     this.growthInterval = const Duration(seconds: 45),
     this.pressureCooldown = const Duration(minutes: 5),
+    this.desktopIdleTrimDelay = const Duration(minutes: 5),
   })  : tools = tools ?? AppDevTools.instance,
         _probe = probe ?? readAppMemorySnapshot,
         platform = platform ?? detectedPdfPerformancePlatform,
@@ -276,6 +277,11 @@ class AdaptiveMemoryBudgetController with WidgetsBindingObserver {
   final Duration growthInterval;
   final Duration pressureCooldown;
 
+  /// Su desktop, dopo tanto tempo in secondo piano si liberano le immagini
+  /// che si possono rifare, senza abbassare i tetti: cosi' il sistema non sceglie
+  /// proprio il visualizzatore dimenticato come vittima quando la swap si riempie.
+  final Duration desktopIdleTrimDelay;
+
   Timer? _timer;
   bool _started = false;
   bool _sampling = false;
@@ -286,6 +292,8 @@ class AdaptiveMemoryBudgetController with WidgetsBindingObserver {
   bool _lowMemoryActive = false;
   int _clearSamplesSinceLowMemory = 0;
   bool _backgrounded = false;
+  DateTime? _backgroundedSince;
+  bool _idleTrimDone = false;
   int? _lastRssBytes;
 
   /// Consecutive clear samples before a platform low-memory state is over.
@@ -388,8 +396,12 @@ class AdaptiveMemoryBudgetController with WidgetsBindingObserver {
       // While the app is hidden, the apps the user switched to are what move
       // available memory, and shrinking for them only throws away pages the
       // user will come back to. The low-memory path above still guards the
-      // machine; the budgets are re-derived on the resume sample.
-      if (_backgrounded) return;
+      // machine; the budgets are re-derived on the resume sample. Dopo una
+      // lunga pausa su desktop si liberano solo le immagini rifacibili.
+      if (_backgrounded) {
+        _trimIfIdleOnDesktop();
+        return;
+      }
       applySnapshot(snapshot);
     } catch (error) {
       tools.addLog('memory-auto: sample failed: $error',
@@ -578,6 +590,8 @@ class AdaptiveMemoryBudgetController with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _backgrounded = false;
+      _backgroundedSince = null;
+      _idleTrimDone = false;
       unawaited(sample());
       return;
     }
@@ -587,13 +601,18 @@ class AdaptiveMemoryBudgetController with WidgetsBindingObserver {
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       _backgrounded = true;
+      _backgroundedSince ??= _clock();
     }
-    if (platform != PdfPerformancePlatform.mobile ||
-        (state != AppLifecycleState.hidden &&
-            state != AppLifecycleState.paused &&
-            state != AppLifecycleState.detached)) {
+    if (state != AppLifecycleState.hidden &&
+        state != AppLifecycleState.paused &&
+        state != AppLifecycleState.detached) {
       return;
     }
+    if (platform == PdfPerformancePlatform.desktop) {
+      _trimIfIdleOnDesktop();
+      return;
+    }
+    if (platform != PdfPerformancePlatform.mobile) return;
     final freed = PdfCacheRegistry.instance.clearLabel('page-full-raster');
     // The render workers' decode caches are the other memory a backgrounded
     // app holds for nothing but speed, and the registry cannot weigh them
@@ -603,6 +622,28 @@ class AdaptiveMemoryBudgetController with WidgetsBindingObserver {
       tools.addLog('memory-auto: backgrounded; cleared '
           '${freed >> 20}MB of visited-page rasters'
           '${workers > 0 ? ', trimmed $workers render worker(s)' : ''}');
+    }
+  }
+
+  /// Desktop in secondo piano da almeno [desktopIdleTrimDelay]: libera una
+  /// volta sola le immagini di pagina rifacibili e le cache dei lavoratori di
+  /// disegno. I tetti restano come sono e tornano utili al ritorno in primo
+  /// piano.
+  void _trimIfIdleOnDesktop() {
+    if (platform != PdfPerformancePlatform.desktop || _idleTrimDone) return;
+    final since = _backgroundedSince;
+    if (since == null || _clock().difference(since) < desktopIdleTrimDelay) {
+      return;
+    }
+    _idleTrimDone = true;
+    final freed = PdfCacheRegistry.instance.clearLabel('page-full-raster');
+    final liveFreed = PdfLiveRasterBudget.instance.evictReclaimable();
+    final workers = PdfCacheRegistry.instance.trimPressureListeners();
+    if (freed > 0 || liveFreed > 0 || workers > 0) {
+      tools.addLog('memory-auto: in secondo piano da '
+          '${desktopIdleTrimDelay.inMinutes} min, liberati '
+          '${(freed + liveFreed) >> 20}MB di immagini rifacibili'
+          '${workers > 0 ? ', ridotti $workers lavoratori di disegno' : ''}');
     }
   }
 }

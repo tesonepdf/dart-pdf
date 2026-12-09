@@ -13,7 +13,10 @@ Future<AppMemorySnapshot?> readAppMemorySnapshot() async {
     return AppMemorySnapshot(
       physicalBytes: _positiveInt(raw?['physicalBytes']),
       availableBytes: _positiveInt(raw?['availableBytes']),
-      processRssBytes: ProcessInfo.currentRss,
+      // Su macOS il sistema manda l'impronta fisica (include la memoria
+      // compressa e su disco); altrove vale la residente.
+      processRssBytes:
+          _positiveInt(raw?['processRssBytes']) ?? ProcessInfo.currentRss,
       processLimitBytes: _positiveInt(raw?['processLimitBytes']),
       lowMemory: raw?['lowMemory'] == true,
     );

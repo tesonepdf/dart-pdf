@@ -21,6 +21,7 @@
 /* End PBXAggregateTarget section */
 
 /* Begin PBXBuildFile section */
+		A16800000000000000000011 /* MacMemoryMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A16800000000000000000012 /* MacMemoryMonitor.swift */; };
 		A16800000000000000000001 /* SnapshotClipboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A16800000000000000000002 /* SnapshotClipboard.swift */; };
 		A17000000000000000000001 /* WindowDropService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17000000000000000000002 /* WindowDropService.swift */; };
 		A16900000000000000000001 /* TrackpadSignatureCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A16900000000000000000002 /* TrackpadSignatureCapture.swift */; };
@@ -69,6 +70,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A16800000000000000000012 /* MacMemoryMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacMemoryMonitor.swift; sourceTree = "<group>"; };
 		A16800000000000000000002 /* SnapshotClipboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotClipboard.swift; sourceTree = "<group>"; };
 		A17000000000000000000002 /* WindowDropService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowDropService.swift; sourceTree = "<group>"; };
 		A16900000000000000000002 /* TrackpadSignatureCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackpadSignatureCapture.swift; sourceTree = "<group>"; };
@@ -194,6 +196,7 @@
 				33CC10F02044A3C60003C045 /* AppDelegate.swift */,
 				DA0CDD0E000000000000FA01 /* FileRangeReader.swift */,
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
+				A16800000000000000000012 /* MacMemoryMonitor.swift */,
 				A16800000000000000000002 /* SnapshotClipboard.swift */,
 				A17000000000000000000002 /* WindowDropService.swift */,
 				A16900000000000000000002 /* TrackpadSignatureCapture.swift */,
@@ -514,6 +517,7 @@
 			files = (
 				DA0CDD0E000000000000FB01 /* FileRangeReader.swift in Sources */,
 				33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */,
+				A16800000000000000000011 /* MacMemoryMonitor.swift in Sources */,
 				A16800000000000000000001 /* SnapshotClipboard.swift in Sources */,
 				A17000000000000000000001 /* WindowDropService.swift in Sources */,
 				A16900000000000000000001 /* TrackpadSignatureCapture.swift in Sources */,
