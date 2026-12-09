@@ -249,10 +249,13 @@ Future<List<MobilePickedPdf>> pickPdfMobileReferences() async {
 }
 
 /// Se "Salva" puo' riscrivere direttamente un file scelto o salvato su questo
-/// sistema tramite il suo indirizzo (solo Android: permesso di scrittura
-/// persistente sul file o sulla cartella di salvataggio).
+/// sistema tramite il suo indirizzo (Android: permesso di scrittura
+/// persistente sul file o sulla cartella di salvataggio; iOS: segnalibro del
+/// file scelto).
 bool get supportsMobileInPlaceSave =>
-    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS);
 
 /// Legge tutto il file [uri] (Android), per riaprire un documento dal file
 /// vero e non da una copia vecchia. Lancia un errore se non si puo' leggere
@@ -270,9 +273,11 @@ Future<Uint8List> readMobileUri(String uri) async {
 Future<SaveResult> saveBytesToMobileUri(Uint8List bytes, String uri,
     {required String name}) async {
   try {
-    await mobileFileChannel
-        .invokeMethod<bool>('writeUri', {'token': uri, 'bytes': bytes});
-    return SaveResult.rewritten(name, uri);
+    final reply = await mobileFileChannel
+        .invokeMethod<Object?>('writeUri', {'token': uri, 'bytes': bytes});
+    // iOS risponde con il segnalibro rinnovato quando quello vecchio era
+    // scaduto: da ora vale il nuovo. Android risponde `true`.
+    return SaveResult.rewritten(name, reply is String ? reply : uri);
   } catch (e) {
     return SaveResult.failed(e);
   }

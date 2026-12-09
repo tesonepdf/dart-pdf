@@ -177,6 +177,48 @@ class SceneDelegate: FlutterSceneDelegate {
           }
         }
       }
+    case "writeUri":
+      // "Salva" riscrive il file scelto con il selettore (il token e' il
+      // segnalibro). Risponde `true`, oppure il segnalibro rinnovato se quello
+      // vecchio era scaduto: Dart lo sostituisce al vecchio.
+      guard let args = call.arguments as? [String: Any],
+        let token = args["token"] as? String,
+        let payload = args["bytes"] as? FlutterStandardTypedData
+      else {
+        result(FlutterError(code: "bad_args", message: "writeUri expects token/bytes", details: nil))
+        return
+      }
+      fileIoQueue.async { [weak self] in
+        let outcome = self?.replaceFileContents(token, with: payload.data)
+          ?? .failed("scene released")
+        DispatchQueue.main.async {
+          switch outcome {
+          case .failed(let reason):
+            result(FlutterError(code: "write_failed", message: reason, details: nil))
+          case .renewed(let fresh):
+            result(fresh)
+          case .done:
+            result(true)
+          }
+        }
+      }
+    case "readUri":
+      // Rilegge tutto il file scelto, per riaprirlo dal file vero.
+      guard let token = (call.arguments as? [String: Any])?["token"] as? String
+      else {
+        result(FlutterError(code: "bad_args", message: "readUri expects a token", details: nil))
+        return
+      }
+      fileIoQueue.async { [weak self] in
+        let contents = self?.readFileContents(token)
+        DispatchQueue.main.async {
+          if let contents = contents {
+            result(FlutterStandardTypedData(bytes: contents))
+          } else {
+            result(FlutterError(code: "read_failed", message: "read failed", details: nil))
+          }
+        }
+      }
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -220,6 +262,7 @@ class SceneDelegate: FlutterSceneDelegate {
     let token = bookmark.base64EncodedString()
     let values = try? url.resourceValues(forKeys: [
       .fileSizeKey, .isUbiquitousItemKey, .ubiquitousItemContainerDisplayNameKey,
+      .isWritableKey,
     ])
     let size = values?.fileSize ?? -1
     // Apple doesn't expose a third-party File Provider's display name from a
@@ -232,16 +275,29 @@ class SceneDelegate: FlutterSceneDelegate {
       "name": url.lastPathComponent,
       "length": size,
       "provider": provider,
+      // "Salva" riscrive il file scelto solo se il provider lo permette; un
+      // provider di sola lettura lascia il documento da salvare con un nome.
+      "writable": values?.isWritable ?? false,
     ]
   }
 
   /// Resolves a base64 bookmark [token] back to its security-scoped URL.
   private func resolveToken(_ token: String) -> URL? {
+    return resolveTokenWithAge(token)?.url
+  }
+
+  /// Come [resolveToken], dicendo anche se il segnalibro e' scaduto (file
+  /// spostato o rinominato, volume cambiato): si risolve ancora, ma va rifatto
+  /// prima che smetta.
+  private func resolveTokenWithAge(_ token: String) -> (url: URL, expired: Bool)? {
     guard let data = Data(base64Encoded: token) else { return nil }
-    var stale = false
-    return try? URL(
-      resolvingBookmarkData: data, options: [], relativeTo: nil,
-      bookmarkDataIsStale: &stale)
+    var expired = false
+    guard
+      let url = try? URL(
+        resolvingBookmarkData: data, options: [], relativeTo: nil,
+        bookmarkDataIsStale: &expired)
+    else { return nil }
+    return (url, expired)
   }
 
   private func probeSeekable(_ token: String) -> Bool {
@@ -297,6 +353,60 @@ class SceneDelegate: FlutterSceneDelegate {
       result = handle.readData(ofLength: length)
     }
     return result
+  }
+
+  /// Esito di [replaceFileContents].
+  private enum ReplaceOutcome {
+    case done
+    /// Scritto, e il segnalibro era scaduto: ecco quello nuovo.
+    case renewed(String)
+    case failed(String)
+  }
+
+  /// Sostituisce il contenuto del file del token con [data]: e' il "Salva" che
+  /// riscrive il documento scelto. Scrittura coordinata (`.forReplacing`) cosi'
+  /// iCloud e gli altri provider vedono la modifica; non atomica, perche'
+  /// quella scrive un file temporaneo accanto e il permesso del selettore
+  /// copre il file, non la cartella.
+  private func replaceFileContents(_ token: String, with data: Data) -> ReplaceOutcome {
+    guard let resolved = resolveTokenWithAge(token) else {
+      return .failed("bookmark unresolvable")
+    }
+    let url = resolved.url
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    var problem: String?
+    var coordination: NSError?
+    NSFileCoordinator().coordinate(
+      writingItemAt: url, options: .forReplacing, error: &coordination
+    ) { target in
+      do {
+        try data.write(to: target)
+      } catch {
+        problem = error.localizedDescription
+      }
+    }
+    if let coordination = coordination { return .failed(coordination.localizedDescription) }
+    if let problem = problem { return .failed(problem) }
+    // Scritto: se il segnalibro era scaduto se ne fa uno nuovo adesso, con il
+    // permesso ancora aperto. Se non riesce, resta il vecchio.
+    guard resolved.expired, let renewed = try? url.bookmarkData() else { return .done }
+    return .renewed(renewed.base64EncodedString())
+  }
+
+  /// Legge tutto il file del token con una lettura coordinata.
+  private func readFileContents(_ token: String) -> Data? {
+    guard let url = resolveToken(token) else { return nil }
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    var contents: Data?
+    var coordination: NSError?
+    NSFileCoordinator().coordinate(
+      readingItemAt: url, options: [], error: &coordination
+    ) { source in
+      contents = try? Data(contentsOf: source)
+    }
+    return contents
   }
 
   /// Wires the Apple Pencil's hardware double-tap to the Dart side. Flutter
