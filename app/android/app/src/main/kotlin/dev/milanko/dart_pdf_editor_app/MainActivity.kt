@@ -145,7 +145,8 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
                                 val out = contentResolver.openOutputStream(target!!, "wt")
                                     ?: throw FileNotFoundException("Impossibile aprire il file in scrittura")
                                 out.use { it.write(bytes) }
-                                runOnUiThread { result.success("ok") }
+                                val savedUri = target!!.toString()
+                                runOnUiThread { result.success(savedUri) }
                             } catch (e: Exception) {
                                 runOnUiThread { result.error("save_failed", e.toString(), null) }
                             }
@@ -549,6 +550,24 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
                     }
                 }
             }
+            "writeUri" -> {
+                val token = call.argument<String>("token")
+                val bytes = call.argument<ByteArray>("bytes")
+                if (token == null || bytes == null) {
+                    result.error("bad_args", "writeUri expects token/bytes", null)
+                    return
+                }
+                fileIoExecutor.execute {
+                    try {
+                        writeWhole(Uri.parse(token), bytes)
+                        runOnUiThread { result.success(true) }
+                    } catch (e: Exception) {
+                        runOnUiThread {
+                            result.error("write_failed", e.message, null)
+                        }
+                    }
+                }
+            }
             else -> result.notImplemented()
         }
     }
@@ -587,7 +606,14 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             // Keep cloud providers (OneDrive/Drive/iCloud) in the list - the
             // whole point of #364 - so don't set EXTRA_LOCAL_ONLY.
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            // Anche scrittura persistente: "Salva" riscrive il file scelto.
+            // Se il provider non la concede, il file si apre comunque in sola
+            // lettura (vedi describeOpenedDocument).
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            )
         }
         pendingPick = result
         try {
@@ -662,14 +688,31 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
     private fun describeOpenedDocument(uri: Uri, intentFlags: Int): Map<String, Any?>? {
         return try {
             val persistable = intentFlags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+            var writable = false
             if (persistable != 0) {
-                try {
-                    contentResolver.takePersistableUriPermission(
-                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                } catch (_: SecurityException) {
-                    // Provider doesn't grant persistable permission - the Uri is
-                    // still usable for this session, which is all the first pick
-                    // needs.
+                val wantsWrite =
+                    (intentFlags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0
+                if (wantsWrite) {
+                    try {
+                        contentResolver.takePersistableUriPermission(
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                        writable = true
+                    } catch (_: SecurityException) {
+                        // Il provider non da' la scrittura: si ripiega sulla
+                        // sola lettura qui sotto.
+                    }
+                }
+                if (!writable) {
+                    try {
+                        contentResolver.takePersistableUriPermission(
+                            uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    } catch (_: SecurityException) {
+                        // Provider doesn't grant persistable permission - the Uri is
+                        // still usable for this session, which is all the first pick
+                        // needs.
+                    }
                 }
             }
             mapOf(
@@ -679,6 +722,9 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
                 // The authority identifies the DocumentsProvider without
                 // exposing the picked URI/path or its persisted access token.
                 "provider" to (uri.authority ?: "android-documents-provider"),
+                // Vero se "Salva" puo' riscrivere questo file (permesso di
+                // scrittura persistente concesso).
+                "writable" to writable,
             )
         } catch (e: Exception) {
             null
@@ -763,6 +809,15 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
     private fun readWhole(uri: Uri): ByteArray {
         return contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: throw FileNotFoundException("Cannot open $uri")
+    }
+
+    /// Riscrive tutto il file [uri] con [bytes] ("wt": svuota e scrive). Fallisce
+    /// con un'eccezione se il file non si puo' aprire in scrittura, cosi' chi
+    /// chiama puo' ripiegare su "Salva con nome" senza perdere le modifiche.
+    private fun writeWhole(uri: Uri, bytes: ByteArray) {
+        val out = contentResolver.openOutputStream(uri, "wt")
+            ?: throw FileNotFoundException("Impossibile aprire il file in scrittura")
+        out.use { it.write(bytes) }
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -21,11 +21,14 @@
         <meta-data
             android:name="io.flutter.embedding.android.EnableFlutterGPU"
             android:value="true" />
+        <!-- singleTask e niente taskAffinity vuota: un PDF aperto da un'altra app
+             (WhatsApp, Telegram...) va nell'attivita' di DartPDF, separata da
+             quella dell'app che l'ha mandato. Cosi' si puo' tornare a
+             quell'app dalle app recenti senza chiudere il PDF. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
-            android:taskAffinity=""
+            android:launchMode="singleTask"
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"

@@ -122,14 +122,19 @@ class SaveFolder {
     }
     final name = fileNameFor(suggestedName);
     try {
-      await _channel.invokeMethod<String>('save', {
+      final savedUri = await _channel.invokeMethod<String>('save', {
         'treeUri': folder.uri,
         'name': name,
         'bytes': bytes,
       });
       AppLog.instance.ok('Salvataggio documento',
           'Scritto "$name" nella cartella "${folder.name}"');
-      return SaveResult.savedInFolder(folder.name, name);
+      // Il nativo risponde con l'indirizzo del file; le versioni vecchie con
+      // "ok", che non e' un indirizzo.
+      final fileUri = (savedUri != null && savedUri.contains('://'))
+          ? savedUri
+          : null;
+      return SaveResult.savedInFolder(folder.name, name, uri: fileUri);
     } catch (e, s) {
       AppLog.instance.error('Salvataggio documento', e, s);
       return SaveResult.failed(e);

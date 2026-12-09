@@ -178,7 +178,14 @@ class MobilePickedPdf {
     this.length,
     this.provider,
     this.seekable,
+    this.writable = false,
   });
+
+  /// Vero se il selettore ha ottenuto il permesso di scrittura persistente:
+  /// "Salva" riscrive questo file ([saveBytesToMobileUri]). Falso per i
+  /// provider di sola lettura: li "Salva" tratta come un documento da
+  /// salvare con un nome.
+  final bool writable;
 
   /// Opaque native reference (Android persisted `content://` Uri; iOS
   /// security-scoped bookmark). Passed back to [pdfByteSourceForMobileToken].
@@ -235,9 +242,30 @@ Future<List<MobilePickedPdf>> pickPdfMobileReferences() async {
       length: rawLength != null && rawLength >= 0 ? rawLength : null,
       provider: entry['provider'] as String?,
       seekable: entry['seekable'] as bool?,
+      writable: entry['writable'] == true,
     ));
   }
   return out;
+}
+
+/// Se "Salva" puo' riscrivere direttamente un file scelto o salvato su questo
+/// sistema tramite il suo indirizzo (solo Android: permesso di scrittura
+/// persistente sul file o sulla cartella di salvataggio).
+bool get supportsMobileInPlaceSave =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+/// Riscrive il file [uri] con [bytes] (Android). Il risultato dice se e'
+/// riuscito; in caso di errore (permesso tolto, file spostato) chi chiama
+/// ripiega su "Salva con nome" e le modifiche restano nella scheda.
+Future<SaveResult> saveBytesToMobileUri(Uint8List bytes, String uri,
+    {required String name}) async {
+  try {
+    await mobileFileChannel
+        .invokeMethod<bool>('writeUri', {'token': uri, 'bytes': bytes});
+    return SaveResult.rewritten(name, uri);
+  } catch (e) {
+    return SaveResult.failed(e);
+  }
 }
 
 /// Whether ranged reads over a mobile pick's [token] are random-access. Can
@@ -459,7 +487,7 @@ String safeFileName(String name) => name
 /// user cancelled, so say nothing).
 class SaveResult {
   const SaveResult._(this.message,
-      {this.path, this.succeeded = false, this.savedName});
+      {this.path, this.succeeded = false, this.savedName, this.uri});
 
   /// A user-visible confirmation, or null when the action was cancelled.
   final String? message;
@@ -472,6 +500,10 @@ class SaveResult {
   /// Android): la scheda lo adotta come titolo, cosi' il Salva successivo
   /// aggiorna lo stesso file invece di riscriverne un altro.
   final String? savedName;
+
+  /// Android: indirizzo (`content://`) del file appena scritto. La scheda lo
+  /// ricorda e "Salva" riscrive proprio quel file, qualunque sia il nome.
+  final String? uri;
 
   /// True when the document was actually written somewhere - the caller uses
   /// this to clear the dirty state and record a recent file.
@@ -486,9 +518,15 @@ class SaveResult {
       SaveResult._('Saved $count files to $directory', succeeded: true);
   factory SaveResult.downloadedCount(int count) =>
       SaveResult._('Downloaded $count files', succeeded: true);
-  factory SaveResult.savedInFolder(String folder, String name) =>
+  factory SaveResult.savedInFolder(String folder, String name,
+          {String? uri}) =>
       SaveResult._('Salvato in $folder: $name',
-          succeeded: true, savedName: name);
+          succeeded: true, savedName: name, uri: uri);
+
+  /// "Salva" ha riscritto il file gia' scelto o gia' salvato ([uri]).
+  factory SaveResult.rewritten(String name, String uri) =>
+      SaveResult._('Salvato: $name',
+          succeeded: true, savedName: name, uri: uri);
   factory SaveResult.shared() => const SaveResult._('Shared', succeeded: true);
   factory SaveResult.failed(Object error) =>
       SaveResult._('Save failed: $error');

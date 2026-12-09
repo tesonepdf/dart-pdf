@@ -1420,6 +1420,8 @@ class _EditorScreenState extends State<EditorScreen>
       cachePath: doc.cachePath,
       restored: true,
     );
+    // Il file in cui "Salva" riscrive resta quello di prima del riavvio.
+    loading.originUri = doc.uri;
     try {
       final bytes = await readPdfAtPath(readPath, bookmark: doc.bookmark);
       await WidgetsBinding.instance.endOfFrame;
@@ -1526,7 +1528,8 @@ class _EditorScreenState extends State<EditorScreen>
           title: tab.title,
           path: path ?? '',
           cachePath: cachePath,
-          bookmark: tab.originBookmark));
+          bookmark: tab.originBookmark,
+          uri: tab.originUri));
     }
     if (slot == null) {
       await _session.save(documents, activeIndex: activeInSession);
@@ -1869,6 +1872,7 @@ class _EditorScreenState extends State<EditorScreen>
     // the ordering _addTab just got right.
     setState(() {
       replacement.lastModified = _tabs[index].lastModified;
+      replacement.originUri ??= loading.originUri;
       _tabs[index] = replacement;
     });
     _logOpened(replacement);
@@ -2035,7 +2039,7 @@ class _EditorScreenState extends State<EditorScreen>
         originPath: tab.originPath,
         originBookmark: tab.originBookmark,
         cachePath: tab.cachePath,
-      );
+      )..originUri = tab.originUri;
       setState(() {
         built.lastModified = _tabs[index].lastModified;
         _tabs[index] = built;
@@ -2443,7 +2447,7 @@ class _EditorScreenState extends State<EditorScreen>
       originPath: preview.originPath,
       originBookmark: preview.originBookmark,
       cachePath: preview.cachePath,
-    );
+    )..originUri = preview.originUri;
     setState(() {
       built.lastModified = _tabs[index].lastModified;
       _tabs[index] = built;
@@ -2665,6 +2669,8 @@ class _EditorScreenState extends State<EditorScreen>
       final loading = placeholders[i];
       if (!mounted) return;
       if (!_tabs.contains(loading)) continue;
+      // Con il permesso di scrittura, "Salva" riscrive questo stesso file.
+      if (pick.writable) loading.originUri = pick.token;
       // The probe can take as long as the whole download, so it runs here,
       // behind the placeholder, not in the picker reply. A batch never opens
       // progressively, so it doesn't need to know.
@@ -4539,16 +4545,31 @@ class _EditorScreenState extends State<EditorScreen>
     final bytes = _withBakedPageColor(session.bytes, source: session.document);
     final saveToPath = widget.saveDocumentToPath ?? saveBytesToPath;
     final inPlace = !saveAs && tab.originPath != null && supportsInPlaceSave;
+    // Android: "Salva" riscrive il file gia' scelto o gia' salvato (indirizzo
+    // `content://` della scheda), qualunque sia il suo nome.
+    final inPlaceUri = !saveAs &&
+        !inPlace &&
+        tab.originUri != null &&
+        supportsMobileInPlaceSave;
+    // Android, documento mai salvato (nessun file scelto, nessun Salva con
+    // nome fatto): il primo "Salva" chiede il nome.
+    final needsName = SaveFolder.supported &&
+        !inPlace &&
+        !inPlaceUri &&
+        _savedFolderName[tab] == null;
     var result = inPlace
         ? await saveToPath(
             bytes,
             tab.originPath!,
             bookmark: tab.originBookmark,
           )
-        : await _saveAsDocument(context, bytes, tab.title,
-            askName: saveAs, ownName: _savedFolderName[tab]);
+        : inPlaceUri
+            ? await saveBytesToMobileUri(bytes, tab.originUri!,
+                name: tab.title)
+            : await _saveAsDocument(context, bytes, tab.title,
+                askName: saveAs || needsName, ownName: _savedFolderName[tab]);
     if (!mounted) return;
-    if (inPlace && !result.succeeded) {
+    if ((inPlace || inPlaceUri) && !result.succeeded) {
       // The origin couldn't be written (moved, read-only) - say so, then offer
       // save-as rather than stopping at the error. The edits stay in the tab
       // either way.
@@ -4590,8 +4611,14 @@ class _EditorScreenState extends State<EditorScreen>
           // lascia piu' il vecchio titolo che riscriverebbe l'originale.
           tab.title = result.savedName!;
           _savedFolderName[tab] = result.savedName;
+          // Da ora "Salva" riscrive proprio questo file, anche se il nome
+          // del documento cambia: niente piu' ritorno al nome vecchio.
+          if (result.uri != null) tab.originUri = result.uri;
         }
       });
+      // Il file di destinazione e' cambiato (o e' il primo): si ricorda nella
+      // sessione, cosi' dopo il riavvio "Salva" riscrive ancora lo stesso file.
+      if (result.uri != null) unawaited(_persistSession());
       if (path == null &&
           result.savedName != null &&
           tab.title != titleBefore) {

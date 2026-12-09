@@ -327,6 +327,13 @@ class DocumentTab {
   /// tab swaps to its complete, snapshotted bytes.
   String? originToken;
 
+  /// Android: il file (`content://`) in cui "Salva" riscrive questo documento.
+  /// E' il file scelto con il selettore, se il provider ha dato il permesso
+  /// di scrittura, oppure l'ultimo file scritto con "Salva con nome". Null:
+  /// il primo "Salva" chiede il nome. Resta alla scheda quando da anteprima
+  /// diventa documento e si salva con la sessione.
+  String? originUri;
+
   /// The app-private byte snapshot backing a mobile pick (see pdf_cache.dart),
   /// or null when the document has a real [originPath] (desktop) or can't be
   /// snapshotted (web). Carried so the tab re-persists into the session and

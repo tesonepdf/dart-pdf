@@ -15,7 +15,13 @@ class SessionDocument {
     required this.path,
     this.cachePath,
     this.bookmark,
+    this.uri,
   });
+
+  /// Android: il file (`content://`) in cui "Salva" riscrive il documento,
+  /// quando esiste (file scelto con permesso di scrittura o ultimo "Salva con
+  /// nome"). Senza, il primo "Salva" dopo il riavvio chiede il nome.
+  final String? uri;
 
   /// The tab title (usually the file name) - shown while the file is read back.
   final String title;
@@ -44,6 +50,7 @@ class SessionDocument {
         'p': path,
         if (cachePath != null) 'c': cachePath,
         if (bookmark != null) 'b': bookmark,
+        if (uri != null) 'u': uri,
       };
 
   factory SessionDocument.fromJson(Map<String, dynamic> j) => SessionDocument(
@@ -51,6 +58,7 @@ class SessionDocument {
         path: (j['p'] as String?) ?? '',
         cachePath: j['c'] as String?,
         bookmark: j['b'] as String?,
+        uri: j['u'] as String?,
       );
 }
 
@@ -236,7 +244,8 @@ class SessionStore implements WindowSessionPersistence {
         title: doc.title,
         path: doc.path,
         cachePath: live,
-        bookmark: doc.bookmark);
+        bookmark: doc.bookmark,
+        uri: doc.uri);
   }
 
   /// Replaces the persisted open-document list with [documents] (tab order),
