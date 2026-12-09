@@ -1571,8 +1571,12 @@ class _EditorScreenState extends State<EditorScreen>
   // --- opening -------------------------------------------------------------
 
   /// Opens [bytes] in a brand-new tab and makes it active, recording a recent.
-  void _openBytes(Uint8List bytes, String title,
-      {String? originPath, String? originBookmark}) {
+  /// Con [background] la scheda va in fondo senza prendere il posto di quella
+  /// aperta (vedi [_addTab]). Restituisce la scheda creata.
+  DocumentTab _openBytes(Uint8List bytes, String title,
+      {String? originPath,
+      String? originBookmark,
+      bool background = false}) {
     Uint8List? photo;
     if (!looksLikePdf(bytes)) {
       photo = bytes;
@@ -1589,8 +1593,9 @@ class _EditorScreenState extends State<EditorScreen>
     photoTab.sourcePhoto = photo;
     // La foto si ricorda: dopo un riavvio "Misura della foto" resta.
     if (photo != null) unawaited(rememberPhotoSource(bytes, photo));
-    _addTab(photoTab);
+    _addTab(photoTab, background: background);
     _recents.add(title: title, path: originPath, bookmark: originBookmark);
+    return photoTab;
   }
 
   void _openError(String title, String error) {
@@ -1785,7 +1790,10 @@ class _EditorScreenState extends State<EditorScreen>
   /// the user asked for - the file the OS launched us with - keeps its place
   /// at the end and stays the one on screen, whichever order the two
   /// asynchronous sources happen to resolve in.
-  void _addTab(DocumentTab tab, {bool restored = false, String? createdKind}) {
+  void _addTab(DocumentTab tab,
+      {bool restored = false,
+      String? createdKind,
+      bool background = false}) {
     if (!tab.isLoading) _logOpened(tab, restored: restored);
     if (createdKind != null) {
       unawaited(CreatedStore.instance.add(kind: createdKind, title: tab.title));
@@ -1795,7 +1803,9 @@ class _EditorScreenState extends State<EditorScreen>
       _heldTabWidth = null;
       if (!restored) {
         _tabs.add(tab);
-        _activeIndex = _tabs.length - 1;
+        // Un lavoro finito da solo (OCR ripreso all'avvio) si aggiunge in
+        // fondo senza togliere dallo schermo il file che l'utente ha aperto.
+        if (!background || _tabs.length == 1) _activeIndex = _tabs.length - 1;
         return;
       }
       final at = _restoredTabs.clamp(0, _tabs.length);
@@ -4050,14 +4060,16 @@ class _EditorScreenState extends State<EditorScreen>
     unawaited(_ocr.recover(context, onToast: (message) {
       if (mounted) _toast(message);
     }, onComplete: (result, title) {
-      if (mounted) unawaited(_openOcrResult(result, title));
+      // Il lavoro ripreso finisce spesso dopo che l'utente ha aperto altro:
+      // il risultato non deve portarlo via da quel file.
+      if (mounted) unawaited(_openOcrResult(result, title, background: true));
     }));
   }
 
-  Future<void> _openOcrResult(Uint8List result, String title) async {
-    _openBytes(result, ocrResultTitle(appL10n(context), title));
-    final tab = _active;
-    if (tab == null) return;
+  Future<void> _openOcrResult(Uint8List result, String title,
+      {bool background = false}) async {
+    final tab = _openBytes(result, ocrResultTitle(appL10n(context), title),
+        background: background);
     await _snapshotOpenedDocument(tab, result);
     await _persistSession();
     // Never discard a completed job just because its tab was displayed. The

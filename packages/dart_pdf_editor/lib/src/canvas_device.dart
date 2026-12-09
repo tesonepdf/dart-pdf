@@ -100,6 +100,21 @@ class CanvasPdfDevice
     return width * pixelRatio < 1 ? 0 : width;
   }
 
+  /// Estremità del tratto per il cap PDF [cap] (§8.4.3.3), con il tratto
+  /// disegnato largo [paintedWidth] (dopo [strokeWidthFor]).
+  ///
+  /// Su Impeller un tratto di larghezza zero con cap tondo non disegna niente
+  /// oltre circa 5x di scala, e [strokeWidthFor] porta a zero ogni tratto
+  /// sotto il pixel: le linee sottili di un disegno CAD sparivano nelle
+  /// tessere molto ingrandite. A larghezza zero il cap tondo diventa
+  /// quadrato; su una linea di un pixel i due cap sono uguali.
+  @visibleForTesting
+  static StrokeCap capForStroke(int cap, double paintedWidth) {
+    if (cap == 1) return paintedWidth <= 0 ? StrokeCap.square : StrokeCap.round;
+    if (cap == 2) return StrokeCap.square;
+    return StrokeCap.butt;
+  }
+
   /// Darkens small glyph fills so their stems read as ink rather than haze
   /// (#912). **Off by default** - a deliberate deviation from exact coverage.
   ///
@@ -881,11 +896,7 @@ class CanvasPdfDevice
         ..style = PaintingStyle.stroke
         ..color = _toColor(color, alpha)
         ..strokeWidth = strokeWidthFor(stroke.width)
-        ..strokeCap = switch (stroke.cap) {
-          1 => StrokeCap.round,
-          2 => StrokeCap.square,
-          _ => StrokeCap.butt,
-        }
+        ..strokeCap = capForStroke(stroke.cap, strokeWidthFor(stroke.width))
         ..strokeJoin = switch (stroke.join) {
           1 => StrokeJoin.round,
           2 => StrokeJoin.bevel,
@@ -915,11 +926,7 @@ class CanvasPdfDevice
       ..style = PaintingStyle.stroke
       ..color = _toColor(color, alpha)
       ..strokeWidth = strokeWidthFor(stroke.width)
-      ..strokeCap = switch (stroke.cap) {
-        1 => StrokeCap.round,
-        2 => StrokeCap.square,
-        _ => StrokeCap.butt,
-      }
+      ..strokeCap = capForStroke(stroke.cap, strokeWidthFor(stroke.width))
       ..strokeJoin = switch (stroke.join) {
         1 => StrokeJoin.round,
         2 => StrokeJoin.bevel,

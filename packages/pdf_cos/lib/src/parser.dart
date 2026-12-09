@@ -19,6 +19,14 @@ class CosParser {
   final CosResolver? _resolver;
   final List<CosToken> _lookahead = [];
 
+  /// Massima profondita' di array e dizionari annidati accettata da
+  /// [parseObject]. Ogni livello e' una chiamata ricorsiva: un file ostile
+  /// fatto solo di `[[[[...` farebbe esaurire lo stack. I documenti veri ne
+  /// usano pochi livelli.
+  static const int maxNestingDepth = 500;
+
+  int _nestingDepth = 0;
+
   Uint8List get bytes => _lexer.bytes;
 
   CosToken peekToken([int n = 0]) {
@@ -81,9 +89,9 @@ class CosParser {
         nextToken();
         return CosName(t.textValue);
       case CosTokenType.arrayOpen:
-        return _parseArray();
+        return _withinNesting(t, _parseArray);
       case CosTokenType.dictOpen:
-        return _parseDictionaryOrStream();
+        return _withinNesting(t, _parseDictionaryOrStream);
       case CosTokenType.keyword:
         nextToken();
         switch (t.textValue) {
@@ -101,6 +109,22 @@ class CosParser {
       case CosTokenType.arrayClose:
       case CosTokenType.dictClose:
         throw CosParseException('unexpected token $t', t.offset);
+    }
+  }
+
+  /// Esegue [parse] un livello piu' in profondita', rifiutando l'annidamento
+  /// oltre [maxNestingDepth].
+  T _withinNesting<T>(CosToken open, T Function() parse) {
+    if (_nestingDepth >= maxNestingDepth) {
+      throw CosParseException(
+          'array o dizionari annidati oltre $maxNestingDepth livelli',
+          open.offset);
+    }
+    _nestingDepth++;
+    try {
+      return parse();
+    } finally {
+      _nestingDepth--;
     }
   }
 

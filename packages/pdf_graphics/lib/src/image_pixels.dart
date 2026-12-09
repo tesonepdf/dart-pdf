@@ -1707,6 +1707,8 @@ PdfDecodedPixels? _scaledMaskedDirect8Region(
   final soft = softMask is CosStream;
   final maskDict = maskStream.dictionary;
   if (soft && maskDict.containsKey('Matte')) return null;
+  // Questo percorso legge i campioni senza /Decode: va bene solo l'identità.
+  if (soft && _softMaskDecodeLut(cos, maskDict) != null) return null;
   if (_intOf(cos.resolve(maskDict['Width'])) != width ||
       _intOf(cos.resolve(maskDict['Height'])) != height ||
       _intOf(cos.resolve(maskDict['BitsPerComponent']),
@@ -2466,8 +2468,74 @@ Uint8List? pdfImageDctSoftMaskBytes(CosDocument cos, CosDictionary dict) {
 /// Decodes an /SMask: a grayscale image whose samples become the alpha channel
 /// of its parent image (§11.6.5.2). Baseline DCT masks use the portable JPEG
 /// component decoder so render workers can composite them without `dart:ui`.
+/// Il /Decode della maschera viene applicato ([pdfApplySoftMaskDecode]).
 /// Returns null when there is no /SMask or its shape is unsupported.
 PdfImageSoftMask? pdfImageSoftMask(
+  CosDocument cos,
+  CosDictionary dict, {
+  int? targetWidth,
+  int? targetHeight,
+}) {
+  final raw = _readSoftMaskSamples(
+    cos,
+    dict,
+    targetWidth: targetWidth,
+    targetHeight: targetHeight,
+  );
+  return raw == null ? null : pdfApplySoftMaskDecode(cos, dict, raw);
+}
+
+/// Passa i campioni di [mask] (la /SMask di [imageDict]) attraverso il
+/// /Decode della maschera stessa, come per ogni altra immagine (§8.9.5.2).
+///
+/// Alcuni programmi scrivono la maschera con `/Decode [1 0]` e campioni
+/// invertiti: senza questo passaggio l'icona esce come lo sfondo con la
+/// figura bucata. Con `[0 1]`, senza array o con array non valido torna la
+/// stessa [mask]; altrimenti un piano nuovo (i campioni possono venire da una
+/// cache, quindi non si riscrivono sul posto).
+PdfImageSoftMask pdfApplySoftMaskDecode(
+  CosDocument cos,
+  CosDictionary imageDict,
+  PdfImageSoftMask mask,
+) {
+  final smask = cos.resolve(imageDict['SMask']);
+  if (smask is! CosStream) return mask;
+  final lut = _softMaskDecodeLut(cos, smask.dictionary);
+  if (lut == null) return mask;
+  final pixels = mask.width * mask.height;
+  final step = mask.sampleStride;
+  final src = mask.alpha;
+  if (src.length < (pixels - 1) * step + 1) return mask;
+  final remapped = Uint8List(pixels);
+  for (var i = 0; i < pixels; i++) {
+    remapped[i] = lut[src[i * step]];
+  }
+  return PdfImageSoftMask(remapped, mask.width, mask.height,
+      matte: mask.matte);
+}
+
+/// Tabella a 256 voci copertura -> alpha ricavata da `/Decode [min max]` di
+/// una maschera; null per l'identità (assente, non valido o `[0 1]`).
+Uint8List? _softMaskDecodeLut(CosDocument cos, CosDictionary maskDict) {
+  final decode = cos.resolve(maskDict['Decode']);
+  if (decode is! CosArray || decode.items.length < 2) return null;
+  final first = cos.resolve(decode.items[0]);
+  final second = cos.resolve(decode.items[1]);
+  final numeric = (first is CosInteger || first is CosReal) &&
+      (second is CosInteger || second is CosReal);
+  if (!numeric) return null;
+  final lo = _numOf(first);
+  final hi = _numOf(second);
+  if (lo == 0 && hi == 1) return null;
+  final lut = Uint8List(256);
+  for (var v = 0; v < 256; v++) {
+    lut[v] = ((lo + (hi - lo) * v / 255) * 255).round().clamp(0, 255);
+  }
+  return lut;
+}
+
+/// Legge i campioni grezzi della /SMask di [dict], senza /Decode.
+PdfImageSoftMask? _readSoftMaskSamples(
   CosDocument cos,
   CosDictionary dict, {
   int? targetWidth,
