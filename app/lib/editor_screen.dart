@@ -1246,7 +1246,8 @@ class _EditorScreenState extends State<EditorScreen>
           documents.addAll(other);
         }
       }
-      await _reopenSessionDocuments(documents);
+      await _reopenSessionDocuments(documents,
+          eagerIndex: _session.activeIndex);
       if (!mounted) return;
       // Torna al documento che si stava guardando.
       final wanted = _session.activeIndex;
@@ -1283,8 +1284,19 @@ class _EditorScreenState extends State<EditorScreen>
   /// Re-adds [documents] as tabs, skipping any already open. Documents whose
   /// file has since moved or been deleted are dropped with a warning toast
   /// rather than an error tab, and the rest restore without waiting on them.
-  Future<void> _reopenSessionDocuments(List<SessionDocument> documents) async {
+  ///
+  /// Si aspetta solo il documento che l'utente guardava ([eagerIndex], se no
+  /// l'ultimo): gli altri hanno la loro scheda subito, ma si leggono e si aprono
+  /// dopo, in secondo piano ([_finishRestoreInBackground]). Cosi' l'avvio non
+  /// aspetta la lettura di tutti i file.
+  Future<void> _reopenSessionDocuments(List<SessionDocument> documents,
+      {int? eagerIndex}) async {
     if (!mounted) return;
+    final eager = (eagerIndex != null &&
+            eagerIndex >= 0 &&
+            eagerIndex < documents.length)
+        ? eagerIndex
+        : documents.length - 1;
     // Suppress lazy materialization while restoring: each tab is briefly the
     // active one as it is added, and we don't want every restored file to
     // start opening. Only the tab left active when restore finishes should
@@ -1292,20 +1304,65 @@ class _EditorScreenState extends State<EditorScreen>
     _restoringSession = true;
     final unavailable = <String>[];
     try {
-      for (final doc in documents) {
+      for (var i = 0; i < documents.length; i++) {
+        final doc = documents[i];
         // Skip anything already open (e.g. an OS file-open that arrived first).
         final key = doc.readPath;
         if (key != null &&
             _tabs.any((t) => t.originPath == key || t.cachePath == key)) {
           continue;
         }
-        if (!await _reopenSessionDocument(doc)) unavailable.add(doc.title);
+        if (!await _reopenSessionDocument(doc, eager: i == eager)) {
+          unavailable.add(doc.title);
+        }
         if (!mounted) return;
       }
     } finally {
       _restoringSession = false;
     }
     if (unavailable.isNotEmpty) _warnFilesUnavailable(unavailable);
+    unawaited(_finishRestoreInBackground());
+  }
+
+  /// Letture dei documenti ripristinati che aspettano il secondo piano, con il
+  /// titolo per avvisare se il file non c'e' piu'.
+  final List<MapEntry<String, Future<bool> Function()>> _backgroundRestore =
+      [];
+
+  /// Quante schede ripristinate si aprono in anticipo, oltre a quella che si
+  /// vede. Le altre restano rimandate fino a quando le si guarda.
+  static const int _maxWarmedTabs = 8;
+
+  /// Secondo piano dell'avvio: legge i documenti rimasti e poi apre le schede
+  /// rimandate una alla volta, lasciando respirare l'interfaccia fra l'una e
+  /// l'altra. Quando si sceglie una scheda dall'elenco e' gia' pronta. Nessun
+  /// OCR parte qui: l'OCR automatico guarda solo la scheda che e' sullo
+  /// schermo ([_maybeAutoOcr]).
+  Future<void> _finishRestoreInBackground() async {
+    final queue = List.of(_backgroundRestore);
+    _backgroundRestore.clear();
+    final unavailable = <String>[];
+    for (final entry in queue) {
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      if (!mounted) return;
+      if (!await entry.value()) unavailable.add(entry.key);
+    }
+    if (unavailable.isNotEmpty) _warnFilesUnavailable(unavailable);
+    var warmed = 0;
+    for (final tab in List.of(_tabs)) {
+      if (warmed >= _maxWarmedTabs) break;
+      if (!mounted) return;
+      if (!_tabs.contains(tab) || tab.materializing) continue;
+      if (tab.isDeferred) {
+        _materializeDeferred(tab);
+      } else if (tab.isDeferredPath) {
+        _materializeDeferredPath(tab);
+      } else {
+        continue;
+      }
+      warmed++;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
   }
 
   /// Re-opens the documents that had unsaved edits when the app last went
@@ -1380,7 +1437,8 @@ class _EditorScreenState extends State<EditorScreen>
   /// read (moved or deleted) so the caller can warn; a path-only tab reads
   /// nothing here, so its failure surfaces later, when it is first shown (see
   /// [_materializeDeferredPath]).
-  Future<bool> _reopenSessionDocument(SessionDocument doc) async {
+  Future<bool> _reopenSessionDocument(SessionDocument doc,
+      {bool eager = true}) async {
     final readPath = doc.readPath;
     if (readPath == null) return true;
     // Desktop restores by its writable origin; a mobile pick has none and
@@ -1422,40 +1480,50 @@ class _EditorScreenState extends State<EditorScreen>
     );
     // Il file in cui "Salva" riscrive resta quello di prima del riavvio.
     loading.originUri = doc.uri;
-    try {
-      final bytes = await readPdfAtPath(readPath, bookmark: doc.bookmark);
-      await WidgetsBinding.instance.endOfFrame;
-      if (!mounted) return true;
-      // Reading the bytes already confirmed the file is still there (a gone
-      // file threw and dropped its placeholder above); defer the parse so a
-      // multi-document session doesn't open every file at once on launch. The
-      // active tab materializes as soon as it's shown (see _buildBody).
-      final opened = _replaceLoadingTab(
-        loading,
-        DocumentTab.deferred(
-          title: doc.title,
-          bytes: bytes,
-          originPath: originPath,
-          originBookmark: doc.bookmark,
-          cachePath: doc.cachePath,
-        ),
-      );
-      if (opened) {
-        _recents.add(
+    Future<bool> read() async {
+      try {
+        final bytes = await readPdfAtPath(readPath, bookmark: doc.bookmark);
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted) return true;
+        // Reading the bytes already confirmed the file is still there (a gone
+        // file threw and dropped its placeholder above); defer the parse so a
+        // multi-document session doesn't open every file at once on launch. The
+        // active tab materializes as soon as it's shown (see _buildBody).
+        final opened = _replaceLoadingTab(
+          loading,
+          DocumentTab.deferred(
             title: doc.title,
-            path: originPath,
+            bytes: bytes,
+            originPath: originPath,
+            originBookmark: doc.bookmark,
             cachePath: doc.cachePath,
-            bookmark: doc.bookmark);
+          ),
+        );
+        if (opened) {
+          _recents.add(
+              title: doc.title,
+              path: originPath,
+              cachePath: doc.cachePath,
+              bookmark: doc.bookmark,
+              uri: doc.uri);
+        }
+        return true;
+      } catch (e) {
+        // The file is gone (moved/deleted): drop the placeholder and let the
+        // caller warn once for the whole restore.
+        AppDevTools.instance.addLog('deferred open failed (file moved?): $e',
+            level: DevLogLevel.error);
+        if (mounted) await _closeTabs([loading]);
+        return false;
       }
-      return true;
-    } catch (e) {
-      // The file is gone (moved/deleted): drop the placeholder and let the
-      // caller warn once for the whole restore.
-      AppDevTools.instance.addLog('deferred open failed (file moved?): $e',
-          level: DevLogLevel.error);
-      if (mounted) await _closeTabs([loading]);
-      return false;
     }
+
+    if (!eager) {
+      // Si legge dopo, in secondo piano: la scheda c'e' gia' al suo posto.
+      _backgroundRestore.add(MapEntry(doc.title, read));
+      return true;
+    }
+    return read();
   }
 
   /// Le schede che l'app ha creato lei (foto su un foglio, nuovo documento,
@@ -2001,18 +2069,26 @@ class _EditorScreenState extends State<EditorScreen>
 
   Future<void> _snapshotOpenedDocumentNow(
       DocumentTab tab, Uint8List bytes) async {
-    if (!mounted || !_tabs.contains(tab)) return;
+    if (!mounted) return;
     final cachePath = await cacheOpenedPdf(bytes);
-    if (!mounted || !_tabs.contains(tab)) return;
+    if (!mounted) return;
+    // Il documento va nei recenti anche se la scheda e' stata chiusa o
+    // sostituita (anteprima -> documento, scheda rimandata) mentre la copia si
+    // scriveva: un file aperto non deve sparire dall'elenco per questo.
+    final stillOpen = _tabs.contains(tab);
     if (cachePath == null) {
       // The snapshot failed: still record a (non-reopenable) recent.
-      await _recents.add(title: tab.title, bookmark: tab.originBookmark);
+      await _recents.add(
+          title: tab.title, bookmark: tab.originBookmark, uri: tab.originUri);
       return;
     }
-    tab.cachePath = cachePath;
+    if (stillOpen) tab.cachePath = cachePath;
     await _recents.add(
-        title: tab.title, cachePath: cachePath, bookmark: tab.originBookmark);
-    unawaited(_persistSession());
+        title: tab.title,
+        cachePath: cachePath,
+        bookmark: tab.originBookmark,
+        uri: tab.originUri);
+    if (stillOpen) unawaited(_persistSession());
   }
 
   /// Builds the edit session for a [DocumentTab.deferred] tab the first time
@@ -3905,27 +3981,45 @@ class _EditorScreenState extends State<EditorScreen>
       originBookmark: entry.bookmark,
       cachePath: entry.cachePath,
     );
+    loading.originUri = entry.uri;
     try {
-      final bytes = await readPdfAtPath(readPath, bookmark: entry.bookmark);
+      // Con l'indirizzo del file (Android) si rilegge il file vero, che puo'
+      // essere cambiato da fuori; se non si legge, resta la copia privata.
+      Uint8List? bytes;
+      var fromOriginal = false;
+      if (entry.uri != null && supportsMobileInPlaceSave) {
+        try {
+          bytes = await readMobileUri(entry.uri!);
+          fromOriginal = true;
+        } catch (e) {
+          AppDevTools.instance.addLog(
+              'recent: file originale non leggibile, uso la copia - $e',
+              level: DevLogLevel.info);
+        }
+      }
+      bytes ??= await readPdfAtPath(readPath, bookmark: entry.bookmark);
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
-      final opened = _replaceLoadingTab(
-        loading,
-        DocumentTab.document(
-          title: entry.title,
-          bytes: bytes,
-          preferences: _prefs,
-          originPath: originPath,
-          originBookmark: entry.bookmark,
-          cachePath: entry.cachePath,
-        ),
+      final reopened = DocumentTab.document(
+        title: entry.title,
+        bytes: bytes,
+        preferences: _prefs,
+        originPath: originPath,
+        originBookmark: entry.bookmark,
+        cachePath: entry.cachePath,
       );
+      final opened = _replaceLoadingTab(loading, reopened);
       if (opened) {
+        if (fromOriginal) {
+          // La copia privata si aggiorna con quello che e' stato appena letto.
+          unawaited(_snapshotOpenedDocument(reopened, bytes));
+        }
         _recents.add(
             title: entry.title,
             path: originPath,
             cachePath: entry.cachePath,
-            bookmark: entry.bookmark);
+            bookmark: entry.bookmark,
+            uri: entry.uri);
       }
     } catch (e) {
       if (originPath == null && entry.cachePath != null) {
@@ -4644,6 +4738,11 @@ class _EditorScreenState extends State<EditorScreen>
             _ownSnapshot.add(tab);
             _autosave.noteMetadataChanged(tab);
             unawaited(_persistSession());
+            // Il file salvato compare nei recenti con il nome nuovo e la
+            // copia aggiornata (con l'indirizzo del file e' sempre la stessa
+            // voce, anche se la copia cambia a ogni salvataggio).
+            unawaited(_recents.add(
+                title: tab.title, cachePath: key, uri: tab.originUri));
             snapshotOk = true;
           }
         } catch (e) {
@@ -10961,6 +11060,7 @@ RecentFile? _tabThumbnailEntry(DocumentTab tab) {
     path: tab.originPath,
     cachePath: tab.cachePath,
     bookmark: tab.originBookmark,
+    uri: tab.originUri,
     openedAt: 0,
   );
 }

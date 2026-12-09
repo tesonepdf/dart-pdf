@@ -254,6 +254,16 @@ Future<List<MobilePickedPdf>> pickPdfMobileReferences() async {
 bool get supportsMobileInPlaceSave =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+/// Legge tutto il file [uri] (Android), per riaprire un documento dal file
+/// vero e non da una copia vecchia. Lancia un errore se non si puo' leggere
+/// (permesso tolto, file spostato): chi chiama ripiega sulla copia privata.
+Future<Uint8List> readMobileUri(String uri) async {
+  final bytes = await mobileFileChannel
+      .invokeMethod<Uint8List>('readUri', {'token': uri});
+  if (bytes == null) throw StateError('Lettura vuota: $uri');
+  return bytes;
+}
+
 /// Riscrive il file [uri] con [bytes] (Android). Il risultato dice se e'
 /// riuscito; in caso di errore (permesso tolto, file spostato) chi chiama
 /// ripiega su "Salva con nome" e le modifiche restano nella scheda.

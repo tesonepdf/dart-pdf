@@ -16,8 +16,16 @@ class RecentFile {
     this.cachePath,
     this.cacheAvailable = true,
     this.bookmark,
+    this.uri,
     required this.openedAt,
   });
+
+  /// Android: il file (`content://`) in cui "Salva" riscrive il documento, se
+  /// esiste (file scelto con permesso di scrittura o ultimo "Salva con
+  /// nome"). Con questo il documento si ritrova sempre sotto la stessa voce,
+  /// anche quando la copia privata cambia a ogni salvataggio, e riaprirlo
+  /// rilegge il file vero.
+  final String? uri;
 
   final String title;
 
@@ -45,7 +53,7 @@ class RecentFile {
   /// Stable identity: the path when present (so the same file dedupes across
   /// renames of the tab title), else the content-addressed cache path, else the
   /// title.
-  String get id => path ?? cachePath ?? title;
+  String get id => path ?? uri ?? cachePath ?? title;
 
   /// The path to read the document back from - the real origin when present,
   /// otherwise the private snapshot. Null when neither is available (web).
@@ -66,6 +74,7 @@ class RecentFile {
         if (cachePath != null) 'c': cachePath,
         if (!cacheAvailable) 'a': false,
         if (bookmark != null) 'b': bookmark,
+        if (uri != null) 'u': uri,
         'o': openedAt,
       };
 
@@ -75,6 +84,7 @@ class RecentFile {
         cachePath: j['c'] as String?,
         cacheAvailable: j['a'] != false,
         bookmark: j['b'] as String?,
+        uri: j['u'] as String?,
         openedAt: (j['o'] as num?)?.toInt() ?? 0,
       );
 }
@@ -171,6 +181,7 @@ class RecentsStore extends ChangeNotifier {
           path: entry.path,
           cachePath: live,
           bookmark: entry.bookmark,
+          uri: entry.uri,
           openedAt: entry.openedAt,
         );
         rebasedEntries.add(loaded[i]);
@@ -201,7 +212,8 @@ class RecentsStore extends ChangeNotifier {
       {required String title,
       String? path,
       String? cachePath,
-      String? bookmark}) async {
+      String? bookmark,
+      String? uri}) async {
     await load();
     // Sempre maggiore di quello della voce piu' recente: due aperture nello
     // stesso millisecondo non devono avere lo stesso istante, altrimenti
@@ -215,6 +227,7 @@ class RecentsStore extends ChangeNotifier {
       path: path,
       cachePath: cachePath,
       bookmark: bookmark,
+      uri: uri,
       openedAt: openedAt,
     );
     final existed = _items.any((e) => e.id == entry.id);
@@ -246,6 +259,7 @@ class RecentsStore extends ChangeNotifier {
       cachePath: entry.cachePath,
       cacheAvailable: entry.cacheAvailable,
       bookmark: entry.bookmark,
+      uri: entry.uri,
       openedAt: entry.openedAt,
     );
     notifyListeners();
@@ -280,6 +294,7 @@ class RecentsStore extends ChangeNotifier {
           cachePath: entry.cachePath,
           cacheAvailable: exists,
           bookmark: entry.bookmark,
+          uri: entry.uri,
           openedAt: entry.openedAt);
       changedEntries.add(_items[i]);
     }
