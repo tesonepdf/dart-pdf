@@ -435,6 +435,8 @@ class _EditorScreenState extends State<EditorScreen>
       widget.sessionSlot ?? widget.windowSessions?.open();
 
   Timer? _stateTimer;
+  Timer? _restoreDelayTimer;
+  Completer<void>? _restoreDelayCompleter;
 
   /// Ogni minuto guarda se sul repo c'e' una disposizione del menu piu' nuova:
   /// il menu si aggiorna da solo, senza riaprire l'app.
@@ -1094,6 +1096,7 @@ class _EditorScreenState extends State<EditorScreen>
     _prefs.removeListener(_onPrefsForMeasureScale);
     _stateTimer?.cancel();
     _menuSyncTimer?.cancel();
+    _cancelRestoreDelay();
     _autosave.dispose();
     _history.dispose();
     unawaited(ReadAloud.instance.stop());
@@ -1343,7 +1346,7 @@ class _EditorScreenState extends State<EditorScreen>
     _backgroundRestore.clear();
     final unavailable = <String>[];
     for (final entry in queue) {
-      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await _waitForRestore(const Duration(milliseconds: 30));
       if (!mounted) return;
       if (!await entry.value()) unavailable.add(entry.key);
     }
@@ -1361,8 +1364,29 @@ class _EditorScreenState extends State<EditorScreen>
         continue;
       }
       warmed++;
-      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await _waitForRestore(const Duration(milliseconds: 300));
     }
+  }
+
+  Future<void> _waitForRestore(Duration duration) {
+    final completer = Completer<void>();
+    _restoreDelayCompleter = completer;
+    _restoreDelayTimer = Timer(duration, () {
+      _restoreDelayTimer = null;
+      if (identical(_restoreDelayCompleter, completer)) {
+        _restoreDelayCompleter = null;
+      }
+      if (!completer.isCompleted) completer.complete();
+    });
+    return completer.future;
+  }
+
+  void _cancelRestoreDelay() {
+    _restoreDelayTimer?.cancel();
+    _restoreDelayTimer = null;
+    final completer = _restoreDelayCompleter;
+    _restoreDelayCompleter = null;
+    if (completer != null && !completer.isCompleted) completer.complete();
   }
 
   /// Re-opens the documents that had unsaved edits when the app last went
@@ -3525,11 +3549,13 @@ class _EditorScreenState extends State<EditorScreen>
       final existing = _tabs.indexWhere((t) => t.originPath == path);
       if (existing != -1) {
         final tab = _tabs[existing];
-        // Only a restored tab the user has never opened moves: it is still a
-        // placeholder, so re-slotting it is invisible. A document already on
-        // its feet keeps its place - the user put it there.
-        final move = existing < _restoredTabs &&
-            (tab.isDeferredPath || tab.isDeferred || tab.isLoading);
+        // Opening a restored document from the OS is an explicit request to
+        // bring it to the front of the strip, even if background restore has
+        // already materialized it.
+        final move = existing < _restoredTabs;
+        final bookmarkChanged =
+            file.bookmark != null && file.bookmark != tab.originBookmark;
+        if (file.bookmark != null) tab.originBookmark = file.bookmark;
         setState(() {
           if (move) {
             _restoredTabs--;
@@ -3537,7 +3563,14 @@ class _EditorScreenState extends State<EditorScreen>
           }
           _activeIndex = move ? _tabs.length - 1 : existing;
         });
-        if (move) unawaited(_persistSession());
+        if (move || bookmarkChanged) unawaited(_persistSession());
+        await _recents.add(
+          title: tab.title,
+          path: path,
+          cachePath: tab.cachePath,
+          bookmark: tab.originBookmark,
+          uri: tab.originUri,
+        );
         return;
       }
     }

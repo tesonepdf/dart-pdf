@@ -403,7 +403,7 @@ void main() {
       matching: find.byKey(const ValueKey('mobile-tab-preview-image')),
     );
     expect(image, findsOneWidget);
-    expect(tester.widget<Image>(image).image, isA<MemoryImage>());
+    expect(tester.widget<RawImage>(image).image, isNotNull);
     // No generic "PDF" placeholder for the unopened tab.
     expect(find.descendant(of: tile, matching: find.text('PDF')), findsNothing);
   });
@@ -503,6 +503,11 @@ void main() {
     expect(
         tester.widget<MiddleEllipsisText>(tabTitle('a.pdf')).style?.fontWeight,
         FontWeight.w600);
+
+    final recents = RecentsStore();
+    addTearDown(recents.dispose);
+    await recents.load();
+    expect(recents.items.first.path, a);
   });
 }
 
