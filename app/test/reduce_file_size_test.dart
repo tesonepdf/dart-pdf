@@ -135,6 +135,10 @@ void main() {
 
   testWidgets('complex line-art rasterization is explicit and reported',
       (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     PdfCompressionOptions? requested;
     await _openDialog(
       tester,
@@ -151,15 +155,7 @@ void main() {
     final dpi = tester.widget<DropdownButtonFormField<int>>(
         find.byKey(const ValueKey('reduce-size-line-art-dpi-300')));
     expect(dpi.onChanged, isNull);
-    final lineArtCheckbox = find.descendant(
-      of: find.byKey(const ValueKey('reduce-size-line-art')),
-      matching: find.byType(Checkbox),
-    );
-    await tester.ensureVisible(lineArtCheckbox);
-    await tester.pumpAndSettle();
-    await tester.tap(lineArtCheckbox);
-    await tester.pumpAndSettle();
-    expect(tester.widget<Checkbox>(lineArtCheckbox).value, isTrue);
+    await _tap(tester, 'reduce-size-line-art');
     expect(
       tester
           .widget<DropdownButtonFormField<int>>(
