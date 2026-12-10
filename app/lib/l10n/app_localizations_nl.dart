@@ -1352,6 +1352,23 @@ class AppLocalizationsNl extends AppLocalizations {
   String get reduceSizeImages => 'Afbeeldingen';
 
   @override
+  String get reduceSizeLineArt => 'Complexe lijntekeningen';
+
+  @override
+  String get reduceSizePagesRasterized => 'Gerasterde pagina?s';
+
+  @override
+  String get reduceSizeRasterizeLineArt =>
+      'Complexe lijntekeningen rasteren (met kwaliteitsverlies)';
+
+  @override
+  String get reduceSizeLineArtHint =>
+      'Geschikte pagina?s met veel vectoren worden JPEG-afbeeldingen; tekst zoeken en scherpte bij sterk zoomen gaan verloren. Pagina?s met gemengde inhoud blijven behouden.';
+
+  @override
+  String get reduceSizeLineArtDpi => 'Resolutie van lijntekeningen';
+
+  @override
   String get reduceSizeDuplicates => 'Dubbele objecten';
 
   @override

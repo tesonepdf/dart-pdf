@@ -394,5 +394,10 @@
   "editorMenuFormData": "Data formulir dan komentar",
   "paletteTermsReduceFileSize": "kompres;perkecil;kurangi ukuran;kompres PDF",
   "paletteTermsAddText": "tambah teks;ketik teks;kotak teks",
-  "paletteTermsSignature": "tanda tangan;gambar tanda tangan;tanda tangan tulisan tangan"
+  "paletteTermsSignature": "tanda tangan;gambar tanda tangan;tanda tangan tulisan tangan",
+  "reduceSizeLineArt": "Seni garis kompleks",
+  "reduceSizePagesRasterized": "Halaman yang dirasterisasi",
+  "reduceSizeRasterizeLineArt": "Rasterisasi halaman seni garis kompleks (lossy)",
+  "reduceSizeLineArtHint": "Halaman vektor padat yang memenuhi syarat menjadi gambar JPEG; pencarian teks dan ketajaman saat diperbesar hilang. Halaman dengan konten campuran tetap dipertahankan.",
+  "reduceSizeLineArtDpi": "Resolusi seni garis"
 }

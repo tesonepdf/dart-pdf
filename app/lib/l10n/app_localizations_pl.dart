@@ -1383,6 +1383,23 @@ class AppLocalizationsPl extends AppLocalizations {
   String get reduceSizeImages => 'Obrazy';
 
   @override
+  String get reduceSizeLineArt => 'Z?o?ona grafika liniowa';
+
+  @override
+  String get reduceSizePagesRasterized => 'Strony zrasteryzowane';
+
+  @override
+  String get reduceSizeRasterizeLineArt =>
+      'Rasteryzuj z?o?one rysunki liniowe (stratnie)';
+
+  @override
+  String get reduceSizeLineArtHint =>
+      'Kwalifikuj?ce si? strony z du?? ilo?ci? wektor?w stan? si? obrazami JPEG; wyszukiwanie tekstu i ostro?? przy du?ym powi?kszeniu zostan? utracone. Strony mieszane pozostan? bez zmian.';
+
+  @override
+  String get reduceSizeLineArtDpi => 'Rozdzielczo?? grafiki liniowej';
+
+  @override
   String get reduceSizeDuplicates => 'Zduplikowane obiekty';
 
   @override

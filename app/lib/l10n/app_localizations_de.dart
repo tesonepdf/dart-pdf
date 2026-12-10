@@ -1357,6 +1357,23 @@ class AppLocalizationsDe extends AppLocalizations {
   String get reduceSizeImages => 'Bilder';
 
   @override
+  String get reduceSizeLineArt => 'Komplexe Strichzeichnungen';
+
+  @override
+  String get reduceSizePagesRasterized => 'Rasterisierte Seiten';
+
+  @override
+  String get reduceSizeRasterizeLineArt =>
+      'Komplexe Strichzeichnungen rastern (verlustbehaftet)';
+
+  @override
+  String get reduceSizeLineArtHint =>
+      'Geeignete dichte Vektorseiten werden zu JPEG-Bildern; Textsuche und Sch?rfe bei starker Vergr??erung gehen verloren. Seiten mit gemischtem Inhalt bleiben unver?ndert.';
+
+  @override
+  String get reduceSizeLineArtDpi => 'Aufl?sung der Strichzeichnungen';
+
+  @override
   String get reduceSizeDuplicates => 'Doppelte Objekte';
 
   @override

@@ -106,7 +106,7 @@ jobs:
           fi
           exit "$code"
 
-      - name: flutter test pdf_document redaction
+      - name: flutter test pdf_document compression and redaction
         working-directory: packages/pdf_document
         run: |
           set +e
@@ -115,7 +115,8 @@ jobs:
             test/redaction_raster_test.dart \
             test/redaction_hidden_content_test.dart \
             test/redaction_bypass_test.dart \
-            test/font_embed_test.dart > /tmp/test.json 2> /tmp/test.err
+            test/font_embed_test.dart \
+            test/compressor_line_art_test.dart > /tmp/test.json 2> /tmp/test.err
           code=$?
           mkdir -p /tmp/logs
           cp /tmp/test.json /tmp/logs/test-pdf-document.json
@@ -132,6 +133,7 @@ jobs:
           flutter test --reporter json \
             test/editing_autosize_rotation_test.dart \
             test/editing_mobile_toolbar_test.dart \
+            test/compression_worker_protocol_test.dart \
             test/viewer_intents_test.dart \
             test/paste_routing_test.dart \
             test/editing_longpress_menu_test.dart \
@@ -142,6 +144,34 @@ jobs:
           mkdir -p /tmp/logs
           cp /tmp/test.json /tmp/logs/test-dart-pdf-editor.json
           cp /tmp/test.err /tmp/logs/test-dart-pdf-editor.err
+          if [ "$code" -ne 0 ]; then
+            python3 "$GITHUB_WORKSPACE/.github/scripts/test_summary.py" /tmp/test.json /tmp/test.err
+          fi
+          exit "$code"
+
+      - name: flutter test dart_pdf_editor_secure_storage
+        working-directory: packages/dart_pdf_editor_secure_storage
+        run: |
+          set +e
+          flutter test --reporter json test/secure_stores_test.dart > /tmp/test.json 2> /tmp/test.err
+          code=$?
+          mkdir -p /tmp/logs
+          cp /tmp/test.json /tmp/logs/test-dart-pdf-editor-secure-storage.json
+          cp /tmp/test.err /tmp/logs/test-dart-pdf-editor-secure-storage.err
+          if [ "$code" -ne 0 ]; then
+            python3 "$GITHUB_WORKSPACE/.github/scripts/test_summary.py" /tmp/test.json /tmp/test.err
+          fi
+          exit "$code"
+
+      - name: flutter test dart_pdf_tabs
+        working-directory: packages/dart_pdf_tabs
+        run: |
+          set +e
+          flutter test --reporter json test/document_tabs_test.dart > /tmp/test.json 2> /tmp/test.err
+          code=$?
+          mkdir -p /tmp/logs
+          cp /tmp/test.json /tmp/logs/test-dart-pdf-tabs.json
+          cp /tmp/test.err /tmp/logs/test-dart-pdf-tabs.err
           if [ "$code" -ne 0 ]; then
             python3 "$GITHUB_WORKSPACE/.github/scripts/test_summary.py" /tmp/test.json /tmp/test.err
           fi

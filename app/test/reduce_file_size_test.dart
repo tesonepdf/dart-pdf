@@ -14,7 +14,10 @@ import 'package:pdf_test_fixtures/pdf_test_fixtures.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 PdfCompressionResult _result(Uint8List bytes,
-        {int? bytesBefore, List<String> warnings = const []}) =>
+        {int? bytesBefore,
+        int pagesRasterized = 0,
+        PdfCompressionKind stepKind = PdfCompressionKind.structure,
+        List<String> warnings = const []}) =>
     PdfCompressionResult(
       bytes: bytes,
       bytesBefore: bytesBefore ?? bytes.length,
@@ -23,10 +26,11 @@ PdfCompressionResult _result(Uint8List bytes,
       objectsAfter: 4,
       streamsDeflated: 1,
       compacted: bytesBefore != null,
+      pagesRasterized: pagesRasterized,
       warnings: warnings,
       steps: [
         PdfCompressionStep(
-          kind: PdfCompressionKind.structure,
+          kind: stepKind,
           bytesBefore: bytesBefore ?? bytes.length,
           bytesAfter: bytes.length,
         ),
@@ -115,6 +119,7 @@ void main() {
     expect(requested!.deduplicate, isTrue);
     expect(requested!.subsetFonts, isTrue);
     expect(requested!.allowInvalidateSignatures, isFalse);
+    expect(requested!.rasterizeComplexLineArt, isFalse);
     expect(find.byKey(const ValueKey('reduce-size-report')), findsOneWidget);
     expect(find.text('4.0 KiB'), findsOneWidget);
     expect(find.text('1.0 KiB'), findsOneWidget);
@@ -126,6 +131,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(saves, 1);
     expect(find.byKey(const ValueKey('reduce-size-dialog')), findsNothing);
+  });
+
+  testWidgets('complex line-art rasterization is explicit and reported',
+      (tester) async {
+    PdfCompressionOptions? requested;
+    await _openDialog(
+      tester,
+      runner: (bytes, options) async {
+        requested = options;
+        return _result(
+          bytes,
+          pagesRasterized: 2,
+          stepKind: PdfCompressionKind.lineArt,
+        );
+      },
+    );
+    await _tap(tester, 'reduce-size-advanced');
+    final dpi = tester.widget<DropdownButtonFormField<int>>(
+        find.byKey(const ValueKey('reduce-size-line-art-dpi-300')));
+    expect(dpi.onChanged, isNull);
+    await _tap(tester, 'reduce-size-line-art');
+    expect(
+      tester
+          .widget<DropdownButtonFormField<int>>(
+              find.byKey(const ValueKey('reduce-size-line-art-dpi-300')))
+          .onChanged,
+      isNotNull,
+    );
+    await _tap(tester, 'reduce-size-run');
+    await tester.pumpAndSettle();
+
+    expect(requested!.rasterizeComplexLineArt, isTrue);
+    expect(requested!.lineArtDpi, 300);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('Complex line art'), findsOneWidget);
   });
 
   testWidgets('screen preset and independent advanced options reach the worker',

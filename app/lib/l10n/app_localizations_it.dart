@@ -1356,6 +1356,23 @@ class AppLocalizationsIt extends AppLocalizations {
   String get reduceSizeImages => 'Immagini';
 
   @override
+  String get reduceSizeLineArt => 'Disegni al tratto complessi';
+
+  @override
+  String get reduceSizePagesRasterized => 'Pagine rasterizzate';
+
+  @override
+  String get reduceSizeRasterizeLineArt =>
+      'Rasterizza le pagine con disegni complessi (con perdita)';
+
+  @override
+  String get reduceSizeLineArtHint =>
+      'Le pagine vettoriali dense idonee diventano immagini JPEG; si perdono la ricerca del testo e la nitidezza con forte ingrandimento. Le pagine con contenuti misti restano invariate.';
+
+  @override
+  String get reduceSizeLineArtDpi => 'Risoluzione dei disegni';
+
+  @override
   String get reduceSizeDuplicates => 'Oggetti duplicati';
 
   @override

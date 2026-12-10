@@ -1353,6 +1353,23 @@ class AppLocalizationsEs extends AppLocalizations {
   String get reduceSizeImages => 'Imágenes';
 
   @override
+  String get reduceSizeLineArt => 'Arte lineal complejo';
+
+  @override
+  String get reduceSizePagesRasterized => 'P?ginas rasterizadas';
+
+  @override
+  String get reduceSizeRasterizeLineArt =>
+      'Rasterizar p?ginas de arte lineal complejo (con p?rdida)';
+
+  @override
+  String get reduceSizeLineArtHint =>
+      'Las p?ginas vectoriales densas aptas se convierten en im?genes JPEG; se pierden la b?squeda de texto y la nitidez al ampliar mucho. Las p?ginas con contenido mixto se conservan.';
+
+  @override
+  String get reduceSizeLineArtDpi => 'Resoluci?n del arte lineal';
+
+  @override
   String get reduceSizeDuplicates => 'Objetos duplicados';
 
   @override

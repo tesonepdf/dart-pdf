@@ -394,5 +394,10 @@
   "editorMenuFormData": "Dati del modulo e commenti",
   "paletteTermsReduceFileSize": "comprimi;riduci;rimpicciolisci;PDF più piccolo;comprimi PDF",
   "paletteTermsAddText": "aggiungi testo;scrivi testo;casella di testo;inserisci testo",
-  "paletteTermsSignature": "firma;disegna firma;firma a mano;firma autografa"
+  "paletteTermsSignature": "firma;disegna firma;firma a mano;firma autografa",
+  "reduceSizeLineArt": "Disegni al tratto complessi",
+  "reduceSizePagesRasterized": "Pagine rasterizzate",
+  "reduceSizeRasterizeLineArt": "Rasterizza le pagine con disegni complessi (con perdita)",
+  "reduceSizeLineArtHint": "Le pagine vettoriali dense idonee diventano immagini JPEG; si perdono la ricerca del testo e la nitidezza con forte ingrandimento. Le pagine con contenuti misti restano invariate.",
+  "reduceSizeLineArtDpi": "Risoluzione dei disegni"
 }

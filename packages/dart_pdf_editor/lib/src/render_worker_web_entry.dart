@@ -431,18 +431,36 @@ void runPdfRenderWorker() {
     if (kind == 'compress') {
       try {
         final buffer = data.getProperty('bytes'.toJS) as JSArrayBuffer?;
+        final rasterBuffers =
+            data.getProperty('rasters'.toJS) as JSArray<JSAny?>?;
         final options = data.getProperty('options'.toJS) as JSString?;
-        if (buffer == null || options == null) {
+        if (buffer == null || rasterBuffers == null || options == null) {
           throw const FormatException('Missing compression bytes or options.');
         }
         final bytes = buffer.toDart.asUint8List();
         final compressionOptions = compressionOptionsFromJson(options.toDart);
+        final manifest = compressionRasterManifestFromJson(options.toDart);
+        if (rasterBuffers.length != manifest.length) {
+          throw const FormatException(
+              'Line-art raster transfer count mismatch.');
+        }
+        final lineArtRasters = <int, PdfCompressionRaster>{};
+        for (var index = 0; index < manifest.length; index++) {
+          final item = manifest[index];
+          final rasterBuffer = rasterBuffers[index] as JSArrayBuffer;
+          lineArtRasters[item.page] = PdfCompressionRaster(
+            width: item.width,
+            height: item.height,
+            jpegBytes: rasterBuffer.toDart.asUint8List(),
+          );
+        }
         scope.postMessage(
           JSObject()..setProperty('kind'.toJS, 'compressionStarted'.toJS),
         );
         final result = PdfCompressor.optimize(
           PdfDocument.open(bytes),
           options: compressionOptions,
+          lineArtRasters: lineArtRasters,
         );
         final report = compressionReportToJson(result);
         final out = _tightTransferBuffer(result.bytes);

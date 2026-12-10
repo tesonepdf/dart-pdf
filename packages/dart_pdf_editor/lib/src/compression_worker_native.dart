@@ -10,13 +10,18 @@ import 'compression_worker_protocol.dart';
 PdfCompressionTask startCompressionTask(
   Uint8List bytes,
   PdfCompressionOptions options,
+  Map<int, PdfCompressionRaster> lineArtRasters,
 ) =>
-    _NativeCompressionTask(bytes, options);
+    _NativeCompressionTask(bytes, options, lineArtRasters);
 
 class _NativeCompressionTask extends PdfCompressionTask {
-  _NativeCompressionTask(Uint8List bytes, PdfCompressionOptions options) {
+  _NativeCompressionTask(
+    Uint8List bytes,
+    PdfCompressionOptions options,
+    Map<int, PdfCompressionRaster> lineArtRasters,
+  ) {
     _port.listen(_onMessage);
-    unawaited(_start(bytes, options));
+    unawaited(_start(bytes, options, lineArtRasters));
   }
 
   final _port = ReceivePort();
@@ -30,14 +35,25 @@ class _NativeCompressionTask extends PdfCompressionTask {
   @override
   bool get hasStarted => _hasStarted;
 
-  Future<void> _start(Uint8List bytes, PdfCompressionOptions options) async {
+  Future<void> _start(
+    Uint8List bytes,
+    PdfCompressionOptions options,
+    Map<int, PdfCompressionRaster> lineArtRasters,
+  ) async {
     try {
+      final payloads = <Uint8List>[
+        bytes,
+        for (final raster in lineArtRasters.values) raster.jpegBytes,
+      ];
       final isolate = await Isolate.spawn(
         _compress,
         (
           _port.sendPort,
-          TransferableTypedData.fromList([bytes]),
-          compressionOptionsToJson(options),
+          [
+            for (final payload in payloads)
+              TransferableTypedData.fromList([payload])
+          ],
+          compressionOptionsToJson(options, lineArtRasters: lineArtRasters),
         ),
         onError: _port.sendPort,
         onExit: _port.sendPort,
@@ -94,13 +110,26 @@ class _NativeCompressionTask extends PdfCompressionTask {
   void cancel() => _fail(const PdfCompressionCancelledException());
 }
 
-void _compress((SendPort, TransferableTypedData, String) request) {
+void _compress((SendPort, List<TransferableTypedData>, String) request) {
   try {
-    final bytes = request.$2.materialize().asUint8List();
     final options = compressionOptionsFromJson(request.$3);
+    final manifest = compressionRasterManifestFromJson(request.$3);
+    if (request.$2.length != manifest.length + 1) {
+      throw const FormatException('Line-art raster transfer count mismatch.');
+    }
+    final rasters = <int, PdfCompressionRaster>{};
+    for (var index = 0; index < manifest.length; index++) {
+      final item = manifest[index];
+      rasters[item.page] = PdfCompressionRaster(
+        width: item.width,
+        height: item.height,
+        jpegBytes: request.$2[index + 1].materialize().asUint8List(),
+      );
+    }
+    final bytes = request.$2.first.materialize().asUint8List();
     request.$1.send('started');
-    final result =
-        PdfCompressor.optimize(PdfDocument.open(bytes), options: options);
+    final result = PdfCompressor.optimize(PdfDocument.open(bytes),
+        options: options, lineArtRasters: rasters);
     request.$1.send([
       TransferableTypedData.fromList([result.bytes]),
       compressionReportToJson(result),

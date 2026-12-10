@@ -394,5 +394,10 @@
   "editorMenuFormData": "Formuliergegevens en opmerkingen",
   "paletteTermsReduceFileSize": "comprimeren;verkleinen;kleiner maken;PDF comprimeren",
   "paletteTermsAddText": "tekst toevoegen;tekst typen;tekstvak",
-  "paletteTermsSignature": "ondertekenen;handtekening tekenen;handgeschreven handtekening"
+  "paletteTermsSignature": "ondertekenen;handtekening tekenen;handgeschreven handtekening",
+  "reduceSizeLineArt": "Complexe lijntekeningen",
+  "reduceSizePagesRasterized": "Gerasterde pagina?s",
+  "reduceSizeRasterizeLineArt": "Complexe lijntekeningen rasteren (met kwaliteitsverlies)",
+  "reduceSizeLineArtHint": "Geschikte pagina?s met veel vectoren worden JPEG-afbeeldingen; tekst zoeken en scherpte bij sterk zoomen gaan verloren. Pagina?s met gemengde inhoud blijven behouden.",
+  "reduceSizeLineArtDpi": "Resolutie van lijntekeningen"
 }

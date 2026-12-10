@@ -19,8 +19,60 @@ typedef PdfCompressionRunner = Future<PdfCompressionResult> Function(
 Future<PdfCompressionResult> reducePdfBytes(
   Uint8List bytes,
   PdfCompressionOptions options,
-) =>
-    PdfCompressionTask.start(bytes, options: options).result;
+) async {
+  final rasters = options.rasterizeComplexLineArt
+      ? await _renderComplexLineArt(bytes, options)
+      : const <int, PdfCompressionRaster>{};
+  return PdfCompressionTask.start(
+    bytes,
+    options: options,
+    lineArtRasters: rasters,
+  ).result;
+}
+
+Future<Map<int, PdfCompressionRaster>> _renderComplexLineArt(
+  Uint8List bytes,
+  PdfCompressionOptions options,
+) async {
+  final candidates = await compute(_lineArtPageIndices, bytes);
+  if (candidates.isEmpty) return const {};
+  final document = PdfDocument.open(bytes);
+  final rasters = <int, PdfCompressionRaster>{};
+  for (final index in candidates) {
+    final page = document.page(index);
+    final size = PdfPageRenderer.pageSize(page);
+    final width = (size.width * options.lineArtDpi / 72).ceil();
+    final height = (size.height * options.lineArtDpi / 72).ceil();
+    if (width <= 0 ||
+        height <= 0 ||
+        width * height > 16000000 ||
+        width > 1 << 14 ||
+        height > 1 << 14) {
+      continue;
+    }
+    try {
+      final jpeg = await PdfPageExport.exportPage(
+        page,
+        format: PdfRasterFormat.jpeg,
+        dpi: options.lineArtDpi.toDouble(),
+        annotations: false,
+        jpegQuality: options.jpegQuality,
+      );
+      rasters[index] = PdfCompressionRaster(
+        width: width,
+        height: height,
+        jpegBytes: jpeg,
+      );
+    } on Object {
+      // The worker reports any eligible page for which rendering did not
+      // produce a usable image.
+    }
+  }
+  return rasters;
+}
+
+List<int> _lineArtPageIndices(Uint8List bytes) =>
+    analyzeComplexLineArt(PdfDocument.open(bytes)).pageIndices;
 
 /// Optimizes a fixed revision and offers a separate save dialog for its copy.
 /// Closing/cancelling stops the worker. Neither a run
@@ -85,6 +137,8 @@ class _ReduceFileSizeDialogState extends State<_ReduceFileSizeDialog> {
   bool _subsetFonts = true;
   double? _dpi;
   int _quality = 85;
+  bool _rasterizeLineArt = false;
+  int _lineArtDpi = 300;
   bool _allowInvalidateSignatures = false;
   bool _running = false;
   bool _saving = false;
@@ -120,6 +174,8 @@ class _ReduceFileSizeDialogState extends State<_ReduceFileSizeDialog> {
       _subsetFonts = options.subsetFonts;
       _dpi = options.targetDpi;
       _quality = options.jpegQuality;
+      _rasterizeLineArt = options.rasterizeComplexLineArt;
+      _lineArtDpi = options.lineArtDpi;
     });
   }
 
@@ -140,6 +196,8 @@ class _ReduceFileSizeDialogState extends State<_ReduceFileSizeDialog> {
         subsetFonts: _subsetFonts,
         targetDpi: _dpi,
         jpegQuality: _quality,
+        rasterizeComplexLineArt: _rasterizeLineArt,
+        lineArtDpi: _lineArtDpi,
         allowInvalidateSignatures: _allowInvalidateSignatures,
       );
       final runner = widget.runner;
@@ -147,8 +205,15 @@ class _ReduceFileSizeDialogState extends State<_ReduceFileSizeDialog> {
       if (runner != null) {
         pending = runner(widget.bytes, options);
       } else {
-        final task =
-            _task = PdfCompressionTask.start(widget.bytes, options: options);
+        final rasters = options.rasterizeComplexLineArt
+            ? await _renderComplexLineArt(widget.bytes, options)
+            : const <int, PdfCompressionRaster>{};
+        if (!mounted || _closing) return;
+        final task = _task = PdfCompressionTask.start(
+          widget.bytes,
+          options: options,
+          lineArtRasters: rasters,
+        );
         pending = task.result;
       }
       final result = await pending;
@@ -327,6 +392,37 @@ class _ReduceFileSizeDialogState extends State<_ReduceFileSizeDialog> {
                   (value) => _deduplicate = value),
               _toggle('fonts', l10n.reduceSizeSubsetFonts, _subsetFonts,
                   (value) => _subsetFonts = value),
+              CheckboxListTile(
+                key: const ValueKey('reduce-size-line-art'),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(l10n.reduceSizeRasterizeLineArt),
+                value: _rasterizeLineArt,
+                onChanged: (value) =>
+                    _customize(() => _rasterizeLineArt = value!),
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 56, bottom: 8),
+                child: Text(l10n.reduceSizeLineArtHint),
+              ),
+              DropdownButtonFormField<int>(
+                key: ValueKey('reduce-size-line-art-dpi-$_lineArtDpi'),
+                initialValue: _lineArtDpi,
+                isExpanded: true,
+                decoration:
+                    InputDecoration(labelText: l10n.reduceSizeLineArtDpi),
+                items: [
+                  for (final dpi in [150, 300, 600])
+                    DropdownMenuItem(
+                      value: dpi,
+                      child: Text(l10n.imgExportDpiValue(dpi)),
+                    ),
+                ],
+                onChanged: _rasterizeLineArt
+                    ? (value) => _customize(() => _lineArtDpi = value!)
+                    : null,
+              ),
               const SizedBox(height: 12),
               DropdownButtonFormField<double>(
                 // Preset changes must reset the FormField's cached selection.
@@ -359,7 +455,7 @@ class _ReduceFileSizeDialogState extends State<_ReduceFileSizeDialog> {
                 divisions: 90,
                 value: _quality.toDouble(),
                 label: '$_quality',
-                onChanged: _dpi == null
+                onChanged: _dpi == null && !_rasterizeLineArt
                     ? null
                     : (value) => _customize(() => _quality = value.round()),
               ),
@@ -428,6 +524,9 @@ class _ReduceFileSizeDialogState extends State<_ReduceFileSizeDialog> {
           l10n.reduceSizeSavings,
           '${size(result.bytesSaved)} (${NumberFormat.percentPattern(locale).format(result.savingsFraction)})',
         ),
+        if (result.pagesRasterized > 0)
+          row(l10n.reduceSizePagesRasterized,
+              number.format(result.pagesRasterized)),
         if (result.bytesSaved == 0) ...[
           const SizedBox(height: 8),
           Text(l10n.reduceSizeNoSavings),
@@ -461,5 +560,6 @@ String _stepLabel(AppLocalizations l10n, PdfCompressionKind kind) =>
       PdfCompressionKind.resources => l10n.reduceSizeResources,
       PdfCompressionKind.fonts => l10n.reduceSizeFonts,
       PdfCompressionKind.images => l10n.reduceSizeImages,
+      PdfCompressionKind.lineArt => l10n.reduceSizeLineArt,
       PdfCompressionKind.duplicates => l10n.reduceSizeDuplicates,
     };

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 // The tab-set transitions, without pumping EditorScreen: ordering, focus,
 // the restored block, and disposal after the unmounting frame.
 
@@ -24,12 +26,13 @@ class _Loading extends DocumentTab {
 
 void main() {
   late List<VoidCallback> frame;
-  late DocumentTabs tabs;
+  late DocumentTabs<DocumentTab> tabs;
   late int changes;
 
   setUp(() {
     frame = [];
-    tabs = DocumentTabs(afterFrame: frame.add)..addListener(() => changes++);
+    tabs = DocumentTabs<DocumentTab>(afterFrame: frame.add)
+      ..addListener(() => changes++);
     changes = 0;
   });
 
@@ -174,6 +177,26 @@ void main() {
     expect(one.documentId, isNot(two.documentId));
     expect(cached.documentId, 'cache/123.pdf');
     expect(bare.documentId, 'report.pdf');
+  });
+
+  test('only loading and deferred tabs are placeholders', () {
+    final loading = DocumentTab.loading(title: 'loading');
+    final deferred = DocumentTab.deferred(
+      title: 'deferred',
+      bytes: Uint8List(0),
+    );
+    final deferredPath = DocumentTab.deferredPath(title: 'deferred path');
+    final error = DocumentTab.error(title: 'error', error: 'failed');
+
+    expect(loading.isPlaceholder, isTrue);
+    expect(deferred.isPlaceholder, isTrue);
+    expect(deferredPath.isPlaceholder, isTrue);
+    expect(error.isPlaceholder, isFalse);
+
+    loading.dispose();
+    deferred.dispose();
+    deferredPath.dispose();
+    error.dispose();
   });
 
   test('sortByName orders naturally and keeps the active tab', () {

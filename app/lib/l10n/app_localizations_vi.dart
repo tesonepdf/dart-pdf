@@ -1339,6 +1339,23 @@ class AppLocalizationsVi extends AppLocalizations {
   String get reduceSizeImages => 'Ảnh';
 
   @override
+  String get reduceSizeLineArt => 'N?t v? ph?c t?p';
+
+  @override
+  String get reduceSizePagesRasterized => 'Trang ?? raster h?a';
+
+  @override
+  String get reduceSizeRasterizeLineArt =>
+      'Raster h?a trang n?t v? ph?c t?p (c? m?t d? li?u)';
+
+  @override
+  String get reduceSizeLineArtHint =>
+      'C?c trang vector d?y ??c ?? ?i?u ki?n s? th?nh ?nh JPEG; t?m ki?m v?n b?n v? ?? s?c n?t khi ph?ng to b? m?t. Trang c? n?i dung h?n h?p ???c gi? nguy?n.';
+
+  @override
+  String get reduceSizeLineArtDpi => '?? ph?n gi?i n?t v?';
+
+  @override
   String get reduceSizeDuplicates => 'Đối tượng trùng lặp';
 
   @override

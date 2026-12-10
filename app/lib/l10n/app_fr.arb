@@ -394,5 +394,10 @@
   "editorMenuFormData": "Données de formulaire et commentaires",
   "paletteTermsReduceFileSize": "compresser;réduire;réduire la taille;compresser PDF",
   "paletteTermsAddText": "ajouter du texte;saisir du texte;zone de texte",
-  "paletteTermsSignature": "signer;dessiner une signature;signature manuscrite"
+  "paletteTermsSignature": "signer;dessiner une signature;signature manuscrite",
+  "reduceSizeLineArt": "Dessin au trait complexe",
+  "reduceSizePagesRasterized": "Pages pixellis?es",
+  "reduceSizeRasterizeLineArt": "Pixelliser les dessins au trait complexes (avec perte)",
+  "reduceSizeLineArtHint": "Les pages vectorielles denses admissibles deviennent des images JPEG ; la recherche de texte et la nettet? ? fort zoom sont perdues. Les pages mixtes sont conserv?es.",
+  "reduceSizeLineArtDpi": "R?solution du dessin au trait"
 }

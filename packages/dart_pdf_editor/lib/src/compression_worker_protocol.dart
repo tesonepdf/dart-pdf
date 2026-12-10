@@ -5,10 +5,15 @@ import 'package:pdf_document/pdf_document.dart';
 
 /// Metadata travels as JSON while the PDF storage is transferred separately.
 /// Keep a version on each envelope so mismatched cached workers fail clearly.
-const compressionWorkerProtocolVersion = 1;
+const compressionWorkerProtocolVersion = 2;
 
-String compressionOptionsToJson(PdfCompressionOptions options) => jsonEncode({
-      'version': compressionWorkerProtocolVersion,
+String compressionOptionsToJson(
+  PdfCompressionOptions options, {
+  Map<int, PdfCompressionRaster> lineArtRasters = const {},
+  int protocolVersion = compressionWorkerProtocolVersion,
+}) =>
+    jsonEncode({
+      'version': protocolVersion,
       'recompressStreams': options.recompressStreams,
       'removeUnusedResources': options.removeUnusedResources,
       'deduplicate': options.deduplicate,
@@ -16,11 +21,25 @@ String compressionOptionsToJson(PdfCompressionOptions options) => jsonEncode({
       'targetDpi': options.targetDpi,
       'jpegQuality': options.jpegQuality,
       'deflateLevel': options.deflateLevel,
+      if (protocolVersion >= 2) ...{
+        'rasterizeComplexLineArt': options.rasterizeComplexLineArt,
+        'lineArtDpi': options.lineArtDpi,
+      },
       'allowInvalidateSignatures': options.allowInvalidateSignatures,
+      if (protocolVersion >= 2)
+        'lineArtRasters': [
+          for (final entry in lineArtRasters.entries)
+            {
+              'page': entry.key,
+              'width': entry.value.width,
+              'height': entry.value.height,
+            },
+        ],
     });
 
 PdfCompressionOptions compressionOptionsFromJson(String json) {
   final values = _envelope(json);
+  compressionRasterManifestFromJson(json);
   final dpi = values['targetDpi'];
   if (dpi != null && dpi is! num) {
     throw const FormatException('Invalid compression targetDpi.');
@@ -33,9 +52,43 @@ PdfCompressionOptions compressionOptionsFromJson(String json) {
     targetDpi: (dpi as num?)?.toDouble(),
     jpegQuality: _field<int>(values, 'jpegQuality'),
     deflateLevel: _field<int>(values, 'deflateLevel'),
+    rasterizeComplexLineArt: _field<bool>(values, 'rasterizeComplexLineArt'),
+    lineArtDpi: _field<int>(values, 'lineArtDpi'),
     allowInvalidateSignatures:
         _field<bool>(values, 'allowInvalidateSignatures'),
   );
+}
+
+List<PdfCompressionRasterInfo> compressionRasterManifestFromJson(String json) {
+  final values = _envelope(json);
+  final manifest = _field<List<dynamic>>(values, 'lineArtRasters');
+  final output = <PdfCompressionRasterInfo>[];
+  final pages = <int>{};
+  for (final item in manifest) {
+    if (item is! Map<String, dynamic>) {
+      throw const FormatException('Invalid line-art raster manifest.');
+    }
+    final page = _field<int>(item, 'page');
+    final width = _field<int>(item, 'width');
+    final height = _field<int>(item, 'height');
+    if (page < 0 ||
+        width <= 0 ||
+        height <= 0 ||
+        width * height > 16000000 ||
+        !pages.add(page)) {
+      throw const FormatException('Invalid line-art raster dimensions.');
+    }
+    output.add(PdfCompressionRasterInfo(page, width, height));
+  }
+  return output;
+}
+
+class PdfCompressionRasterInfo {
+  const PdfCompressionRasterInfo(this.page, this.width, this.height);
+
+  final int page;
+  final int width;
+  final int height;
 }
 
 String compressionReportToJson(PdfCompressionResult result) => jsonEncode({
@@ -50,6 +103,7 @@ String compressionReportToJson(PdfCompressionResult result) => jsonEncode({
       'duplicatesRemoved': result.duplicatesRemoved,
       'fontsSubset': result.fontsSubset,
       'imagesRecompressed': result.imagesRecompressed,
+      'pagesRasterized': result.pagesRasterized,
       'steps': [
         for (final step in result.steps)
           {
@@ -62,7 +116,7 @@ String compressionReportToJson(PdfCompressionResult result) => jsonEncode({
     });
 
 PdfCompressionResult compressionResultFromJson(Uint8List bytes, String json) {
-  final values = _envelope(json);
+  final values = _envelope(json, allowLegacy: true);
   final bytesAfter = _field<int>(values, 'bytesAfter');
   if (bytesAfter != bytes.length) {
     throw const FormatException('Compression result length does not match.');
@@ -100,15 +154,19 @@ PdfCompressionResult compressionResultFromJson(Uint8List bytes, String json) {
     duplicatesRemoved: _field<int>(values, 'duplicatesRemoved'),
     fontsSubset: _field<int>(values, 'fontsSubset'),
     imagesRecompressed: _field<int>(values, 'imagesRecompressed'),
+    pagesRasterized: values['pagesRasterized'] == null
+        ? 0
+        : _field<int>(values, 'pagesRasterized'),
     steps: steps,
     warnings: warnings.cast<String>(),
   );
 }
 
-Map<String, dynamic> _envelope(String json) {
+Map<String, dynamic> _envelope(String json, {bool allowLegacy = false}) {
   final values = jsonDecode(json);
   if (values is! Map<String, dynamic> ||
-      values['version'] != compressionWorkerProtocolVersion) {
+      (values['version'] != compressionWorkerProtocolVersion &&
+          !(allowLegacy && values['version'] == 1))) {
     throw const FormatException('Unsupported compression worker protocol.');
   }
   return values;

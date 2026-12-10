@@ -18,6 +18,8 @@ void main() {
         targetDpi: 144.5,
         jpegQuality: 17,
         deflateLevel: 2,
+        rasterizeComplexLineArt: true,
+        lineArtDpi: 600,
         allowInvalidateSignatures: true,
       ),
     ]) {
@@ -30,6 +32,8 @@ void main() {
       expect(result.targetDpi, original.targetDpi);
       expect(result.jpegQuality, original.jpegQuality);
       expect(result.deflateLevel, original.deflateLevel);
+      expect(result.rasterizeComplexLineArt, original.rasterizeComplexLineArt);
+      expect(result.lineArtDpi, original.lineArtDpi);
       expect(
           result.allowInvalidateSignatures, original.allowInvalidateSignatures);
     }
@@ -55,6 +59,7 @@ void main() {
     expect(result.duplicatesRemoved, original.duplicatesRemoved);
     expect(result.fontsSubset, original.fontsSubset);
     expect(result.imagesRecompressed, original.imagesRecompressed);
+    expect(result.pagesRasterized, original.pagesRasterized);
     expect(result.bytesSaved, original.bytesSaved);
     expect(result.ratio, original.ratio);
     expect(result.warnings, original.warnings);
@@ -91,6 +96,28 @@ void main() {
     expect(result.duplicatesRemoved, 0);
     expect(result.fontsSubset, 0);
     expect(result.imagesRecompressed, 0);
+    expect(result.pagesRasterized, 0);
+  });
+
+  test('legacy web-worker reports retain default compression support', () {
+    final oldReport = jsonEncode({
+      'version': 1,
+      'bytesBefore': 1,
+      'bytesAfter': 1,
+      'objectsBefore': 1,
+      'objectsAfter': 1,
+      'streamsDeflated': 0,
+      'compacted': false,
+      'resourcesRemoved': 0,
+      'duplicatesRemoved': 0,
+      'fontsSubset': 0,
+      'imagesRecompressed': 0,
+      'steps': <Object>[],
+      'warnings': <String>[],
+    });
+    final result = compressionResultFromJson(Uint8List(1), oldReport);
+    expect(result.pagesRasterized, 0);
+    expect(result.steps, isEmpty);
   });
 
   test('malformed or mismatched option envelopes fail clearly', () {
@@ -104,6 +131,40 @@ void main() {
       _replace(encoded, 'jpegQuality', 70.5),
     ]) {
       expect(() => compressionOptionsFromJson(json), throwsFormatException);
+    }
+  });
+
+  test('line-art raster manifests preserve order and reject unsafe entries',
+      () {
+    final options = compressionOptionsToJson(
+      const PdfCompressionOptions(rasterizeComplexLineArt: true),
+      lineArtRasters: {
+        3: PdfCompressionRaster(
+          width: 640,
+          height: 480,
+          jpegBytes: Uint8List(0),
+        ),
+      },
+    );
+    expect(compressionRasterManifestFromJson(options).single.page, 3);
+    expect(compressionRasterManifestFromJson(options).single.width, 640);
+    for (final manifest in [
+      [
+        {'page': -1, 'width': 10, 'height': 10}
+      ],
+      [
+        {'page': 0, 'width': 0, 'height': 10}
+      ],
+      [
+        {'page': 0, 'width': 10, 'height': 10},
+        {'page': 0, 'width': 10, 'height': 10}
+      ],
+    ]) {
+      expect(
+        () => compressionOptionsFromJson(
+            _replace(options, 'lineArtRasters', manifest)),
+        throwsFormatException,
+      );
     }
   });
 
@@ -143,6 +204,7 @@ PdfCompressionResult _result() => PdfCompressionResult(
       duplicatesRemoved: 13,
       fontsSubset: 5,
       imagesRecompressed: 3,
+      pagesRasterized: 2,
       steps: [
         for (final kind in PdfCompressionKind.values)
           PdfCompressionStep(

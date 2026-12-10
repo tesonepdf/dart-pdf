@@ -1359,6 +1359,23 @@ class AppLocalizationsFr extends AppLocalizations {
   String get reduceSizeImages => 'Images';
 
   @override
+  String get reduceSizeLineArt => 'Dessin au trait complexe';
+
+  @override
+  String get reduceSizePagesRasterized => 'Pages pixellis?es';
+
+  @override
+  String get reduceSizeRasterizeLineArt =>
+      'Pixelliser les dessins au trait complexes (avec perte)';
+
+  @override
+  String get reduceSizeLineArtHint =>
+      'Les pages vectorielles denses admissibles deviennent des images JPEG ; la recherche de texte et la nettet? ? fort zoom sont perdues. Les pages mixtes sont conserv?es.';
+
+  @override
+  String get reduceSizeLineArtDpi => 'R?solution du dessin au trait';
+
+  @override
   String get reduceSizeDuplicates => 'Objets en double';
 
   @override

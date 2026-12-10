@@ -394,5 +394,10 @@
   "editorMenuFormData": "Form verileri ve yorumlar",
   "paletteTermsReduceFileSize": "sıkıştır;küçült;boyutu azalt;PDF sıkıştır",
   "paletteTermsAddText": "metin ekle;metin yaz;metin kutusu",
-  "paletteTermsSignature": "imzala;imza çiz;el yazısı imza"
+  "paletteTermsSignature": "imzala;imza çiz;el yazısı imza",
+  "reduceSizeLineArt": "Karma??k ?izgi ?izimleri",
+  "reduceSizePagesRasterized": "Pikselle?tirilmi? sayfalar",
+  "reduceSizeRasterizeLineArt": "Karma??k ?izgi ?izimli sayfalar? pikselle?tir (kay?pl?)",
+  "reduceSizeLineArtHint": "Uygun yo?un vekt?r sayfalar? JPEG g?r?nt?lerine d?n???r; metin arama ve y?ksek yak?nla?t?rmadaki keskinlik kaybolur. Karma i?erikli sayfalar korunur.",
+  "reduceSizeLineArtDpi": "?izgi ?izimi ??z?n?rl???"
 }

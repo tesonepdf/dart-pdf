@@ -13,13 +13,18 @@ import 'render_worker.dart' show pdfRenderWorkerScriptUrl;
 PdfCompressionTask startCompressionTask(
   Uint8List bytes,
   PdfCompressionOptions options,
+  Map<int, PdfCompressionRaster> lineArtRasters,
 ) =>
-    _WebCompressionTask(bytes, options);
+    _WebCompressionTask(bytes, options, lineArtRasters);
 
 class _WebCompressionTask extends PdfCompressionTask {
-  _WebCompressionTask(Uint8List bytes, PdfCompressionOptions options)
-      : _bytes = bytes,
-        _options = options {
+  _WebCompressionTask(
+    Uint8List bytes,
+    PdfCompressionOptions options,
+    Map<int, PdfCompressionRaster> lineArtRasters,
+  )   : _bytes = bytes,
+        _options = options,
+        _lineArtRasters = lineArtRasters {
     try {
       final url = pdfRenderWorkerScriptUrl;
       if (url == null || url.isEmpty) {
@@ -49,11 +54,13 @@ class _WebCompressionTask extends PdfCompressionTask {
 
   Uint8List? _bytes;
   final PdfCompressionOptions _options;
+  final Map<int, PdfCompressionRaster> _lineArtRasters;
   final _result = Completer<PdfCompressionResult>();
   web.Worker? _worker;
   Timer? _readyTimeout;
   bool _sent = false;
   bool _hasStarted = false;
+  int _workerProtocolVersion = compressionWorkerProtocolVersion;
 
   @override
   Future<PdfCompressionResult> get result => _result.future;
@@ -69,7 +76,15 @@ class _WebCompressionTask extends PdfCompressionTask {
       if (kind == 'compressionReady' && !_sent) {
         final version =
             (data.getProperty('version'.toJS) as JSNumber?)?.toDartInt;
-        if (version != compressionWorkerProtocolVersion) {
+        if (version == 1 &&
+            _lineArtRasters.isEmpty &&
+            !_options.rasterizeComplexLineArt) {
+          _workerProtocolVersion = 1;
+        } else if (version != compressionWorkerProtocolVersion) {
+          if (version == 1 && _options.rasterizeComplexLineArt) {
+            throw StateError('This PDF compression worker cannot rasterize '
+                'complex line art. Update the app bundle or leave this option off.');
+          }
           throw StateError('The PDF optimisation worker is out of date. '
               'Reload the app and try again.');
         }
@@ -78,14 +93,24 @@ class _WebCompressionTask extends PdfCompressionTask {
         // Transfer our own exact copy: transferring the caller's backing
         // buffer would detach the open document's bytes in a JS build.
         final buffer = Uint8List.fromList(_bytes!).buffer.toJS;
+        final rasterBuffers = <JSArrayBuffer>[
+          for (final raster in _lineArtRasters.values)
+            Uint8List.fromList(raster.jpegBytes).buffer.toJS,
+        ];
         _bytes = null;
+        final transfers = <JSAny>[buffer, ...rasterBuffers];
         _worker!.postMessage(
           JSObject()
             ..setProperty('kind'.toJS, 'compress'.toJS)
             ..setProperty('bytes'.toJS, buffer)
+            ..setProperty('rasters'.toJS, rasterBuffers.toJS)
             ..setProperty(
-                'options'.toJS, compressionOptionsToJson(_options).toJS),
-          <JSAny>[buffer].toJS,
+                'options'.toJS,
+                compressionOptionsToJson(_options,
+                        lineArtRasters: _lineArtRasters,
+                        protocolVersion: _workerProtocolVersion)
+                    .toJS),
+          transfers.toJS,
         );
       } else if (kind == 'compressionStarted') {
         _hasStarted = true;

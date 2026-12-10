@@ -10,6 +10,8 @@ export 'src/blank_document.dart';
 export 'src/cache_store.dart';
 export 'src/comments.dart';
 export 'src/compressor.dart';
+export 'src/compressor_line_art.dart'
+    show PdfCompressionRaster, PdfLineArtAnalysis, analyzeComplexLineArt;
 export 'src/conformance.dart';
 export 'src/content_elements.dart';
 export 'src/content_writer.dart';

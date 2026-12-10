@@ -4,6 +4,7 @@ import 'package:pdf_cos/pdf_cos.dart';
 
 import 'compressor_fonts.dart';
 import 'compressor_images.dart';
+import 'compressor_line_art.dart';
 import 'compressor_resources.dart';
 import 'document.dart';
 import 'signature.dart';
@@ -18,6 +19,8 @@ class PdfCompressionOptions {
     this.targetDpi,
     this.jpegQuality = 85,
     this.deflateLevel = 9,
+    this.rasterizeComplexLineArt = false,
+    this.lineArtDpi = 300,
     this.allowInvalidateSignatures = false,
   });
 
@@ -32,6 +35,13 @@ class PdfCompressionOptions {
   final double? targetDpi;
   final int jpegQuality;
   final int deflateLevel;
+
+  /// Rasterizes only pages whose content is a large, simple vector line
+  /// drawing. Rendering is supplied by the host; the default is lossless.
+  final bool rasterizeComplexLineArt;
+
+  /// Resolution used by hosts when rendering eligible line-art pages.
+  final int lineArtDpi;
 
   /// A full rewrite invalidates existing signatures. Hosts must obtain an
   /// explicit choice before enabling this for a signed document.
@@ -59,7 +69,14 @@ enum PdfCompressionPreset {
       };
 }
 
-enum PdfCompressionKind { structure, resources, fonts, images, duplicates }
+enum PdfCompressionKind {
+  structure,
+  resources,
+  fonts,
+  images,
+  lineArt,
+  duplicates
+}
 
 /// Exact sequential file-size accounting, including writer overhead.
 class PdfCompressionStep {
@@ -78,6 +95,7 @@ class PdfCompressionStep {
         PdfCompressionKind.resources => 'Unused resources',
         PdfCompressionKind.fonts => 'Font subsetting',
         PdfCompressionKind.images => 'Image optimisation',
+        PdfCompressionKind.lineArt => 'Line-art rasterisation',
         PdfCompressionKind.duplicates => 'Duplicate resources',
       };
 }
@@ -96,6 +114,7 @@ class PdfCompressionResult {
     this.duplicatesRemoved = 0,
     this.fontsSubset = 0,
     this.imagesRecompressed = 0,
+    this.pagesRasterized = 0,
     this.steps = const [],
     this.warnings = const [],
   });
@@ -111,6 +130,7 @@ class PdfCompressionResult {
   final int duplicatesRemoved;
   final int fontsSubset;
   final int imagesRecompressed;
+  final int pagesRasterized;
 
   /// Empty when no smaller file was found. Otherwise these savings sum to
   /// [bytesSaved]. Structural framing can cost bytes on very small inputs.
@@ -125,10 +145,12 @@ class PdfCompressionResult {
 
 /// Produces a standalone optimised copy without mutating the source graph.
 ///
-/// The default passes preserve appearance. Lossy image processing is enabled
-/// only with [PdfCompressionOptions.targetDpi]. The rewrite drops unreachable
-/// objects and incremental history, uses PDF 1.7 object/xref streams and never
-/// returns a larger file. Encryption and partial source buffers are refused.
+/// The default passes preserve source images and vector content. Lossy image
+/// processing is enabled only with [PdfCompressionOptions.targetDpi] or
+/// [PdfCompressionOptions.rasterizeComplexLineArt]. The rewrite drops
+/// unreachable objects and incremental history, uses PDF 1.7 object/xref
+/// streams and never returns a larger file. Encryption and partial source
+/// buffers are refused.
 ///
 /// This synchronous, pure-Dart API also runs on the web. Native Flutter hosts
 /// should dispatch it through `compute` or an isolate for large documents;
@@ -141,9 +163,14 @@ class PdfCompressor {
   static PdfCompressionResult optimize(
     PdfDocument document, {
     PdfCompressionOptions options = const PdfCompressionOptions(),
+    Map<int, PdfCompressionRaster> lineArtRasters = const {},
   }) {
     RangeError.checkValueInInterval(options.deflateLevel, 0, 9, 'deflateLevel');
     RangeError.checkValueInInterval(options.jpegQuality, 1, 100, 'jpegQuality');
+    if (options.rasterizeComplexLineArt) {
+      RangeError.checkValueInInterval(
+          options.lineArtDpi, 36, 1200, 'lineArtDpi');
+    }
     final dpi = options.targetDpi;
     if (dpi != null && (!dpi.isFinite || dpi <= 0 || dpi > 2400)) {
       throw ArgumentError.value(dpi, 'targetDpi', 'must be in (0, 2400]');
@@ -210,6 +237,7 @@ class PdfCompressor {
     var resources = 0;
     var fonts = 0;
     var images = 0;
+    var lineArt = 0;
     var duplicates = 0;
     if (options.removeUnusedResources) {
       final result = prunePdfResources(working);
@@ -234,6 +262,28 @@ class PdfCompressor {
       if (finishPass(PdfCompressionKind.images,
           changed: result.imagesRecompressed > 0)) {
         images = result.imagesRecompressed;
+      }
+    }
+    if (options.rasterizeComplexLineArt) {
+      final analysis = analyzeComplexLineArt(working);
+      warnings.addAll(analysis.warnings);
+      if (analysis.pageIndices.isEmpty && analysis.warnings.isEmpty) {
+        warnings.add('No pages met the conservative complex line-art '
+            'rasterisation criteria.');
+      }
+      final result = rasterizeComplexLineArt(
+        working,
+        analysis,
+        lineArtRasters,
+      );
+      warnings.addAll(result.warnings);
+      final accepted = finishPass(PdfCompressionKind.lineArt,
+          changed: result.pagesRasterized > 0);
+      if (accepted) {
+        lineArt = result.pagesRasterized;
+      } else if (result.pagesRasterized > 0) {
+        warnings.add('Line-art rasterisation did not reduce the file size; '
+            'the original page content was kept.');
       }
     }
     if (options.deduplicate) {
@@ -263,6 +313,7 @@ class PdfCompressor {
       resourcesRemoved: smaller ? resources : 0,
       fontsSubset: smaller ? fonts : 0,
       imagesRecompressed: smaller ? images : 0,
+      pagesRasterized: smaller ? lineArt : 0,
       duplicatesRemoved: smaller ? duplicates : 0,
       steps: smaller ? List.unmodifiable(steps) : const [],
       warnings: List.unmodifiable(warnings.toSet()),

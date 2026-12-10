@@ -3,7 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_ar.dart';
@@ -96,7 +96,8 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegates.
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -104,7 +105,9 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
     delegate,
-    ...GlobalMaterialLocalizations.delegates,
+    GlobalMaterialLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
   ];
 
   /// A list of this localizations delegate's supported locales.
@@ -2196,6 +2199,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Images'**
   String get reduceSizeImages;
+
+  /// Report category for optional page rasterization.
+  ///
+  /// In en, this message translates to:
+  /// **'Complex line art'**
+  String get reduceSizeLineArt;
+
+  /// Count of eligible pages converted to raster images.
+  ///
+  /// In en, this message translates to:
+  /// **'Pages rasterized'**
+  String get reduceSizePagesRasterized;
+
+  /// Explicit opt-in to rasterizing eligible vector-only pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Rasterize complex line-art pages (lossy)'**
+  String get reduceSizeRasterizeLineArt;
+
+  /// Warning about the consequences and conservative eligibility for line-art rasterization.
+  ///
+  /// In en, this message translates to:
+  /// **'Eligible dense vector pages become JPEG images; text search and sharpness at high zoom are lost. Mixed-content pages are preserved.'**
+  String get reduceSizeLineArtHint;
+
+  /// Resolution used when rasterizing an eligible line-art page.
+  ///
+  /// In en, this message translates to:
+  /// **'Line-art resolution'**
+  String get reduceSizeLineArtDpi;
 
   /// Report category for identical-object sharing.
   ///

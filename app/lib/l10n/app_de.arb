@@ -394,5 +394,10 @@
   "editorMenuFormData": "Formulardaten und Kommentare",
   "paletteTermsReduceFileSize": "komprimieren;verkleinern;kleiner machen;PDF komprimieren",
   "paletteTermsAddText": "Text hinzufügen;Text eingeben;Textfeld",
-  "paletteTermsSignature": "unterschreiben;Unterschrift zeichnen;handschriftliche Unterschrift"
+  "paletteTermsSignature": "unterschreiben;Unterschrift zeichnen;handschriftliche Unterschrift",
+  "reduceSizeLineArt": "Komplexe Strichzeichnungen",
+  "reduceSizePagesRasterized": "Rasterisierte Seiten",
+  "reduceSizeRasterizeLineArt": "Komplexe Strichzeichnungen rastern (verlustbehaftet)",
+  "reduceSizeLineArtHint": "Geeignete dichte Vektorseiten werden zu JPEG-Bildern; Textsuche und Sch?rfe bei starker Vergr??erung gehen verloren. Seiten mit gemischtem Inhalt bleiben unver?ndert.",
+  "reduceSizeLineArtDpi": "Aufl?sung der Strichzeichnungen"
 }

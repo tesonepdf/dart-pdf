@@ -4,6 +4,7 @@
 //   test/compression_worker_test.dart
 // Delete the generated lib/src/sparse_test_worker.js after the run.
 import 'dart:async';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:dart_pdf_editor/compression_worker.dart';
@@ -11,6 +12,7 @@ import 'package:dart_pdf_editor/dart_pdf_editor.dart'
     show pdfRenderWorkerScriptUrl;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as image;
 import 'package:pdf_cos/pdf_cos.dart';
 import 'package:pdf_document/pdf_document.dart';
 
@@ -131,6 +133,7 @@ void main() {
       expect(actual.duplicatesRemoved, expected.duplicatesRemoved);
       expect(actual.fontsSubset, expected.fontsSubset);
       expect(actual.imagesRecompressed, expected.imagesRecompressed);
+      expect(actual.pagesRasterized, expected.pagesRasterized);
       expect(actual.warnings, expected.warnings);
       expect(actual.steps.map((s) => (s.kind, s.bytesBefore, s.bytesAfter)),
           expected.steps.map((s) => (s.kind, s.bytesBefore, s.bytesAfter)));
@@ -151,6 +154,51 @@ void main() {
         expect(actual.duplicatesRemoved, 0);
         expect(actual.fontsSubset, 0);
       }
+
+      test('line-art rasters cross the worker boundary with their report',
+          () async {
+        final bytes = _complexLineArtCompressionPdf();
+        final jpegPixels = Uint8List(64 * 64 * 3)
+          ..fillRange(0, 64 * 64 * 3, 255);
+        final raster = PdfCompressionRaster(
+          width: 64,
+          height: 64,
+          jpegBytes: image.encodeJpg(
+            image.Image.fromBytes(
+              width: 64,
+              height: 64,
+              bytes: jpegPixels.buffer,
+              numChannels: 3,
+            ),
+            quality: 90,
+          ),
+        );
+        const options = PdfCompressionOptions(
+          recompressStreams: false,
+          removeUnusedResources: false,
+          deduplicate: false,
+          subsetFonts: false,
+          rasterizeComplexLineArt: true,
+        );
+        final expected = PdfCompressor.optimize(
+          PdfDocument.open(bytes),
+          options: options,
+          lineArtRasters: {0: raster},
+        );
+        final task = PdfCompressionTask.start(
+          bytes,
+          options: options,
+          lineArtRasters: {0: raster},
+        );
+        addTearDown(task.cancel);
+        final actual = await task.result;
+
+        expect(actual.bytes, expected.bytes);
+        expect(actual.pagesRasterized, 1);
+        expect(actual.pagesRasterized, expected.pagesRasterized);
+        expect(actual.steps.map((step) => step.kind),
+            contains(PdfCompressionKind.lineArt));
+      });
     });
   }
 
@@ -206,6 +254,43 @@ Uint8List _compressionPdf({int payloadLength = 32 * 1024}) {
   for (var i = 0; i < payload.length; i++) {
     payload[i] = 32 + (i % 95);
   }
+
+  Uint8List _complexLineArtCompressionPdf() {
+    final random = Random(632);
+    final content = StringBuffer();
+    for (var i = 0; i < 12000; i++) {
+      content.writeln('${random.nextInt(100000)} ${random.nextInt(100000)} m '
+          '${random.nextInt(100000)} ${random.nextInt(100000)} l S');
+    }
+    final builder = CosDocumentBuilder();
+    final pages = CosDictionary({'Type': const CosName('Pages')});
+    final pagesRef = builder.add(pages);
+    final page = builder.add(CosDictionary({
+      'Type': const CosName('Page'),
+      'Parent': pagesRef,
+      'MediaBox': CosArray([
+        const CosInteger(0),
+        const CosInteger(0),
+        const CosInteger(612),
+        const CosInteger(792),
+      ]),
+      'Resources': CosDictionary(),
+      'Contents': builder.add(CosStream(
+        CosDictionary(),
+        Uint8List.fromList(content.toString().codeUnits),
+      )),
+    }));
+    pages
+      ..['Kids'] = CosArray([page])
+      ..['Count'] = const CosInteger(1);
+    return builder.build(
+      root: builder.add(CosDictionary({
+        'Type': const CosName('Catalog'),
+        'Pages': pagesRef,
+      })),
+    );
+  }
+
   final page = builder.add(CosDictionary({
     'Type': const CosName('Page'),
     'Parent': pagesRef,

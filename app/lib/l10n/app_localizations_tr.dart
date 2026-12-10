@@ -1337,6 +1337,23 @@ class AppLocalizationsTr extends AppLocalizations {
   String get reduceSizeImages => 'Görüntüler';
 
   @override
+  String get reduceSizeLineArt => 'Karma??k ?izgi ?izimleri';
+
+  @override
+  String get reduceSizePagesRasterized => 'Pikselle?tirilmi? sayfalar';
+
+  @override
+  String get reduceSizeRasterizeLineArt =>
+      'Karma??k ?izgi ?izimli sayfalar? pikselle?tir (kay?pl?)';
+
+  @override
+  String get reduceSizeLineArtHint =>
+      'Uygun yo?un vekt?r sayfalar? JPEG g?r?nt?lerine d?n???r; metin arama ve y?ksek yak?nla?t?rmadaki keskinlik kaybolur. Karma i?erikli sayfalar korunur.';
+
+  @override
+  String get reduceSizeLineArtDpi => '?izgi ?izimi ??z?n?rl???';
+
+  @override
   String get reduceSizeDuplicates => 'Yinelenen nesneler';
 
   @override

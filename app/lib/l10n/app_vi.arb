@@ -394,5 +394,10 @@
   "editorMenuFormData": "Dữ liệu biểu mẫu và nhận xét",
   "paletteTermsReduceFileSize": "nén;thu nhỏ;giảm kích thước;nén PDF",
   "paletteTermsAddText": "thêm văn bản;nhập văn bản;hộp văn bản",
-  "paletteTermsSignature": "ký;vẽ chữ ký;chữ ký viết tay"
+  "paletteTermsSignature": "ký;vẽ chữ ký;chữ ký viết tay",
+  "reduceSizeLineArt": "N?t v? ph?c t?p",
+  "reduceSizePagesRasterized": "Trang ?? raster h?a",
+  "reduceSizeRasterizeLineArt": "Raster h?a trang n?t v? ph?c t?p (c? m?t d? li?u)",
+  "reduceSizeLineArtHint": "C?c trang vector d?y ??c ?? ?i?u ki?n s? th?nh ?nh JPEG; t?m ki?m v?n b?n v? ?? s?c n?t khi ph?ng to b? m?t. Trang c? n?i dung h?n h?p ???c gi? nguy?n.",
+  "reduceSizeLineArtDpi": "?? ph?n gi?i n?t v?"
 }

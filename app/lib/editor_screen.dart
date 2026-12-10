@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:dart_pdf_editor/dart_pdf_editor.dart';
+import 'package:dart_pdf_tabs/dart_pdf_tabs.dart';
 import 'package:dart_pdf_printing/dart_pdf_printing.dart';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart' show XFile;
@@ -45,7 +46,6 @@ import 'devtools_panel.dart';
 import 'digital_signature.dart';
 import 'doc_scan.dart';
 import 'document_tab.dart';
-import 'document_tabs.dart' show compareTabTitles;
 import 'escl_scan.dart';
 import 'file_io.dart';
 import 'image_clipboard.dart';
@@ -60,7 +60,6 @@ import 'incoming_file.dart';
 import 'keyless_identity_cache.dart';
 import 'keyless_signing.dart';
 import 'l10n/app_l10n.dart';
-import 'middle_ellipsis_text.dart';
 import 'new_document.dart';
 import 'ocr.dart';
 import 'ocr_jobs.dart' show ocrStableKey;
@@ -116,25 +115,10 @@ import 'whats_new.dart';
 import 'window_support.dart';
 import 'native_window_drop_target.dart';
 
-/// Height of the AppBar's browser-style tab strip.
-const double _tabStripHeight = 42;
-
-/// Chrome-style tab sizing: tabs share the strip equally, growing no wider
-/// than [_tabMaxWidth] and shrinking no narrower than [_tabMinWidth] before
-/// the strip starts to scroll.
-const double _tabMaxWidth = 240;
-const double _tabMinWidth = 56;
-
-/// Below this per-tab width the close button is hidden on inactive tabs (as in
-/// Chrome) so the label still has room; the active tab always keeps its close.
-const double _tabCloseHideWidth = 100;
-
-/// How long the tabs take to grow back after the pointer leaves the strip
-/// following a close (the width-hold release animation).
-const Duration _tabResizeDuration = Duration(milliseconds: 150);
-
+/// Width reserved for the app menu at the leading edge of the app bar.
 const double _appMenuLeadingWidth = 60;
 const double _appMenuIconSize = 24;
+
 /// Larghezza sotto la quale l'app usa il layout "telefono" (intestazione a
 /// due righe, pannello strumenti a tendina, menu a gruppi). Sul web e' 1100
 /// px, cosi' una finestra Windows stretta ha lo stesso layout di Android e la
@@ -144,6 +128,24 @@ const double _appCompactWidth = kIsWeb ? 1100 : pdfShellCompactWidth;
 const double _compactAppMenuItemHeight = 36;
 const double _compactRecentMenuItemHeight = 48;
 const int _maxRecentMenuItems = 8;
+
+DocumentTabsLabels _documentTabsLabels(BuildContext context) {
+  final l10n = appL10n(context);
+  return DocumentTabsLabels(
+    tabs: l10n.editorTabs,
+    untitled: l10n.editorUntitled,
+    closeTab: l10n.editorCloseTab,
+    openTab: l10n.editorOpenPdfNewTab,
+    viewAllTabs: l10n.editorViewAllTabs,
+    selectTabs: l10n.editorSelectTabs,
+    closeSelectedTabs: l10n.editorCloseSelectedTabs,
+    searchTabs: l10n.editorSearchTabs,
+    clearTabSearch: l10n.editorClearTabSearch,
+    noMatchingTabs: l10n.editorNoMatchingTabs,
+    openCount: l10n.editorTabsOpenCount,
+  );
+}
+
 const Duration _tabHoverPreviewDelay = Duration(milliseconds: 400);
 const double _tabHoverPreviewWidth = 240;
 const double _tabHoverPreviewHeight = 300;
@@ -547,17 +549,6 @@ class _EditorScreenState extends State<EditorScreen>
   /// opening. Only the tab active when restore finishes materializes.
   bool _restoringSession = false;
 
-  /// How many tabs at the head of [_tabs] were put there by startup restore
-  /// (recovered unsaved work, then the last session's documents).
-  ///
-  /// Restore races the OS file-open that launched the app: on macOS the file
-  /// arrives on the warm `openFile` stream whenever the runner finishes
-  /// building its payload, which can land before, during, or after the store
-  /// read. Restored tabs therefore slot in at this index rather than at the
-  /// end, so the document the user actually double-clicked stays last in the
-  /// strip - and keeps focus (see [_addTab]).
-  int _restoredTabs = 0;
-
   /// The update checker, owned here unless the host injected one.
   late final UpdateService _updates = widget.updateService ??
       UpdateService(
@@ -591,9 +582,12 @@ class _EditorScreenState extends State<EditorScreen>
   /// insertion marker says everything, so the full-window hint steps aside.
   bool _draggingOverThumbnails = false;
 
-  final List<DocumentTab> _tabs = [];
+  final DocumentTabs<DocumentTab> _tabSet = DocumentTabs<DocumentTab>();
+  List<DocumentTab> get _tabs => _tabSet.tabs;
   final Set<DocumentTab> _savingTabs = {};
-  int _activeIndex = 0;
+  int get _activeIndex => _tabSet.activeIndex;
+  set _activeIndex(int index) => _tabSet.activate(index);
+  int get _restoredTabs => _tabSet.restoredCount;
   // The tab strip's context, for its on-screen geometry. Not a GlobalKey:
   // the strip lives in the app bar, which an editable document draws inside
   // the editor (one header) and any other tab in the Scaffold - switching
@@ -606,29 +600,13 @@ class _EditorScreenState extends State<EditorScreen>
         return child;
       });
 
-  final _tabScrollController = ScrollController();
+  final _tabStripController = DocumentTabStripController();
   TabDragCoordinator? _registeredTabDragCoordinator;
   int? _nativeWindowHandle;
   OverlayEntry? _destinationTabDragOverlay;
   TabDragPreview? _destinationTabDragPreview;
   final Map<DocumentTab, String> _nativeTabDragTokens = Map.identity();
   int _nextNativeTabDragToken = 0;
-
-  /// Whether the pointer is currently hovering the desktop tab strip. While it
-  /// is, closing a tab pins the remaining tabs' width (see [_heldTabWidth]) so
-  /// the close buttons stay under the cursor for a rapid close streak.
-  bool _tabStripHovered = false;
-
-  /// The most recent natural (unheld) per-tab width computed during the tab
-  /// strip layout, captured so a close can pin to it.
-  double _lastNaturalTabWidth = 0;
-  double _lastRenderedTabWidth = 0;
-  double _lastRenderedTabsWidth = 0;
-
-  /// When non-null, the tabs render at this fixed width instead of growing to
-  /// fill the freed space. Set on close while the strip is hovered and released
-  /// (animating back to the natural width) once the pointer leaves the strip.
-  double? _heldTabWidth;
 
   /// Whether the developer tools panel is open (F12). Over an editable
   /// document on a wide window it is one of the editor's dock panels
@@ -639,8 +617,7 @@ class _EditorScreenState extends State<EditorScreen>
   /// True while the command palette is up, so ⌘K can't stack copies.
   bool _paletteOpen = false;
 
-  DocumentTab? get _active =>
-      _tabs.isEmpty ? null : _tabs[_activeIndex.clamp(0, _tabs.length - 1)];
+  DocumentTab? get _active => _tabSet.active;
 
   /// Whole-app read-only toggle: swaps [PdfEditorView] for [PdfReader].
   bool _readOnlyChoice = false;
@@ -652,8 +629,7 @@ class _EditorScreenState extends State<EditorScreen>
 
   /// Read-only when the user chose it, or while automatic OCR is still
   /// analysing the shown document: the tools unlock when the text layer lands.
-  bool get _readOnly =>
-      _readOnlyChoice || (_active?.autoOcrRunning ?? false);
+  bool get _readOnly => _readOnlyChoice || (_active?.autoOcrRunning ?? false);
   set _readOnly(bool value) => _readOnlyChoice = value;
   bool _digitallySigning = false;
 
@@ -1079,7 +1055,7 @@ class _EditorScreenState extends State<EditorScreen>
       ..unregister(this)
       ..pages.unregister(this);
     _removeDestinationTabDragOverlay();
-    _tabScrollController.dispose();
+    _tabStripController.dispose();
     _windowCloseCoordinator?.unregister(_windowCloseOwner);
     // Torn down without the user closing it (the app is exiting): its
     // documents stay in the session for the next launch.
@@ -1100,9 +1076,7 @@ class _EditorScreenState extends State<EditorScreen>
     _autosave.dispose();
     _history.dispose();
     unawaited(ReadAloud.instance.stop());
-    for (final tab in _tabs) {
-      tab.dispose();
-    }
+    _tabSet.dispose();
     _recents.dispose();
     if (widget.recentThumbnails == null) _recentThumbnails.dispose();
     _viewMode.dispose();
@@ -1260,7 +1234,8 @@ class _EditorScreenState extends State<EditorScreen>
         final key = documents[wanted].readPath;
         final at = key == null
             ? -1
-            : _tabs.indexWhere((t) => t.originPath == key || t.cachePath == key);
+            : _tabs
+                .indexWhere((t) => t.originPath == key || t.cachePath == key);
         if (at >= 0 && mounted) setState(() => _activeIndex = at);
       }
       // Let the tab left active materialize now that restore is done.
@@ -1295,11 +1270,10 @@ class _EditorScreenState extends State<EditorScreen>
   Future<void> _reopenSessionDocuments(List<SessionDocument> documents,
       {int? eagerIndex}) async {
     if (!mounted) return;
-    final eager = (eagerIndex != null &&
-            eagerIndex >= 0 &&
-            eagerIndex < documents.length)
-        ? eagerIndex
-        : documents.length - 1;
+    final eager =
+        (eagerIndex != null && eagerIndex >= 0 && eagerIndex < documents.length)
+            ? eagerIndex
+            : documents.length - 1;
     // Suppress lazy materialization while restoring: each tab is briefly the
     // active one as it is added, and we don't want every restored file to
     // start opening. Only the tab left active when restore finishes should
@@ -1329,8 +1303,7 @@ class _EditorScreenState extends State<EditorScreen>
 
   /// Letture dei documenti ripristinati che aspettano il secondo piano, con il
   /// titolo per avvisare se il file non c'e' piu'.
-  final List<MapEntry<String, Future<bool> Function()>> _backgroundRestore =
-      [];
+  final List<MapEntry<String, Future<bool> Function()>> _backgroundRestore = [];
 
   /// Quante schede ripristinate si aprono in anticipo, oltre a quella che si
   /// vede. Le altre restano rimandate fino a quando le si guarda.
@@ -1669,9 +1642,7 @@ class _EditorScreenState extends State<EditorScreen>
   /// Con [background] la scheda va in fondo senza prendere il posto di quella
   /// aperta (vedi [_addTab]). Restituisce la scheda creata.
   DocumentTab _openBytes(Uint8List bytes, String title,
-      {String? originPath,
-      String? originBookmark,
-      bool background = false}) {
+      {String? originPath, String? originBookmark, bool background = false}) {
     Uint8List? photo;
     if (!looksLikePdf(bytes)) {
       photo = bytes;
@@ -1732,9 +1703,8 @@ class _EditorScreenState extends State<EditorScreen>
       final tab = _tabFromHandoff(handoff);
       final index = insertionIndex.clamp(0, _tabs.length).toInt();
       setState(() {
-        _heldTabWidth = null;
-        _tabs.insert(index, tab);
-        _activeIndex = index;
+        _tabStripController.clearWidthHold();
+        _tabSet.insert(index, tab);
       });
       _recents.add(
         title: handoff.title,
@@ -1808,7 +1778,9 @@ class _EditorScreenState extends State<EditorScreen>
     if (!stripRect.contains(localPoint)) return null;
     if (_tabs.isEmpty) return 0;
 
-    if (_lastRenderedTabWidth <= 0 || _lastRenderedTabsWidth <= 0) {
+    final tabWidth = _tabStripController.lastRenderedTabWidth;
+    final tabsWidth = _tabStripController.lastRenderedTabsWidth;
+    if (tabWidth <= 0 || tabsWidth <= 0) {
       return _tabs.length;
     }
     final rtl = Directionality.of(context) == TextDirection.rtl;
@@ -1820,21 +1792,21 @@ class _EditorScreenState extends State<EditorScreen>
     final visibleOffset =
         rtl ? stripRect.right - localPoint.dx : localPoint.dx - stripRect.left;
     if (visibleOffset < 0) return 0;
-    if (visibleOffset > _lastRenderedTabsWidth) return _tabs.length;
-    final scrollOffset =
-        _tabScrollController.hasClients ? _tabScrollController.offset : 0.0;
+    if (visibleOffset > tabsWidth) return _tabs.length;
+    final scroll = _tabStripController.scrollController;
+    final scrollOffset = scroll.hasClients ? scroll.offset : 0.0;
     const listPadding = 4.0;
     var contentOffset = visibleOffset + scrollOffset - listPadding;
     final externalGap = _externalTabDragGap;
     if (externalGap != null) {
-      final gapStart = externalGap * _lastRenderedTabWidth;
-      final gapEnd = gapStart + _lastRenderedTabWidth;
+      final gapStart = externalGap * tabWidth;
+      final gapEnd = gapStart + tabWidth;
       if (contentOffset >= gapStart && contentOffset <= gapEnd) {
         return externalGap;
       }
-      if (contentOffset > gapEnd) contentOffset -= _lastRenderedTabWidth;
+      if (contentOffset > gapEnd) contentOffset -= tabWidth;
     }
-    return ((contentOffset / _lastRenderedTabWidth) + 0.5)
+    return ((contentOffset / tabWidth) + 0.5)
         .floor()
         .clamp(0, _tabs.length)
         .toInt();
@@ -1886,39 +1858,16 @@ class _EditorScreenState extends State<EditorScreen>
   /// at the end and stays the one on screen, whichever order the two
   /// asynchronous sources happen to resolve in.
   void _addTab(DocumentTab tab,
-      {bool restored = false,
-      String? createdKind,
-      bool background = false}) {
+      {bool restored = false, String? createdKind, bool background = false}) {
     if (!tab.isLoading) _logOpened(tab, restored: restored);
     if (createdKind != null) {
       unawaited(CreatedStore.instance.add(kind: createdKind, title: tab.title));
     }
     setState(() {
-      // A new tab shrinks the others to fit; drop any close-streak width hold.
-      _heldTabWidth = null;
-      if (!restored) {
-        _tabs.add(tab);
-        // Un lavoro finito da solo (OCR ripreso all'avvio) si aggiunge in
-        // fondo senza togliere dallo schermo il file che l'utente ha aperto.
-        if (!background || _tabs.length == 1) _activeIndex = _tabs.length - 1;
-        return;
-      }
-      final at = _restoredTabs.clamp(0, _tabs.length);
-      // Anything at or past the restored block was opened explicitly this
-      // launch; if one of those is active it stays active, just shifted along.
-      final userTabActive = _tabs.isNotEmpty && _activeIndex >= at;
-      _tabs.insert(at, tab);
-      _restoredTabs = at + 1;
-      _activeIndex = userTabActive ? _activeIndex + 1 : at;
+      _tabStripController.clearWidthHold();
+      _tabSet.add(tab, restored: restored, activate: !background);
     });
     unawaited(_persistSession());
-  }
-
-  /// Releases the close-streak width hold, letting the tabs animate back out to
-  /// fill the strip. Called when the pointer leaves the tab strip.
-  void _releaseTabWidthHold() {
-    if (_heldTabWidth == null) return;
-    setState(() => _heldTabWidth = null);
   }
 
   DocumentTab _openLoading(String title,
@@ -1962,13 +1911,10 @@ class _EditorScreenState extends State<EditorScreen>
     // the active tab already, and when it isn't - a session restore finishing
     // behind the file the OS launched us with - stealing focus here would undo
     // the ordering _addTab just got right.
-    setState(() {
-      replacement.lastModified = _tabs[index].lastModified;
-      replacement.originUri ??= loading.originUri;
-      _tabs[index] = replacement;
-    });
+    replacement.lastModified = _tabs[index].lastModified;
+    replacement.originUri ??= loading.originUri;
+    setState(() => _tabSet.replace(loading, replacement));
     _logOpened(replacement);
-    loading.dispose();
     unawaited(_persistSession());
     return true;
   }
@@ -2140,13 +2086,10 @@ class _EditorScreenState extends State<EditorScreen>
         originBookmark: tab.originBookmark,
         cachePath: tab.cachePath,
       )..originUri = tab.originUri;
-      setState(() {
-        built.lastModified = _tabs[index].lastModified;
-        _tabs[index] = built;
-      });
+      built.lastModified = _tabs[index].lastModified;
+      setState(() => _tabSet.replace(tab, built));
       AppDevTools.instance.addLog(
           'open-trace: materialized deferred "${tab.title}" — session ready');
-      tab.dispose();
       unawaited(_persistSession());
     });
   }
@@ -2525,11 +2468,11 @@ class _EditorScreenState extends State<EditorScreen>
         if (!mounted) return;
         final index = _tabs.indexOf(preview);
         if (index == -1) return;
-        setState(() => _tabs[index] = DocumentTab.error(
-              title: preview.title,
-              error: _openFailureDetail(preview.title, error2),
-            ));
-        preview.dispose();
+        final replacement = DocumentTab.error(
+          title: preview.title,
+          error: _openFailureDetail(preview.title, error2),
+        );
+        setState(() => _tabSet.replace(preview, replacement));
       }
     }
   }
@@ -2548,10 +2491,8 @@ class _EditorScreenState extends State<EditorScreen>
       originBookmark: preview.originBookmark,
       cachePath: preview.cachePath,
     )..originUri = preview.originUri;
-    setState(() {
-      built.lastModified = _tabs[index].lastModified;
-      _tabs[index] = built;
-    });
+    built.lastModified = _tabs[index].lastModified;
+    setState(() => _tabSet.replace(preview, built));
     // A mobile progressive open (#364) has no reopenable origin - the reference
     // token dies with the pick - so snapshot the now-complete bytes into the
     // app's private store, behind the first paint, so Recent/restore reopen
@@ -2563,10 +2504,6 @@ class _EditorScreenState extends State<EditorScreen>
         canCacheRecentPdfs) {
       unawaited(_snapshotOpenedDocument(built, bytes));
     }
-    // Dispose the preview's live viewer only after this frame swaps the
-    // read-only PdfReader out of the tree - disposing its controller while the
-    // widget is still mounted would fault its in-flight render.
-    WidgetsBinding.instance.addPostFrameCallback((_) => preview.dispose());
     unawaited(_persistSession());
     return true;
   }
@@ -2778,8 +2715,7 @@ class _EditorScreenState extends State<EditorScreen>
           (defer ? null : await probeMobileSeekable(pick.token));
       if (!mounted) return;
       if (!_tabs.contains(loading)) continue;
-      final progressive =
-          !defer &&
+      final progressive = !defer &&
           seekable == true &&
           !isImageFileName(pick.name) &&
           !isOfficeFileName(pick.name);
@@ -3130,7 +3066,8 @@ class _EditorScreenState extends State<EditorScreen>
       final real = sizeId.isEmpty ? null : sizeId;
       var photos = <UprightPhoto>[];
       var unreadable = 0;
-      final raws = shared ?? [for (final file in picked) await file.readAsBytes()];
+      final raws =
+          shared ?? [for (final file in picked) await file.readAsBytes()];
       for (final raw in raws) {
         if (looksLikePdf(raw)) continue;
         try {
@@ -3324,9 +3261,10 @@ class _EditorScreenState extends State<EditorScreen>
     _readOnly = false;
     // Senza .md nel nome (WhatsApp dà "DOC-...-WA0000") si usa il primo titolo.
     final heading = result.title;
-    final title = !isMarkdownFileName(name) && heading != null && heading.isNotEmpty
-        ? '${heading.length > 60 ? heading.substring(0, 60) : heading}.pdf'
-        : markdownTitle(name);
+    final title =
+        !isMarkdownFileName(name) && heading != null && heading.isNotEmpty
+            ? '${heading.length > 60 ? heading.substring(0, 60) : heading}.pdf'
+            : markdownTitle(name);
     _addTab(
         DocumentTab.document(
           title: title,
@@ -3539,7 +3477,8 @@ class _EditorScreenState extends State<EditorScreen>
   Future<void> _openIncoming(IncomingFile file) async {
     final incomingBytes = file.bytes;
     if (incomingBytes != null
-        ? (isMarkdownFileName(file.name) || looksLikeMarkdownText(incomingBytes))
+        ? (isMarkdownFileName(file.name) ||
+            looksLikeMarkdownText(incomingBytes))
         : (file.path != null && isMarkdownFileName(file.name))) {
       await _openIncomingMarkdown(file);
       return;
@@ -3556,13 +3495,7 @@ class _EditorScreenState extends State<EditorScreen>
         final bookmarkChanged =
             file.bookmark != null && file.bookmark != tab.originBookmark;
         if (file.bookmark != null) tab.originBookmark = file.bookmark;
-        setState(() {
-          if (move) {
-            _restoredTabs--;
-            _tabs.add(_tabs.removeAt(existing));
-          }
-          _activeIndex = move ? _tabs.length - 1 : existing;
-        });
+        setState(() => _tabSet.focusOpened(tab, moveRestoredToEnd: true));
         if (move || bookmarkChanged) unawaited(_persistSession());
         await _recents.add(
           title: tab.title,
@@ -4171,12 +4104,11 @@ class _EditorScreenState extends State<EditorScreen>
       final other = await pickPdfBytes(l10n.fileTypePdf);
       if (other == null) return;
       setState(() {
-        _tabs.add(DocumentTab.comparison(
+        _tabSet.add(DocumentTab.comparison(
           title: l10n.editorCompareTitle(tab!.title),
           before: current,
           after: other,
         ));
-        _activeIndex = _tabs.length - 1;
       });
     } catch (e) {
       _openError(l10n.editorCompareFailedTitle,
@@ -4439,37 +4371,8 @@ class _EditorScreenState extends State<EditorScreen>
   /// Removes tabs after their contents have either been discarded or handed
   /// safely to another window.
   void _removeTabs(List<DocumentTab> targets) {
-    final active = _active;
-    // Chrome-style width hold: while the cursor is over the strip, keep the
-    // surviving tabs at their current width so the next close button lands
-    // under the cursor. `??=` preserves the width from the first close of a
-    // streak; it's released when the pointer leaves the strip.
-    if (_tabStripHovered && _lastNaturalTabWidth > 0) {
-      _heldTabWidth ??= _lastNaturalTabWidth;
-    }
-    setState(() {
-      for (final tab in targets) {
-        final index = _tabs.indexOf(tab);
-        if (index == -1) continue;
-        // Keep the restored-block count honest: a session document whose file
-        // has vanished drops its placeholder mid-restore.
-        if (index < _restoredTabs) _restoredTabs--;
-        _tabs.removeAt(index);
-      }
-      // Keep the previously active document active when it survived.
-      final keep = active == null ? -1 : _tabs.indexOf(active);
-      if (keep >= 0) {
-        _activeIndex = keep;
-      } else {
-        if (_activeIndex >= _tabs.length) _activeIndex = _tabs.length - 1;
-        if (_activeIndex < 0) _activeIndex = 0;
-      }
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      for (final tab in targets) {
-        tab.dispose();
-      }
-    });
+    _tabStripController.holdWidthAfterClose();
+    setState(() => _tabSet.remove(targets));
     unawaited(_persistSession());
   }
 
@@ -4691,8 +4594,7 @@ class _EditorScreenState extends State<EditorScreen>
             bookmark: tab.originBookmark,
           )
         : inPlaceUri
-            ? await saveBytesToMobileUri(bytes, tab.originUri!,
-                name: tab.title)
+            ? await saveBytesToMobileUri(bytes, tab.originUri!, name: tab.title)
             : await _saveAsDocument(context, bytes, tab.title,
                 askName: saveAs || needsName, ownName: _savedFolderName[tab]);
     if (!mounted) return;
@@ -4779,8 +4681,8 @@ class _EditorScreenState extends State<EditorScreen>
             snapshotOk = true;
           }
         } catch (e) {
-          AppDevTools.instance.addLog(
-              'save snapshot failed: $e', level: DevLogLevel.error);
+          AppDevTools.instance
+              .addLog('save snapshot failed: $e', level: DevLogLevel.error);
         }
         if (!mounted) return;
       }
@@ -5033,7 +4935,8 @@ class _EditorScreenState extends State<EditorScreen>
     if (problem != null && mounted) _toast(problem);
   }
 
-  Future<void> _sendWhatsapp(DocumentTab tab, {required bool chooseSaved}) async {
+  Future<void> _sendWhatsapp(DocumentTab tab,
+      {required bool chooseSaved}) async {
     if (!WhatsappSend.supported) {
       AppLog.instance.error('Invio WhatsApp',
           'Non disponibile su questo sistema (${defaultTargetPlatform.name})');
@@ -5487,9 +5390,10 @@ class _EditorScreenState extends State<EditorScreen>
           title: item.name,
           useDocumentPageSize: true);
       // l'esito resta nel Log: se un gruppo non esce dalla coda si vede perche'
-      AppLog.instance.info('Stampa differita',
+      AppLog.instance.info(
+          'Stampa differita',
           '${item.name}: esito ${result.name}'
-          '${result == PrintDialogResult.handedToSystem ? ', tolto dalla coda' : ', resta in coda'}');
+              '${result == PrintDialogResult.handedToSystem ? ', tolto dalla coda' : ', resta in coda'}');
       return result == PrintDialogResult.handedToSystem;
     } catch (error, stack) {
       AppLog.instance.error('Stampa differita', '$error', stack);
@@ -5843,7 +5747,8 @@ class _EditorScreenState extends State<EditorScreen>
         editor.removePage(choice.page);
       });
       _addTab(copy);
-      _toast('Pagina ${choice.page + 1} sistemata. Annulla e Ripeti sono attivi.');
+      _toast(
+          'Pagina ${choice.page + 1} sistemata. Annulla e Ripeti sono attivi.');
       // Il file nuovo si salva subito, cosi' compare nei recenti accanto
       // all'originale.
       await _save(copy);
@@ -5873,7 +5778,8 @@ class _EditorScreenState extends State<EditorScreen>
     } catch (e) {
       AppDevTools.instance.addLog('page numbers failed: ${tab.title} - $e',
           level: DevLogLevel.error);
-      if (mounted) _toast('Numeri di pagina non aggiunti: ${openErrorSummary(e)}');
+      if (mounted)
+        _toast('Numeri di pagina non aggiunti: ${openErrorSummary(e)}');
     }
   }
 
@@ -6175,8 +6081,8 @@ class _EditorScreenState extends State<EditorScreen>
           key: const ValueKey('app-menu-insert-image'),
           label: 'Immagine dalla galleria…',
           icon: Icons.add_photo_alternate_outlined,
-          onSelected: (request) => _insertImageOnPage(
-              request.controller, request.pageIndex),
+          onSelected: (request) =>
+              _insertImageOnPage(request.controller, request.pageIndex),
         ),
       ];
     }
@@ -6296,12 +6202,13 @@ class _EditorScreenState extends State<EditorScreen>
       pickStandard: _pickStandardSize,
     );
     if (choice == null || !mounted) return;
-    final target = resizedPhotoRect(
-        current: rect, pageRotation: rotation, choice: choice);
+    final target =
+        resizedPhotoRect(current: rect, pageRotation: rotation, choice: choice);
     editing.resizeSelected(target);
     final w = pointsToMm(turned ? target.height : target.width);
     final h = pointsToMm(turned ? target.width : target.height);
-    _toast('Foto portata a ${w.toStringAsFixed(1)} × ${h.toStringAsFixed(1)} mm');
+    _toast(
+        'Foto portata a ${w.toStringAsFixed(1)} × ${h.toStringAsFixed(1)} mm');
   }
 
   /// Sceglie un'immagine (galleria, fotocamera o file) e la mette al centro
@@ -6401,17 +6308,16 @@ class _EditorScreenState extends State<EditorScreen>
         icon: Icons.open_in_new,
         title: l.editorMenuNewWindow,
         shortcut: _menuShortcut('N', shift: true),
-        unavailableReason: widget.onNewWindow == null
-            ? 'Non disponibile qui'
-            : null,
+        unavailableReason:
+            widget.onNewWindow == null ? 'Non disponibile qui' : null,
         run: _newWindow,
       ),
       _MenuAction(
-          id: 'scan-document',
-          icon: Icons.document_scanner_outlined,
-          title: l.editorMenuScanDocument,
-          run: () => unawaited(_newDocumentFromScan()),
-        ),
+        id: 'scan-document',
+        icon: Icons.document_scanner_outlined,
+        title: l.editorMenuScanDocument,
+        run: () => unawaited(_newDocumentFromScan()),
+      ),
       _MenuAction(
         id: 'deferred-print',
         icon: Icons.schedule,
@@ -6581,15 +6487,15 @@ class _EditorScreenState extends State<EditorScreen>
         },
       ),
       _MenuAction(
-          id: 'open-in-word',
-          requiresDocument: true,
-          icon: Icons.open_in_new,
-          title: 'Apri in Word…',
-          run: () {
-            final tab = _active;
-            if (tab != null) unawaited(_openInWord(tab));
-          },
-        ),
+        id: 'open-in-word',
+        requiresDocument: true,
+        icon: Icons.open_in_new,
+        title: 'Apri in Word…',
+        run: () {
+          final tab = _active;
+          if (tab != null) unawaited(_openInWord(tab));
+        },
+      ),
       _MenuAction(
         id: 'export-excel',
         requiresDocument: true,
@@ -6601,15 +6507,15 @@ class _EditorScreenState extends State<EditorScreen>
         },
       ),
       _MenuAction(
-          id: 'open-in-excel',
-          requiresDocument: true,
-          icon: Icons.open_in_new,
-          title: 'Apri in Excel…',
-          run: () {
-            final tab = _active;
-            if (tab != null) unawaited(_openInExcel(tab));
-          },
-        ),
+        id: 'open-in-excel',
+        requiresDocument: true,
+        icon: Icons.open_in_new,
+        title: 'Apri in Excel…',
+        run: () {
+          final tab = _active;
+          if (tab != null) unawaited(_openInExcel(tab));
+        },
+      ),
       _MenuAction(
         id: 'export-excel-zone',
         requiresDocument: true,
@@ -6673,9 +6579,8 @@ class _EditorScreenState extends State<EditorScreen>
       _MenuAction(
         id: 'photo-size',
         requiresDocument: true,
-        unavailableReason: _active?.sourcePhoto == null
-            ? 'Solo per le foto'
-            : null,
+        unavailableReason:
+            _active?.sourcePhoto == null ? 'Solo per le foto' : null,
         icon: Icons.straighten,
         title: 'Misura della foto…',
         searchTerms: const ['misura', 'foto', 'grandezza', 'carta', '10x15'],
@@ -6725,18 +6630,17 @@ class _EditorScreenState extends State<EditorScreen>
         },
       ),
       _MenuAction(
-          id: 'ocr',
-          requiresDocument: true,
-          icon: Icons.document_scanner_outlined,
-          title: l.editorMenuOcr,
-          run: () => unawaited(_runOcr()),
-        ),
+        id: 'ocr',
+        requiresDocument: true,
+        icon: Icons.document_scanner_outlined,
+        title: l.editorMenuOcr,
+        run: () => unawaited(_runOcr()),
+      ),
       _MenuAction(
         id: 'open-without-ocr',
         requiresDocument: true,
-        unavailableReason: _active?.preOcrBytes == null
-            ? 'Solo dopo un OCR'
-            : null,
+        unavailableReason:
+            _active?.preOcrBytes == null ? 'Solo dopo un OCR' : null,
         icon: Icons.image_outlined,
         title: 'Apri originale senza OCR',
         run: () {
@@ -6764,17 +6668,17 @@ class _EditorScreenState extends State<EditorScreen>
         },
       ),
       _MenuAction(
-          id: 'insert-scan',
-          requiresDocument: true,
-          icon: Icons.add_a_photo_outlined,
-          title: l.editorMenuInsertScan,
-          // Inserting pages edits the document, so it goes with read-only.
-          hiddenWhenReadOnly: true,
-          run: () {
-            final tab = _active;
-            if (tab != null) unawaited(_insertScan(tab));
-          },
-        ),
+        id: 'insert-scan',
+        requiresDocument: true,
+        icon: Icons.add_a_photo_outlined,
+        title: l.editorMenuInsertScan,
+        // Inserting pages edits the document, so it goes with read-only.
+        hiddenWhenReadOnly: true,
+        run: () {
+          final tab = _active;
+          if (tab != null) unawaited(_insertScan(tab));
+        },
+      ),
     ];
   }
 
@@ -6794,28 +6698,25 @@ class _EditorScreenState extends State<EditorScreen>
         // Aggiornamenti: accanto a Impostazioni (aggiornamenti dell'app e
         // informazioni, nella stessa schermata).
         _MenuAction(
-            id: 'updates',
-            icon: Icons.system_update_outlined,
-            title: appUpdatesPlusTitle(context),
-            run: () {
-              if (!_updates.supported) {
-                AppLog.instance.error('Aggiornamenti',
-                    'Non disponibili su questo sistema (${defaultTargetPlatform.name})');
-                _toast('Gli aggiornamenti su questo sistema arrivano da '
-                    'fuori dall\'app (store o pacchetto), non da qui.');
-                return;
-              }
-              unawaited(showAppUpdates(
-                context,
-                updates: _updates,
-                updateInstaller: _updateInstaller,
-              ));
-            },
-          ),
+          id: 'updates',
+          icon: Icons.system_update_outlined,
+          title: appUpdatesPlusTitle(context),
+          run: () {
+            if (!_updates.supported) {
+              AppLog.instance.error('Aggiornamenti',
+                  'Non disponibili su questo sistema (${defaultTargetPlatform.name})');
+              _toast('Gli aggiornamenti su questo sistema arrivano da '
+                  'fuori dall\'app (store o pacchetto), non da qui.');
+              return;
+            }
+            unawaited(showAppUpdates(
+              context,
+              updates: _updates,
+              updateInstaller: _updateInstaller,
+            ));
+          },
+        ),
       ];
-
-
-
 
   /// Tutto cio' che si puo' fare, nell'ordine in cui lo si sfoglia: le azioni
   /// del menu, gli strumenti della barra, i pannelli, le opzioni di vista, i
@@ -6882,12 +6783,18 @@ class _EditorScreenState extends State<EditorScreen>
         'save' || 'save-as' || 'reduce-file-size' => 'Salvare',
         'read-aloud' => 'Ascolto',
         'insert-document' || 'insert-scan' => 'Aggiungere pagine',
-        'number-pages' || 'watermark' || 'remove-strip' => 'Ritoccare le pagine',
+        'number-pages' ||
+        'watermark' ||
+        'remove-strip' =>
+          'Ritoccare le pagine',
         'photo-size' || 'compare' => 'Misura e confronto',
         'digital-signature' => 'Firmare',
         'import-form-data' || 'make-fillable' => 'Compilare moduli',
         'export-image' || 'export-text' => 'Immagini e testo',
-        'export-word' || 'export-excel' || 'export-excel-zone' => 'Word ed Excel',
+        'export-word' ||
+        'export-excel' ||
+        'export-excel-zone' =>
+          'Word ed Excel',
         'open-in-word' || 'open-in-excel' => 'In un\'altra app',
         'print' || 'deferred-print' => 'Stampare',
         'share' || 'whatsapp' || 'whatsapp-contact' => 'Inviare',
@@ -6928,8 +6835,10 @@ class _EditorScreenState extends State<EditorScreen>
         searchTerms: [...command.searchTerms, ...extra],
         path: [...extra, command.label],
       );
-      entries.add((command: found, area: area, section: section, toggle: toggle));
+      entries
+          .add((command: found, area: area, section: section, toggle: toggle));
     }
+
     AppCommand plain(
             String id, IconData icon, String label, VoidCallback run) =>
         AppCommand(
@@ -6987,7 +6896,10 @@ class _EditorScreenState extends State<EditorScreen>
       'Sistema',
     ].indexed) {
       add(
-        plain('menu-settings-section-$index', Icons.tune_outlined, title,
+        plain(
+            'menu-settings-section-$index',
+            Icons.tune_outlined,
+            title,
             () => showAppSettings(
                   context,
                   prefs: _prefs,
@@ -7034,7 +6946,9 @@ class _EditorScreenState extends State<EditorScreen>
       section: 'Novita\'',
     );
     add(
-      plain('menu-open-with-rank', Icons.vertical_align_top,
+      plain(
+          'menu-open-with-rank',
+          Icons.vertical_align_top,
           'Porta DartPDF in cima ad "Apri con"',
           () => unawaited(_showOpenWithRank())),
       'app',
@@ -7143,7 +7057,8 @@ class _EditorScreenState extends State<EditorScreen>
     if (session != null) {
       final prefs = session.preferences;
       void guide(String id, IconData icon, String label, bool on,
-              VoidCallback run, String section, {bool toggle = false}) =>
+              VoidCallback run, String section,
+              {bool toggle = false}) =>
           add(
             AppCommand(
               id: id,
@@ -7151,7 +7066,13 @@ class _EditorScreenState extends State<EditorScreen>
               icon: icon,
               source: l.paletteSourceMenu,
               selected: on,
-              searchTerms: const ['guide', 'griglia', 'righello', 'metà', 'quarti'],
+              searchTerms: const [
+                'guide',
+                'griglia',
+                'righello',
+                'metà',
+                'quarti'
+              ],
               run: run,
             ),
             'view',
@@ -7159,21 +7080,35 @@ class _EditorScreenState extends State<EditorScreen>
             toggle: toggle,
           );
       const guides = 'Guide e righelli';
-      guide('menu-guide-rulers', Icons.straighten, 'Righelli di pagina (mm)',
+      guide(
+          'menu-guide-rulers',
+          Icons.straighten,
+          'Righelli di pagina (mm)',
           prefs.showPageRulers,
-          () => prefs.showPageRulers = !prefs.showPageRulers, guides,
+          () => prefs.showPageRulers = !prefs.showPageRulers,
+          guides,
           toggle: true);
-      guide('menu-guide-grid', Icons.grid_on_outlined, 'Griglia a quadretti',
+      guide(
+          'menu-guide-grid',
+          Icons.grid_on_outlined,
+          'Griglia a quadretti',
           prefs.showSnapGrid,
-          () => prefs.showSnapGrid = !prefs.showSnapGrid, guides,
+          () => prefs.showSnapGrid = !prefs.showSnapGrid,
+          guides,
           toggle: true);
-      guide('menu-guide-cursor-v', Icons.vertical_align_center,
-          'Linea verticale del cursore', prefs.showVerticalCursorGuide,
+      guide(
+          'menu-guide-cursor-v',
+          Icons.vertical_align_center,
+          'Linea verticale del cursore',
+          prefs.showVerticalCursorGuide,
           () => prefs.showVerticalCursorGuide = !prefs.showVerticalCursorGuide,
           guides,
           toggle: true);
-      guide('menu-guide-cursor-h', Icons.horizontal_rule,
-          'Linea orizzontale del cursore', prefs.showHorizontalCursorGuide,
+      guide(
+          'menu-guide-cursor-h',
+          Icons.horizontal_rule,
+          'Linea orizzontale del cursore',
+          prefs.showHorizontalCursorGuide,
           () => prefs.showHorizontalCursorGuide =
               !prefs.showHorizontalCursorGuide,
           guides,
@@ -7182,14 +7117,25 @@ class _EditorScreenState extends State<EditorScreen>
       for (final (value, icon, label) in const [
         (0, Icons.crop_free, 'Foglio intero'),
         (1, Icons.horizontal_split_outlined, 'Metà orizzontale (alto e basso)'),
-        (2, Icons.vertical_split_outlined, 'Metà verticale (sinistra e destra)'),
+        (
+          2,
+          Icons.vertical_split_outlined,
+          'Metà verticale (sinistra e destra)'
+        ),
         (3, Icons.grid_view_outlined, 'In 4 parti'),
       ]) {
-        guide('menu-page-division-$value', icon, label,
+        guide(
+            'menu-page-division-$value',
+            icon,
+            label,
             prefs.pageDivision == value,
-            () => prefs.pageDivision = value, split);
+            () => prefs.pageDivision = value,
+            split);
       }
-      guide('menu-guides-dialog', Icons.tune, 'Misura dei quadretti e altre guide…',
+      guide(
+          'menu-guides-dialog',
+          Icons.tune,
+          'Misura dei quadretti e altre guide…',
           false,
           () => unawaited(
               showPdfEditingGuidesDialog(context, preferences: prefs)),
@@ -7285,21 +7231,27 @@ class _EditorScreenState extends State<EditorScreen>
     }
     if (hasDocument && tab != null) {
       add(
-        plain('menu-share', Icons.share_outlined,
+        plain(
+            'menu-share',
+            Icons.share_outlined,
             WidgetsLocalizations.of(context).shareButtonLabel,
             () => unawaited(_shareDocument(tab))),
         'share',
         section: 'Inviare',
       );
       add(
-        plain('menu-whatsapp-contact', Icons.person_outline,
+        plain(
+            'menu-whatsapp-contact',
+            Icons.person_outline,
             'WhatsApp: contatto salvato',
             () => unawaited(_sendWhatsapp(tab, chooseSaved: true))),
         'share',
         section: 'Inviare',
       );
       add(
-        plain('menu-whatsapp', Icons.send_outlined,
+        plain(
+            'menu-whatsapp',
+            Icons.send_outlined,
             'WhatsApp: scelgo il contatto',
             () => unawaited(_sendWhatsapp(tab, chooseSaved: false))),
         'share',
@@ -7311,12 +7263,24 @@ class _EditorScreenState extends State<EditorScreen>
     // poi sempre disponibile con "Misura della foto").
     const importSection = 'Importa foto con misura';
     for (final (id, icon, label, size) in <(String, IconData, String, String?)>[
-      ('import-auto', Icons.auto_awesome_outlined,
-          'Automatica (riconosce la misura)', null),
-      ('import-cards', Icons.badge_outlined,
-          'Carte: identita\', credito, tessera sanitaria, patente', 'card_cie'),
-      ('import-passport', Icons.menu_book_outlined, 'Passaporto',
-          'passport_id3'),
+      (
+        'import-auto',
+        Icons.auto_awesome_outlined,
+        'Automatica (riconosce la misura)',
+        null
+      ),
+      (
+        'import-cards',
+        Icons.badge_outlined,
+        'Carte: identita\', credito, tessera sanitaria, patente',
+        'card_cie'
+      ),
+      (
+        'import-passport',
+        Icons.menu_book_outlined,
+        'Passaporto',
+        'passport_id3'
+      ),
       ('import-photoid', Icons.face_outlined, 'Foto tessera', 'photo_id_it'),
       ('import-a4', Icons.description_outlined, 'Foglio A4', 'a4'),
     ]) {
@@ -7402,7 +7366,8 @@ class _EditorScreenState extends State<EditorScreen>
             add(
               appCommand,
               'view',
-              section: dialog ? 'Aspetto e personalizzazione' : 'Opzioni di vista',
+              section:
+                  dialog ? 'Aspetto e personalizzazione' : 'Opzioni di vista',
               toggle: !dialog,
             );
           default:
@@ -7607,9 +7572,8 @@ class _EditorScreenState extends State<EditorScreen>
                 // chevron), see _currentToolSurface
                 child: ValueListenableBuilder<bool>(
                   valueListenable: pdfSearchOpen,
-                  builder: (context, searching, _) => SizedBox(
-                      width: phone ? 52 : 150,
-                      child: build(context)),
+                  builder: (context, searching, _) =>
+                      SizedBox(width: phone ? 52 : 150, child: build(context)),
                 ),
               );
             },
@@ -7620,7 +7584,8 @@ class _EditorScreenState extends State<EditorScreen>
         ? null
         : ListenableBuilder(
             listenable: session,
-            builder: (context, _) => Row(mainAxisSize: MainAxisSize.min, children: [
+            builder: (context, _) =>
+                Row(mainAxisSize: MainAxisSize.min, children: [
               IconButton(
                 key: const ValueKey('pdf-undo'),
                 icon: const Icon(Icons.undo),
@@ -7764,8 +7729,7 @@ class _EditorScreenState extends State<EditorScreen>
           // Documento aperto con la barra stile tesone: al posto di
           // Home/Crea/File/Strumenti/Impostazioni ci sono gli strumenti.
           if (_tesoneOn(tab)) return _buildTesoneToolbar(tab!);
-          return BottomBarSetting.instance.value ||
-                  BottomBarPeek.visible.value
+          return BottomBarSetting.instance.value || BottomBarPeek.visible.value
               ? AppBottomBar(onSelected: (item) => _onBottomBar(item, tab))
               : const SizedBox.shrink();
         },
@@ -7814,7 +7778,9 @@ class _EditorScreenState extends State<EditorScreen>
               Positioned.fill(
                 child: Row(
                   children: [
-                    Expanded(child: _withTesoneTitle(tab, _buildBodyWithDevTools(tab))),
+                    Expanded(
+                        child:
+                            _withTesoneTitle(tab, _buildBodyWithDevTools(tab))),
                     if (appDevTools && !compactDevTools)
                       DevToolsPanel(
                         onClose: _toggleDevTools,
@@ -8291,6 +8257,7 @@ class _EditorScreenState extends State<EditorScreen>
           ? place.rank * 100000 + (e.$1 % 40000)
           : place.rank * 100000 + 50000;
     }
+
     indexed.sort((a, b) => rankOf(a).compareTo(rankOf(b)));
     return [for (final e in indexed) e.$2];
   }
@@ -8670,7 +8637,14 @@ class _EditorScreenState extends State<EditorScreen>
     'sign': [null, 'Firmare', 'Compilare moduli'],
     'export': [null, 'Immagini e testo', 'Word ed Excel', 'In un\'altra app'],
     'share': [null, 'Stampare', 'Inviare'],
-    'app': [null, 'Preferenze', 'Menu', 'Impostazioni', 'Novita\'', 'Diagnostica'],
+    'app': [
+      null,
+      'Preferenze',
+      'Menu',
+      'Impostazioni',
+      'Novita\'',
+      'Diagnostica'
+    ],
   };
 
   /// Cosa apre ogni voce della barra in basso: Crea la schermata Crea,
@@ -8746,10 +8720,10 @@ class _EditorScreenState extends State<EditorScreen>
             id: e.command.id.replaceFirst('menu-', ''),
             icon: e.command.icon,
             title: e.command.label.replaceAll('…', '').trim(),
-            description: _toolDescriptions[
-                    e.command.id.replaceFirst('menu-', '')] ??
-                e.section ??
-                titles[e.area]!,
+            description:
+                _toolDescriptions[e.command.id.replaceFirst('menu-', '')] ??
+                    e.section ??
+                    titles[e.area]!,
             tab: _toolTabOf(e.area),
             run: e.command.run,
           ),
@@ -8969,24 +8943,22 @@ class _EditorScreenState extends State<EditorScreen>
                 command: byId.containsKey('tool-content')
                     ? 'tool-content'
                     : 'tool-freeText'),
-            item('comment', Icons.chat_bubble_outline, 'Commento',
-                onTap: () {
-                  setState(() => _tesoneComment = true);
-                  byId['tool-note']?.run();
-                },
-                choices: [
-                  choice('tool-note', 'Nota'),
-                  choice('tool-freeText', 'Testo libero'),
-                  choice('tool-stamp', 'Timbro'),
-                ]),
+            item('comment', Icons.chat_bubble_outline, 'Commento', onTap: () {
+              setState(() => _tesoneComment = true);
+              byId['tool-note']?.run();
+            }, choices: [
+              choice('tool-note', 'Nota'),
+              choice('tool-freeText', 'Testo libero'),
+              choice('tool-stamp', 'Timbro'),
+            ]),
             item('highlight', Icons.border_color_outlined, 'Evidenzia',
                 command: 'markup-highlight',
                 choices: [
                   choice('markup-highlight', 'Evidenzia'),
                   choice('markup-underline', 'Sottolinea',
                       Icons.format_underlined),
-                  choice('markup-strikeOut', 'Barra',
-                      Icons.format_strikethrough),
+                  choice(
+                      'markup-strikeOut', 'Barra', Icons.format_strikethrough),
                   choice('markup-squiggly', 'Ondulato'),
                   choice('tool-highlight', 'Evidenzia a mano'),
                 ]),
@@ -9263,10 +9235,10 @@ class _EditorScreenState extends State<EditorScreen>
       'pages',
       Icons.auto_stories_outlined,
       [
-        entry('insert-document', Icons.post_add_outlined,
-            'Inserisci PDF', () => _insertDocument(tab)),
-        entry('insert-scan', Icons.add_a_photo_outlined,
-            'Inserisci scansione', () => _insertScan(tab)),
+        entry('insert-document', Icons.post_add_outlined, 'Inserisci PDF',
+            () => _insertDocument(tab)),
+        entry('insert-scan', Icons.add_a_photo_outlined, 'Inserisci scansione',
+            () => _insertScan(tab)),
         entry('number', Icons.format_list_numbered, 'Numera le pagine',
             () => _numberPages(tab)),
         entry('watermark', Icons.water_drop_outlined, 'Filigrana',
@@ -9277,7 +9249,6 @@ class _EditorScreenState extends State<EditorScreen>
       labelBuilder: (_) => 'Pagine',
     );
   }
-
 
   Widget _buildTabsTitle() {
     if (!_isCompactWidth(context)) return _buildTabStrip();
@@ -9346,7 +9317,7 @@ class _EditorScreenState extends State<EditorScreen>
       final scheme = Theme.of(context).colorScheme;
       return _tabStripGeometry(AnimatedContainer(
         duration: const Duration(milliseconds: 90),
-        height: _tabStripHeight,
+        height: documentTabStripHeight,
         width: double.infinity,
         foregroundDecoration: targeted
             ? BoxDecoration(
@@ -9479,11 +9450,12 @@ class _EditorScreenState extends State<EditorScreen>
       Navigator.of(overlayContext).pop();
     }
 
-    return _TabsOverview(
+    return DocumentTabsOverview<DocumentTab>(
       tabs: _tabs,
       activeIndex: _activeIndex,
       keyPrefix: keyPrefix,
       headerTopPadding: headerTopPadding,
+      labels: _documentTabsLabels(context),
       // A desktop dialog is typed into straight away; on a phone focusing the
       // field would raise the keyboard over the grid the user came to see.
       autofocusSearch: keyPrefix == 'desktop',
@@ -9531,12 +9503,7 @@ class _EditorScreenState extends State<EditorScreen>
   /// currently active document active wherever it lands. [newIndex] is already
   /// adjusted for the removed item (the `onReorderItem` convention).
   void _reorderTabs(int oldIndex, int newIndex) {
-    setState(() {
-      final active = _tabs[_activeIndex.clamp(0, _tabs.length - 1)];
-      final moved = _tabs.removeAt(oldIndex);
-      _tabs.insert(newIndex, moved);
-      _activeIndex = _tabs.indexOf(active);
-    });
+    setState(() => _tabSet.reorder(oldIndex, newIndex));
     unawaited(_persistSession());
   }
 
@@ -9544,184 +9511,23 @@ class _EditorScreenState extends State<EditorScreen>
   /// e tiene attivo il documento che era attivo, ovunque finisca.
   void _sortTabs(int Function(DocumentTab a, DocumentTab b) compare) {
     if (_tabs.length < 2) return;
-    setState(() {
-      final active = _tabs[_activeIndex.clamp(0, _tabs.length - 1)];
-      final order = {for (var i = 0; i < _tabs.length; i++) _tabs[i]: i};
-      _tabs.sort((a, b) {
-        final byKey = compare(a, b);
-        return byKey != 0 ? byKey : order[a]!.compareTo(order[b]!);
-      });
-      _activeIndex = _tabs.indexOf(active);
-    });
+    setState(() => _tabSet.sort(compare));
     unawaited(_persistSession());
   }
 
   Widget _buildTabStrip() {
     final coordinator = _registeredTabDragCoordinator;
-    Widget buildStrip() => SizedBox(
-          height: _tabStripHeight,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              const buttonWidth = 40.0;
-              const controlsWidth = buttonWidth * 2;
-              const listPadding =
-                  8.0; // 4px each side (see the list's padding).
-              final maxTabsWidth = (constraints.maxWidth - controlsWidth)
-                  .clamp(0.0, double.infinity)
-                  .toDouble();
-
-              // Chrome-style sizing: every tab gets an equal share of the strip,
-              // clamped between the min and max tab width. As tabs are added the
-              // share shrinks until it hits the floor, after which the list scrolls.
-              final natural = _chromeTabWidth(maxTabsWidth - listPadding);
-              _lastNaturalTabWidth = natural;
-              // While a close streak is held, keep the surviving tabs at the pinned
-              // width; otherwise use the natural share (never wider than natural, so
-              // a stale hold can't overflow after a resize).
-              final tabWidth = _heldTabWidth == null
-                  ? natural
-                  : math.min(_heldTabWidth!, natural);
-              _lastRenderedTabWidth = tabWidth;
-              final externalGap = _externalTabDragGap;
-              final visualTabCount =
-                  _tabs.length + (externalGap == null ? 0 : 1);
-              final tabsWidth = _tabs.isEmpty
-                  ? 0.0
-                  : math.min(
-                      tabWidth * visualTabCount + listPadding, maxTabsWidth);
-              _lastRenderedTabsWidth = tabsWidth;
-              final insertion = coordinator?.insertionIndexFor(windowHandle);
-              final scheme = Theme.of(context).colorScheme;
-              final rtl = Directionality.of(context) == TextDirection.rtl;
-              final gapPadding = externalGap == null ? 0.0 : tabWidth;
-
-              return _tabStripGeometry(SizedBox(
-                child: Stack(
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.max,
-                      children: [
-                        if (tabsWidth > 0)
-                          // A window or AppBar-action resize can make the new
-                          // title constraint narrower than the container's
-                          // previous animated width. Clamp outside the animation
-                          // so even its first frame fits the current Row.
-                          ConstrainedBox(
-                            constraints: BoxConstraints(maxWidth: maxTabsWidth),
-                            child: MouseRegion(
-                              onEnter: (_) => _tabStripHovered = true,
-                              onExit: (_) {
-                                _tabStripHovered = false;
-                                _releaseTabWidthHold();
-                              },
-                              // Grow back smoothly once the hold releases; both the strip
-                              // and each tab animate to the same width with a linear curve,
-                              // so they stay pixel-consistent throughout.
-                              child: AnimatedContainer(
-                                duration: _tabResizeDuration,
-                                curve: Curves.linear,
-                                width: tabsWidth,
-                                child: ReorderableListView.builder(
-                                  key: const ValueKey('tab-strip'),
-                                  scrollController: _tabScrollController,
-                                  scrollDirection: Axis.horizontal,
-                                  // The whole tab is the drag handle (see _buildTab); the
-                                  // stock trailing handles don't fit a horizontal tab strip.
-                                  buildDefaultDragHandles: false,
-                                  padding: EdgeInsets.only(
-                                    left: rtl ? 4 + gapPadding : 4,
-                                    right: rtl ? 4 : 4 + gapPadding,
-                                  ),
-                                  itemCount: _tabs.length,
-                                  onReorderItem: _reorderTabs,
-                                  itemBuilder: (context, i) =>
-                                      _buildTab(i, tabWidth),
-                                ),
-                              ),
-                            ),
-                          ),
-                        SizedBox(
-                          width: buttonWidth,
-                          height: _tabStripHeight,
-                          child: IconButton(
-                            key: const ValueKey('desktop-tab-add-button'),
-                            visualDensity: VisualDensity.compact,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints.tightFor(
-                                width: buttonWidth),
-                            icon: const Icon(Icons.add),
-                            tooltip: appL10n(context).editorOpenPdfNewTab,
-                            onPressed: _pickAndOpen,
-                          ),
-                        ),
-                        const Spacer(key: ValueKey('desktop-tabs-spacer')),
-                        SizedBox(
-                          width: buttonWidth,
-                          height: _tabStripHeight,
-                          child: IconButton(
-                            key: const ValueKey('desktop-tabs-button'),
-                            visualDensity: VisualDensity.compact,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints.tightFor(
-                                width: buttonWidth),
-                            icon: const Icon(Icons.grid_view),
-                            tooltip: appL10n(context).editorViewAllTabs,
-                            onPressed: _showTabsDialog,
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (insertion != null)
-                      PositionedDirectional(
-                        start: 0,
-                        width: tabsWidth > 0 ? tabsWidth : maxTabsWidth,
-                        top: 0,
-                        bottom: 0,
-                        child: IgnorePointer(
-                          child: DecoratedBox(
-                            key: const ValueKey('tab-drag-drop-highlight'),
-                            decoration: BoxDecoration(
-                              color: scheme.primary.withAlpha(0x12),
-                              border: Border.all(
-                                color: scheme.primary.withAlpha(0xB0),
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (insertion != null && tabsWidth > 0)
-                      PositionedDirectional(
-                        start: (4 +
-                                insertion * tabWidth -
-                                (_tabScrollController.hasClients
-                                    ? _tabScrollController.offset
-                                    : 0.0))
-                            .clamp(2.0, math.max(2.0, tabsWidth - 2))
-                            .toDouble(),
-                        top: 4,
-                        bottom: 4,
-                        child: IgnorePointer(
-                          child: Container(
-                            key: const ValueKey('tab-drag-insertion-indicator'),
-                            width: 3,
-                            decoration: BoxDecoration(
-                              color: scheme.primary,
-                              borderRadius: BorderRadius.circular(2),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: scheme.shadow.withAlpha(0x50),
-                                  blurRadius: 3,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ));
-            },
+    Widget buildStrip() => _tabStripGeometry(
+          DocumentTabStrip<DocumentTab>(
+            tabs: _tabs,
+            controller: _tabStripController,
+            labels: _documentTabsLabels(context),
+            tabBuilder: (context, index, width) => _buildTab(index, width),
+            onReorder: _reorderTabs,
+            onOpenTab: _pickAndOpen,
+            onViewAllTabs: _showTabsDialog,
+            externalGap: _externalTabDragGap,
+            insertionIndex: coordinator?.insertionIndexFor(windowHandle),
           ),
         );
     if (coordinator == null) return buildStrip();
@@ -9731,23 +9537,13 @@ class _EditorScreenState extends State<EditorScreen>
     );
   }
 
-  /// The equal-share width for one tab given the space [available] to the whole
-  /// tab list, clamped to the Chrome-style min/max. Below the min the tabs stop
-  /// shrinking and the strip scrolls instead.
-  double _chromeTabWidth(double available) {
-    final count = _tabs.length;
-    if (count == 0) return 0;
-    final share = available / count;
-    return share.clamp(_tabMinWidth, _tabMaxWidth).toDouble();
-  }
-
   Widget _buildTab(int index, double width) {
     final tab = _tabs[index];
     final selected = index == _activeIndex;
     final scheme = Theme.of(context).colorScheme;
     // Like Chrome, drop the close button on inactive tabs once they get narrow
     // so the label keeps room; the active tab always keeps it.
-    final showClose = selected || width >= _tabCloseHideWidth;
+    final showClose = selected || width >= documentTabCloseHideWidth;
     Widget label() {
       final text = MiddleEllipsisText(
         tab.title.isEmpty ? appL10n(context).editorUntitled : tab.title,
@@ -9777,7 +9573,7 @@ class _EditorScreenState extends State<EditorScreen>
     }
 
     final chrome = AnimatedContainer(
-      duration: _tabResizeDuration,
+      duration: documentTabResizeDuration,
       curve: Curves.linear,
       width: width,
       padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
@@ -10470,358 +10266,6 @@ class _DropOverlay extends StatelessWidget {
   }
 }
 
-/// A grid tile's part in the tabs overview's multi-select: whether the grid
-/// is selecting at all, whether this tile is checked, and how to flip it
-/// (which also starts selecting, from a long-press).
-typedef _TabTileSelection = ({
-  bool selecting,
-  bool checked,
-  VoidCallback toggle,
-});
-
-/// The open-tabs grid shown in the compact bottom sheet and the desktop
-/// dialog: a title-search field over a thumbnail grid that opens scrolled to
-/// the active tab. The header's select button (or a long-press on a tile)
-/// switches the grid into a multi-select whose header shares or closes the
-/// checked tabs together.
-class _TabsOverview extends StatefulWidget {
-  const _TabsOverview({
-    required this.tabs,
-    required this.activeIndex,
-    required this.keyPrefix,
-    required this.headerTopPadding,
-    required this.autofocusSearch,
-    required this.onOpen,
-    required this.onActivate,
-    required this.shareLabel,
-    required this.shareIcon,
-    required this.onShare,
-    required this.onCloseTabs,
-    required this.tileBuilder,
-  });
-
-  /// The editor's live tab list (indices passed to [tileBuilder] and
-  /// [onActivate] index into it).
-  final List<DocumentTab> tabs;
-  final int activeIndex;
-  final String keyPrefix;
-  final double headerTopPadding;
-  final bool autofocusSearch;
-  final VoidCallback onOpen;
-  final void Function(int index) onActivate;
-
-  /// The selection header's share action: its label and icon (Share on a
-  /// phone, Save copies elsewhere) and what it does with the checked tabs.
-  final String shareLabel;
-  final IconData shareIcon;
-  final Future<void> Function(List<DocumentTab> tabs) onShare;
-
-  /// Closes the checked tabs (confirming unsaved edits once for all of them).
-  final Future<void> Function(List<DocumentTab> tabs) onCloseTabs;
-
-  final Widget Function(
-    BuildContext context,
-    int index,
-    _TabTileSelection selection,
-  ) tileBuilder;
-
-  static const double _padding = 12;
-  static const gridDelegate = SliverGridDelegateWithMaxCrossAxisExtent(
-    maxCrossAxisExtent: 220,
-    mainAxisSpacing: _padding,
-    crossAxisSpacing: _padding,
-    childAspectRatio: 0.78,
-  );
-
-  @override
-  State<_TabsOverview> createState() => _TabsOverviewState();
-}
-
-class _TabsOverviewState extends State<_TabsOverview> {
-  final _query = TextEditingController();
-  ScrollController? _scroll;
-
-  /// The checked tabs while the grid is selecting; null when it is not.
-  /// Held by identity, so a tab closed meanwhile simply drops out.
-  Set<DocumentTab>? _selected;
-
-  void _toggle(DocumentTab tab) => setState(() {
-        final selected = _selected ??= {};
-        if (!selected.remove(tab)) selected.add(tab);
-      });
-
-  /// Checks every tab the search shows, or unchecks them when they all are.
-  void _toggleAll(List<int> matches) => setState(() {
-        final selected = _selected ??= {};
-        final shown = [for (final i in matches) widget.tabs[i]];
-        if (shown.every(selected.contains)) {
-          selected.removeAll(shown);
-        } else {
-          selected.addAll(shown);
-        }
-      });
-
-  /// The checked tabs in strip order.
-  List<DocumentTab> get _checkedTabs => [
-        for (final tab in widget.tabs)
-          if (_selected!.contains(tab)) tab
-      ];
-
-  @override
-  void dispose() {
-    _query.dispose();
-    _scroll?.dispose();
-    super.dispose();
-  }
-
-  /// Indices into [_TabsOverview.tabs] whose title matches the search.
-  List<int> _matches() {
-    final query = _query.text.trim().toLowerCase();
-    final tabs = widget.tabs;
-    return [
-      for (var i = 0; i < tabs.length; i++)
-        if (query.isEmpty || tabs[i].title.toLowerCase().contains(query)) i,
-    ];
-  }
-
-  /// The scroll offset that centres the active tab's row in a viewport of
-  /// [size], clamped to the grid's extent, so the grid opens on the current
-  /// tab instead of the first row.
-  double _activeOffset(Size size, int count) {
-    final active = widget.activeIndex;
-    if (active <= 0 || active >= count) return 0;
-    const padding = _TabsOverview._padding;
-    final layout = _TabsOverview.gridDelegate.getLayout(
-      SliverConstraints(
-        axisDirection: AxisDirection.down,
-        growthDirection: GrowthDirection.forward,
-        userScrollDirection: ScrollDirection.idle,
-        scrollOffset: 0,
-        precedingScrollExtent: 0,
-        overlap: 0,
-        remainingPaintExtent: size.height,
-        crossAxisExtent: math.max(0, size.width - 2 * padding),
-        crossAxisDirection: AxisDirection.right,
-        viewportMainAxisExtent: size.height,
-        remainingCacheExtent: size.height,
-        cacheOrigin: 0,
-      ),
-    ) as SliverGridRegularTileLayout;
-    final stride = layout.mainAxisStride;
-    final rows = (count + layout.crossAxisCount - 1) ~/ layout.crossAxisCount;
-    final row = active ~/ layout.crossAxisCount;
-    final contentHeight = 2 * padding + rows * stride - padding;
-    final maxOffset = math.max(0.0, contentHeight - size.height);
-    final centred = padding +
-        row * stride +
-        layout.childMainAxisExtent / 2 -
-        size.height / 2;
-    return centred.clamp(0.0, maxOffset);
-  }
-
-  /// The header while selecting: leave, the count, then select all, share
-  /// and close for the checked tabs.
-  Widget _buildSelectionHeader(
-    BuildContext context,
-    Set<DocumentTab> selected,
-    List<int> matches,
-  ) {
-    final l10n = appL10n(context);
-    final material = MaterialLocalizations.of(context);
-    final prefix = widget.keyPrefix;
-    final none = selected.isEmpty;
-    return Row(
-      children: [
-        IconButton(
-          key: ValueKey('$prefix-tabs-select-done'),
-          icon: const Icon(Icons.arrow_back),
-          tooltip: material.cancelButtonLabel,
-          onPressed: () => setState(() => _selected = null),
-        ),
-        const SizedBox(width: 4),
-        Expanded(
-          child: Text(
-            material.selectedRowCountTitle(selected.length),
-            key: ValueKey('$prefix-tabs-selected-count'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-        ),
-        IconButton(
-          key: ValueKey('$prefix-tabs-select-all'),
-          icon: const Icon(Icons.select_all),
-          tooltip: material.selectAllButtonLabel,
-          onPressed: matches.isEmpty ? null : () => _toggleAll(matches),
-        ),
-        IconButton(
-          key: ValueKey('$prefix-tabs-share-selected'),
-          icon: Icon(widget.shareIcon),
-          tooltip: widget.shareLabel,
-          onPressed: none ? null : () => widget.onShare(_checkedTabs),
-        ),
-        IconButton(
-          key: ValueKey('$prefix-tabs-close-selected'),
-          icon: const Icon(Icons.close),
-          tooltip: l10n.editorCloseSelectedTabs,
-          onPressed: none
-              ? null
-              : () async {
-                  await widget.onCloseTabs(_checkedTabs);
-                  if (mounted) setState(() {});
-                },
-        ),
-      ],
-    );
-  }
-
-  void _onQueryChanged(String _) {
-    setState(() {});
-    // A new result set starts from its first match.
-    final scroll = _scroll;
-    if (scroll != null && scroll.hasClients) scroll.jumpTo(0);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = appL10n(context);
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final prefix = widget.keyPrefix;
-    final matches = _matches();
-    _selected?.removeWhere((tab) => !widget.tabs.contains(tab));
-    final selected = _selected;
-    return Column(
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-              selected == null ? 20 : 8, widget.headerTopPadding, 12, 8),
-          child: selected == null
-              ? Row(
-                  children: [
-                    Expanded(
-                      child: Text(l10n.editorTabs,
-                          style: theme.textTheme.titleMedium),
-                    ),
-                    IconButton(
-                      key: ValueKey('$prefix-tabs-select'),
-                      icon: const Icon(Icons.checklist),
-                      tooltip: l10n.editorSelectTabs,
-                      onPressed: () => setState(() => _selected = {}),
-                    ),
-                    IconButton(
-                      key: ValueKey('$prefix-tabs-open'),
-                      icon: const Icon(Icons.add),
-                      tooltip: l10n.editorOpenPdfNewTab,
-                      onPressed: widget.onOpen,
-                    ),
-                  ],
-                )
-              : _buildSelectionHeader(context, selected, matches),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-          child: TextField(
-            key: ValueKey('$prefix-tabs-search'),
-            controller: _query,
-            autofocus: widget.autofocusSearch,
-            textInputAction: TextInputAction.go,
-            decoration: InputDecoration(
-              hintText: l10n.editorSearchTabs,
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: _query.text.isEmpty
-                  ? null
-                  : IconButton(
-                      key: ValueKey('$prefix-tabs-search-clear'),
-                      icon: const Icon(Icons.clear),
-                      tooltip: l10n.editorClearTabSearch,
-                      onPressed: () {
-                        _query.clear();
-                        _onQueryChanged('');
-                      },
-                    ),
-              isDense: true,
-              border: const OutlineInputBorder(),
-            ),
-            onChanged: _onQueryChanged,
-            // Enter opens the best (first) match, like a quick switcher
-            // (or checks it, while selecting).
-            onSubmitted: (_) {
-              if (matches.isEmpty) return;
-              if (selected != null) {
-                _toggle(widget.tabs[matches.first]);
-              } else {
-                widget.onActivate(matches.first);
-              }
-            },
-          ),
-        ),
-        const Divider(height: 1),
-        Expanded(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  // The first layout decides where the grid opens: on the
-                  // active tab. The grid does not cache offscreen rows, so a
-                  // measured initial offset (rather than a scroll after the
-                  // first frame) never builds the top rows' thumbnails. The
-                  // grid stays mounted while a search matches nothing so its
-                  // position (reset per query) is never re-seeded from here.
-                  _scroll ??= ScrollController(
-                    initialScrollOffset: _activeOffset(
-                      constraints.biggest,
-                      widget.tabs.length,
-                    ),
-                  );
-                  return GridView.builder(
-                    key: ValueKey('$prefix-tabs-grid'),
-                    controller: _scroll,
-                    // A tile paints a real PDF thumbnail. Do not build the
-                    // next row speculatively: with large documents that work
-                    // competes with a fling even though the thumbnails are
-                    // still off-screen.
-                    scrollCacheExtent: const ScrollCacheExtent.pixels(0),
-                    padding: const EdgeInsets.all(_TabsOverview._padding),
-                    gridDelegate: _TabsOverview.gridDelegate,
-                    itemCount: matches.length,
-                    itemBuilder: (context, i) {
-                      final tab = widget.tabs[matches[i]];
-                      return widget.tileBuilder(context, matches[i], (
-                        selecting: selected != null,
-                        checked: selected?.contains(tab) ?? false,
-                        toggle: () => _toggle(tab),
-                      ));
-                    },
-                  );
-                },
-              ),
-              if (matches.isEmpty)
-                Center(
-                  key: ValueKey('$prefix-tabs-no-matches'),
-                  child: Text(
-                    l10n.editorNoMatchingTabs,
-                    style: theme.textTheme.bodyMedium
-                        ?.copyWith(color: scheme.onSurfaceVariant),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: Text(
-            l10n.editorTabsOpenCount(widget.tabs.length),
-            style: theme.textTheme.labelMedium
-                ?.copyWith(color: scheme.onSurfaceVariant),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _MobileTabTile extends StatelessWidget {
   const _MobileTabTile({
     super.key,
@@ -10845,7 +10289,7 @@ class _MobileTabTile extends StatelessWidget {
   /// The overview's multi-select: while it is selecting a tap checks the tile
   /// instead of switching to it and a checkbox stands in for the close
   /// button; a long-press starts selecting with this tile checked.
-  final _TabTileSelection? selection;
+  final DocumentTabTileSelection? selection;
 
   /// Opens the tab's context menu at the given global position (right-click on
   /// desktop, long-press on touch). Null disables the affordance.
@@ -10862,106 +10306,23 @@ class _MobileTabTile extends StatelessWidget {
   }
 
   Widget _build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final selection = this.selection;
-    final selecting = selection?.selecting ?? false;
-    final checked = selection?.checked ?? false;
-    final highlighted = selecting ? checked : selected;
-    return Material(
-      key: const ValueKey('mobile-tab-tile'),
-      color: selected ? scheme.secondaryContainer : scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: highlighted ? scheme.primary : scheme.outlineVariant,
-          width: highlighted ? 2 : 1,
-        ),
+    return DocumentTabTile(
+      key: key,
+      title: tab.title,
+      active: selected,
+      dirty: tab.isDirty,
+      preview: _TabPreview(
+        tab: tab,
+        pageIndex: 0,
+        storedThumbnails: storedThumbnails,
+        previewKey: const ValueKey('mobile-tab-preview'),
+        imageKey: const ValueKey('mobile-tab-preview-image'),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: selecting ? selection!.toggle : onTap,
-        onSecondaryTapUp: onContextMenu == null || selecting
-            ? null
-            : (details) => onContextMenu!(details.globalPosition),
-        // A long-press starts (or extends) a multi-select, the touch
-        // convention; without one it opens the context menu instead.
-        onLongPress: selection != null
-            ? selection.toggle
-            : onContextMenu == null
-                ? null
-                : () {
-                    // InkWell's long-press carries no position, so anchor the menu
-                    // at the tile's centre (touch parity for the right-click menu).
-                    final box = context.findRenderObject() as RenderBox?;
-                    if (box == null || !box.hasSize) return;
-                    onContextMenu!(
-                        box.localToGlobal(box.size.center(Offset.zero)));
-                  },
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
-                child: _TabPreview(
-                  tab: tab,
-                  pageIndex: 0,
-                  storedThumbnails: storedThumbnails,
-                  previewKey: const ValueKey('mobile-tab-preview'),
-                  imageKey: const ValueKey('mobile-tab-preview-image'),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 0, 4, 6),
-              child: Row(
-                children: [
-                  if (tab.isDirty)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: Icon(Icons.circle, size: 8, color: scheme.primary),
-                    ),
-                  Expanded(
-                    child: MiddleEllipsisText(
-                      tab.title.isEmpty
-                          ? appL10n(context).editorUntitled
-                          : tab.title,
-                      hidePdfExtension: tab.title.isNotEmpty,
-                      style: TextStyle(
-                        fontWeight:
-                            selected ? FontWeight.w600 : FontWeight.normal,
-                        color: selected
-                            ? scheme.onSecondaryContainer
-                            : scheme.onSurface,
-                      ),
-                    ),
-                  ),
-                  if (selecting)
-                    SizedBox.square(
-                      dimension: 32,
-                      child: Checkbox(
-                        key: const ValueKey('mobile-tab-tile-checkbox'),
-                        value: checked,
-                        visualDensity: VisualDensity.compact,
-                        onChanged: (_) => selection!.toggle(),
-                      ),
-                    )
-                  else
-                    IconButton(
-                      icon: const Icon(Icons.close, size: 18),
-                      tooltip: appL10n(context).editorCloseTab,
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints:
-                          const BoxConstraints.tightFor(width: 32, height: 32),
-                      onPressed: onClose,
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+      labels: _documentTabsLabels(context),
+      selection: selection,
+      onTap: onTap,
+      onClose: onClose,
+      onContextMenu: onContextMenu,
     );
   }
 }
@@ -11404,7 +10765,6 @@ class _TabDocumentPreviewState extends State<_TabDocumentPreview> {
     );
   }
 }
-
 
 /// One plain row of the app menu: what it says, what it runs, and the state
 /// that decides whether it can run at all.

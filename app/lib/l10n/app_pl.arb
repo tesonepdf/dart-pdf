@@ -394,5 +394,10 @@
   "editorMenuFormData": "Dane formularza i komentarze",
   "paletteTermsReduceFileSize": "kompresuj;zmniejsz;zmniejsz rozmiar;kompresuj PDF",
   "paletteTermsAddText": "dodaj tekst;wpisz tekst;pole tekstowe",
-  "paletteTermsSignature": "podpisz;narysuj podpis;podpis odręczny"
+  "paletteTermsSignature": "podpisz;narysuj podpis;podpis odręczny",
+  "reduceSizeLineArt": "Z?o?ona grafika liniowa",
+  "reduceSizePagesRasterized": "Strony zrasteryzowane",
+  "reduceSizeRasterizeLineArt": "Rasteryzuj z?o?one rysunki liniowe (stratnie)",
+  "reduceSizeLineArtHint": "Kwalifikuj?ce si? strony z du?? ilo?ci? wektor?w stan? si? obrazami JPEG; wyszukiwanie tekstu i ostro?? przy du?ym powi?kszeniu zostan? utracone. Strony mieszane pozostan? bez zmian.",
+  "reduceSizeLineArtDpi": "Rozdzielczo?? grafiki liniowej"
 }

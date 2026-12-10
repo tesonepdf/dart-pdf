@@ -394,5 +394,10 @@
   "editorMenuFormData": "Dados de formulário e comentários",
   "paletteTermsReduceFileSize": "comprimir;reduzir;diminuir tamanho;comprimir PDF",
   "paletteTermsAddText": "adicionar texto;digitar texto;caixa de texto",
-  "paletteTermsSignature": "assinar;desenhar assinatura;assinatura manuscrita"
+  "paletteTermsSignature": "assinar;desenhar assinatura;assinatura manuscrita",
+  "reduceSizeLineArt": "Arte linear complexa",
+  "reduceSizePagesRasterized": "P?ginas rasterizadas",
+  "reduceSizeRasterizeLineArt": "Rasterizar p?ginas de arte linear complexa (com perdas)",
+  "reduceSizeLineArtHint": "As p?ginas vetoriais densas eleg?veis tornam-se imagens JPEG; a pesquisa de texto e a nitidez em grande amplia??o s?o perdidas. P?ginas com conte?do misto s?o preservadas.",
+  "reduceSizeLineArtDpi": "Resolu??o da arte linear"
 }

@@ -1333,6 +1333,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reduceSizeImages => 'Images';
 
   @override
+  String get reduceSizeLineArt => 'Complex line art';
+
+  @override
+  String get reduceSizePagesRasterized => 'Pages rasterized';
+
+  @override
+  String get reduceSizeRasterizeLineArt =>
+      'Rasterize complex line-art pages (lossy)';
+
+  @override
+  String get reduceSizeLineArtHint =>
+      'Eligible dense vector pages become JPEG images; text search and sharpness at high zoom are lost. Mixed-content pages are preserved.';
+
+  @override
+  String get reduceSizeLineArtDpi => 'Line-art resolution';
+
+  @override
   String get reduceSizeDuplicates => 'Duplicate objects';
 
   @override
@@ -2851,6 +2868,23 @@ class AppLocalizationsEnAu extends AppLocalizationsEn {
   String get reduceSizeImages => 'Images';
 
   @override
+  String get reduceSizeLineArt => 'Complex line art';
+
+  @override
+  String get reduceSizePagesRasterized => 'Pages rasterized';
+
+  @override
+  String get reduceSizeRasterizeLineArt =>
+      'Rasterize complex line-art pages (lossy)';
+
+  @override
+  String get reduceSizeLineArtHint =>
+      'Eligible dense vector pages become JPEG images; text search and sharpness at high zoom are lost. Mixed-content pages are preserved.';
+
+  @override
+  String get reduceSizeLineArtDpi => 'Line-art resolution';
+
+  @override
   String get reduceSizeDuplicates => 'Duplicate objects';
 
   @override
@@ -4367,6 +4401,23 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get reduceSizeImages => 'Images';
+
+  @override
+  String get reduceSizeLineArt => 'Complex line art';
+
+  @override
+  String get reduceSizePagesRasterized => 'Pages rasterized';
+
+  @override
+  String get reduceSizeRasterizeLineArt =>
+      'Rasterize complex line-art pages (lossy)';
+
+  @override
+  String get reduceSizeLineArtHint =>
+      'Eligible dense vector pages become JPEG images; text search and sharpness at high zoom are lost. Mixed-content pages are preserved.';
+
+  @override
+  String get reduceSizeLineArtDpi => 'Line-art resolution';
 
   @override
   String get reduceSizeDuplicates => 'Duplicate objects';

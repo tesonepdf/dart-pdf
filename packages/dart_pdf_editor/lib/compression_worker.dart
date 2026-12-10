@@ -19,8 +19,9 @@ abstract class PdfCompressionTask {
   static PdfCompressionTask start(
     Uint8List bytes, {
     PdfCompressionOptions options = const PdfCompressionOptions(),
+    Map<int, PdfCompressionRaster> lineArtRasters = const {},
   }) =>
-      startCompressionTask(bytes, options);
+      startCompressionTask(bytes, options, lineArtRasters);
 
   Future<PdfCompressionResult> get result;
 

@@ -1345,6 +1345,23 @@ class AppLocalizationsId extends AppLocalizations {
   String get reduceSizeImages => 'Gambar';
 
   @override
+  String get reduceSizeLineArt => 'Seni garis kompleks';
+
+  @override
+  String get reduceSizePagesRasterized => 'Halaman yang dirasterisasi';
+
+  @override
+  String get reduceSizeRasterizeLineArt =>
+      'Rasterisasi halaman seni garis kompleks (lossy)';
+
+  @override
+  String get reduceSizeLineArtHint =>
+      'Halaman vektor padat yang memenuhi syarat menjadi gambar JPEG; pencarian teks dan ketajaman saat diperbesar hilang. Halaman dengan konten campuran tetap dipertahankan.';
+
+  @override
+  String get reduceSizeLineArtDpi => 'Resolusi seni garis';
+
+  @override
   String get reduceSizeDuplicates => 'Objek duplikat';
 
   @override

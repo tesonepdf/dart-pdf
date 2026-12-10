@@ -25,7 +25,9 @@ dependencies:
   material_ui: ^1.11.1
 
   # The PDF engine and editing UI live in the workspace packages.
+  dart_pdf_tabs: ^0.1.0
   dart_pdf_editor: ^13.0.0
+  dart_pdf_editor_secure_storage: ^0.1.0
   # Optional Impeller-backed renderer for the existing deep-zoom tile store.
   # Its web export is an inert capability stub and Canvas remains the fallback.
   dart_pdf_editor_flutter_gpu: ^0.12.0

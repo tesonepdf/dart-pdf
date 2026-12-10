@@ -1753,6 +1753,26 @@
   "@reduceSizeImages": {
     "description": "Report category for image processing."
   },
+  "reduceSizeLineArt": "Complex line art",
+  "@reduceSizeLineArt": {
+    "description": "Report category for optional page rasterization."
+  },
+  "reduceSizePagesRasterized": "Pages rasterized",
+  "@reduceSizePagesRasterized": {
+    "description": "Count of eligible pages converted to raster images."
+  },
+  "reduceSizeRasterizeLineArt": "Rasterize complex line-art pages (lossy)",
+  "@reduceSizeRasterizeLineArt": {
+    "description": "Explicit opt-in to rasterizing eligible vector-only pages."
+  },
+  "reduceSizeLineArtHint": "Eligible dense vector pages become JPEG images; text search and sharpness at high zoom are lost. Mixed-content pages are preserved.",
+  "@reduceSizeLineArtHint": {
+    "description": "Warning about the consequences and conservative eligibility for line-art rasterization."
+  },
+  "reduceSizeLineArtDpi": "Line-art resolution",
+  "@reduceSizeLineArtDpi": {
+    "description": "Resolution used when rasterizing an eligible line-art page."
+  },
   "reduceSizeDuplicates": "Duplicate objects",
   "@reduceSizeDuplicates": {
     "description": "Report category for identical-object sharing."
