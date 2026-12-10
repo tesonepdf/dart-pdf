@@ -156,6 +156,7 @@ void main() {
       matching: find.byType(Checkbox),
     );
     await tester.ensureVisible(lineArtCheckbox);
+    await tester.pumpAndSettle();
     await tester.tap(lineArtCheckbox);
     await tester.pumpAndSettle();
     expect(tester.widget<Checkbox>(lineArtCheckbox).value, isTrue);
