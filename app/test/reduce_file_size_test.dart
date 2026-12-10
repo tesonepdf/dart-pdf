@@ -151,7 +151,14 @@ void main() {
     final dpi = tester.widget<DropdownButtonFormField<int>>(
         find.byKey(const ValueKey('reduce-size-line-art-dpi-300')));
     expect(dpi.onChanged, isNull);
-    await _tap(tester, 'reduce-size-line-art');
+    final lineArtCheckbox = find.descendant(
+      of: find.byKey(const ValueKey('reduce-size-line-art')),
+      matching: find.byType(Checkbox),
+    );
+    await tester.ensureVisible(lineArtCheckbox);
+    await tester.tap(lineArtCheckbox);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Checkbox>(lineArtCheckbox).value, isTrue);
     expect(
       tester
           .widget<DropdownButtonFormField<int>>(
