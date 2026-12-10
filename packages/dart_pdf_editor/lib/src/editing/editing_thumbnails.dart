@@ -3669,6 +3669,10 @@ enum _PageTileAction {
   rotate180,
   resize,
   flatten,
+  arrangeReverse,
+  arrangeInterleave,
+  arrangeInterleaveReversed,
+  arrangeSeparate,
   duplicate,
   copy,
   cut,
@@ -3709,6 +3713,7 @@ Future<void> _showPageTileMenu({
   final multi = targets.length > 1;
   final pageCount = controller.document.pageCount;
   final l10n = pdfL10n(context);
+  final italian = Localizations.localeOf(context).languageCode == 'it';
   // "Duplicate page" / "Export 3 pages" - the verb's object reflects how
   // many pages the action spans (each verb is its own ICU plural)
   final count = targets.length;
@@ -3746,6 +3751,30 @@ Future<void> _showPageTileMenu({
                   : 'Appiattisci $count pagine')
               : (count == 1 ? 'Flatten page' : 'Flatten $count pages'),
           enabled: controller.canFlattenPages(targets)),
+      if (pageCount > 1) ...[
+        _pageMenuRow(context, _PageTileAction.arrangeReverse,
+            tileKey: 'pdf-thumbnail-menu-arrange-reverse',
+            icon: Icons.swap_vert,
+            label: italian ? 'Inverti ordine pagine' : 'Reverse page order'),
+        _pageMenuRow(context, _PageTileAction.arrangeInterleave,
+            tileKey: 'pdf-thumbnail-menu-arrange-interleave',
+            icon: Icons.view_week_outlined,
+            label: italian
+                ? 'Alterna le due metà'
+                : 'Interleave page halves'),
+        _pageMenuRow(context, _PageTileAction.arrangeInterleaveReversed,
+            tileKey: 'pdf-thumbnail-menu-arrange-interleave-reversed',
+            icon: Icons.compare_arrows,
+            label: italian
+                ? 'Alterna con la seconda metà invertita'
+                : 'Interleave with second half reversed'),
+        _pageMenuRow(context, _PageTileAction.arrangeSeparate,
+            tileKey: 'pdf-thumbnail-menu-arrange-separate',
+            icon: Icons.call_split,
+            label: italian
+                ? 'Separa pagine dispari e pari'
+                : 'Separate odd and even pages'),
+      ],
       _pageMenuRow(context, _PageTileAction.duplicate,
           tileKey: 'pdf-thumbnail-menu-duplicate',
           icon: Icons.copy_all_outlined,
@@ -3822,6 +3851,18 @@ Future<void> _showPageTileMenu({
           mode: request.mode);
     case _PageTileAction.flatten:
       controller.flattenPages(targets);
+    case _PageTileAction.arrangeReverse:
+      controller.arrangePages(PdfPageArrangement.reverse,
+          pages: multi ? targets : null);
+    case _PageTileAction.arrangeInterleave:
+      controller.arrangePages(PdfPageArrangement.interleaveHalves,
+          pages: multi ? targets : null);
+    case _PageTileAction.arrangeInterleaveReversed:
+      controller.arrangePages(PdfPageArrangement.interleaveReversedHalves,
+          pages: multi ? targets : null);
+    case _PageTileAction.arrangeSeparate:
+      controller.arrangePages(PdfPageArrangement.separateOddEven,
+          pages: multi ? targets : null);
     case _PageTileAction.duplicate:
       controller.duplicatePages(targets);
     case _PageTileAction.copy:

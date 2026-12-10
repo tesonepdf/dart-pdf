@@ -5541,6 +5541,54 @@ class PdfEditingController extends ChangeNotifier {
     return _moveSelectionTo(moving, start, moving.indexOf(from));
   }
 
+  /// Applies [arrangement] to [pages] as one undoable edit. When [pages] is
+  /// omitted, a multi-page thumbnail selection is used; otherwise the whole
+  /// document is arranged. Any page selection follows its pages through the
+  /// permutation.
+  bool arrangePages(
+    PdfPageArrangement arrangement, {
+    Iterable<int>? pages,
+  }) {
+    final targets = pages?.toList() ??
+        (_selectedPages.length > 1
+            ? selectedPages
+            : List<int>.generate(_document.pageCount, (index) => index));
+    final order = arrangement.order(
+      pageCount: _document.pageCount,
+      pages: targets,
+    );
+    var changedOrder = false;
+    for (var i = 0; i < order.length; i++) {
+      if (order[i] != i) {
+        changedOrder = true;
+        break;
+      }
+    }
+    if (!changedOrder) return false;
+
+    final annotationSelection = List<(int, int)>.of(_selected);
+    final pageSelection = Set<int>.of(_selectedPages);
+    final selectionAnchor = _pageSelectionAnchor;
+    _selected.clear();
+    final changed = apply((editor) => editor.reorderPages(order));
+    if (!changed) {
+      _selected.addAll(annotationSelection);
+      return false;
+    }
+
+    final newIndexOf = List<int>.filled(order.length, 0);
+    for (var newIndex = 0; newIndex < order.length; newIndex++) {
+      newIndexOf[order[newIndex]] = newIndex;
+    }
+    _selectedPages
+      ..clear()
+      ..addAll(pageSelection.map((index) => newIndexOf[index]));
+    _pageSelectionAnchor =
+        selectionAnchor == null ? null : newIndexOf[selectionAnchor];
+    notifyListeners();
+    return true;
+  }
+
   /// Whether [movePageToSlot] with these arguments would change the page
   /// order - lets a drag indicator stay hidden over the gaps that would not
   /// move anything.

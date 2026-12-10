@@ -55,6 +55,41 @@ void main() {
     });
   });
 
+  group('arrangePages', () {
+    test('reorders selected slots in one undo and retains their selection', () {
+      final editing = PdfEditingController(buildMultiPagePdf(6));
+      addTearDown(editing.dispose);
+      editing
+        ..selectPage(0)
+        ..togglePageSelection(2)
+        ..togglePageSelection(4);
+
+      expect(editing.arrangePages(PdfPageArrangement.reverse), isTrue);
+      expect(
+        labelsOf(editing.document),
+        ['Page 5', 'Page 2', 'Page 3', 'Page 4', 'Page 1', 'Page 6'],
+      );
+      expect(editing.selectedPages, [0, 2, 4]);
+
+      editing.undo();
+      expect(labelsOf(editing.document),
+          ['Page 1', 'Page 2', 'Page 3', 'Page 4', 'Page 5', 'Page 6']);
+    });
+
+    test('returns false when the selected pattern would not change the order',
+        () {
+      final editing = PdfEditingController(buildMultiPagePdf(2));
+      addTearDown(editing.dispose);
+      final before = editing.document;
+
+      expect(
+        editing.arrangePages(PdfPageArrangement.interleaveHalves),
+        isFalse,
+      );
+      expect(identical(editing.document, before), isTrue);
+    });
+  });
+
   group('insertPagesFrom', () {
     test('insertPagesFromBytes merges another document at a position', () {
       final editing = PdfEditingController(buildMultiPagePdf(2));
@@ -1125,6 +1160,20 @@ void main() {
       expect(editing.document.page(0).rotation, 0);
       expect(editing.document.page(1).rotation, 90);
       await tester.pump(const Duration(seconds: 2)); // drain tile renders
+    });
+
+    testWidgets('the menu arranges all pages and keeps the opened page selected',
+        (tester) async {
+      final editing = await pumpStrip(tester, count: 4);
+
+      await rightClickTile(tester, 'Page 2');
+      await tester.tap(
+          find.byKey(const ValueKey('pdf-thumbnail-menu-arrange-reverse')));
+      await tester.pumpAndSettle();
+
+      expect(labelsOf(editing.document), ['Page 4', 'Page 3', 'Page 2', 'Page 1']);
+      expect(editing.selectedPages, [2]);
+      await tester.pump(const Duration(seconds: 2));
     });
 
     testWidgets('the menu rotates left and a half turn', (tester) async {
