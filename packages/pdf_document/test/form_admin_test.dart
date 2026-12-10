@@ -198,6 +198,26 @@ void main() {
       expect(_flattenedContent(out), contains('(Jane) Tj'));
     });
 
+    test('flattenPages appiattisce la pagina scelta e toglie i suoi campi', () {
+      final editor = PdfEditor(PdfDocument.open(buildAcroFormPdf()));
+      final form = editor.acroForm!;
+      editor.setTextValue(form.fieldNamed('name')!, 'Anna');
+      editor.addSquare(0, const PdfRect(400, 100, 500, 200));
+      editor.flattenPages([0]);
+
+      final out = PdfDocument.open(editor.save());
+      expect(PdfAcroForm.of(out)!.fields, isEmpty);
+      expect(out.page(0).annotations, isEmpty,
+          reason: 'anche il quadrato e\' finito nel contenuto');
+      expect(_flattenedContent(out), contains('(Anna) Tj'));
+    });
+
+    test('flattenPages con pagine fuori intervallo non cambia niente', () {
+      final editor = PdfEditor(PdfDocument.open(buildAcroFormPdf()));
+      editor.flattenPages([-1, 7]);
+      expect(editor.hasChanges, isFalse);
+    });
+
     test('flattenForm also materializes empty field appearances', () {
       final editor = PdfEditor(PdfDocument.open(buildClassicPdf()));
       final field = editor.addTextField(

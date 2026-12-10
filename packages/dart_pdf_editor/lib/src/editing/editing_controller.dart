@@ -13046,6 +13046,43 @@ class PdfEditingController extends ChangeNotifier {
   /// into its page and removes all fields ([PdfEditor.flattenForm]).
   bool flattenFormFields() => apply((e) => e.flattenForm());
 
+  /// Vero se una delle pagine [indices] ha qualcosa che [flattenPages]
+  /// scriverebbe nel contenuto: un'annotazione visibile con un'apparenza o un
+  /// widget di campo (la cui apparenza si genera se manca).
+  bool canFlattenPages(Iterable<int> indices) => indices.any((i) {
+        if (i < 0 || i >= _document.pageCount) return false;
+        return _page(i).annotations.any((annotation) =>
+            annotation.subtype != 'Popup' &&
+            !annotation.isHidden &&
+            !annotation.isNoView &&
+            (annotation.subtype == 'Widget' ||
+                annotation.normalAppearance != null));
+      });
+
+  /// Appiattisce le pagine [indices] con una sola modifica (un solo annulla):
+  /// annotazioni e campi di quelle pagine finiscono nel contenuto e vengono
+  /// tolti ([PdfFormAdmin.flattenPages]); le altre pagine non cambiano. Gli
+  /// indici delle pagine non si spostano, quindi la selezione di pagine resta,
+  /// ma la selezione di annotazioni si azzera perche' le annotazioni non ci
+  /// sono piu'. Falso (nessun effetto) se non c'e' niente di valido o niente
+  /// da appiattire.
+  bool flattenPages(Iterable<int> indices) {
+    final targets = indices
+        .where((i) => i >= 0 && i < _document.pageCount)
+        .toSet()
+        .toList()
+      ..sort();
+    if (targets.isEmpty) return false;
+    final before = List<(int, int)>.of(_selected);
+    _selected.clear();
+    final changed = apply((e) => e.flattenPages(targets));
+    if (!changed) _selected.addAll(before);
+    return changed;
+  }
+
+  /// Appiattisce le pagine selezionate nella striscia ([flattenPages]).
+  bool flattenSelectedPages() => flattenPages(selectedPages);
+
   /// The field types whose text the form-field style controls restyle:
   /// text fields plus choice fields (dropdowns and list boxes), which share
   /// a text field's /DA font, size and colour and its /Q alignment.

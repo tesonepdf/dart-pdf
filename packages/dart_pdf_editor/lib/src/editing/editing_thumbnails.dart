@@ -3668,6 +3668,7 @@ enum _PageTileAction {
   rotateRight,
   rotate180,
   resize,
+  flatten,
   duplicate,
   copy,
   cut,
@@ -3734,6 +3735,17 @@ Future<void> _showPageTileMenu({
                   ? 'Ridimensiona la pagina…'
                   : 'Ridimensiona $count pagine…')
               : (count == 1 ? 'Resize page…' : 'Resize $count pages…')),
+      // Appiattisci: annotazioni e campi delle pagine scelte nel contenuto.
+      // Spento se in quelle pagine non c'e' niente da appiattire.
+      _pageMenuRow(context, _PageTileAction.flatten,
+          tileKey: 'pdf-thumbnail-menu-flatten',
+          icon: Icons.layers_outlined,
+          label: Localizations.localeOf(context).languageCode == 'it'
+              ? (count == 1
+                  ? 'Appiattisci la pagina'
+                  : 'Appiattisci $count pagine')
+              : (count == 1 ? 'Flatten page' : 'Flatten $count pages'),
+          enabled: controller.canFlattenPages(targets)),
       _pageMenuRow(context, _PageTileAction.duplicate,
           tileKey: 'pdf-thumbnail-menu-duplicate',
           icon: Icons.copy_all_outlined,
@@ -3808,6 +3820,8 @@ Future<void> _showPageTileMenu({
       if (request == null) return;
       controller.resizePages(targets, request.width, request.height,
           mode: request.mode);
+    case _PageTileAction.flatten:
+      controller.flattenPages(targets);
     case _PageTileAction.duplicate:
       controller.duplicatePages(targets);
     case _PageTileAction.copy:
