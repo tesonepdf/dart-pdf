@@ -1,6 +1,7 @@
 import 'package:dart_pdf_tabs/dart_pdf_tabs.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 class _Tab implements DocumentTabEntry {
   _Tab(this.title, {this.isPlaceholder = false});
