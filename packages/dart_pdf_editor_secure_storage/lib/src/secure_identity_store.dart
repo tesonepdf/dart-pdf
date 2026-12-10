@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:dart_pdf_editor/dart_pdf_editor.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:pdf_document/pdf_document.dart';
 
 /// A [PdfIdentityStore] backed by the platform Keychain/Keystore.
 ///

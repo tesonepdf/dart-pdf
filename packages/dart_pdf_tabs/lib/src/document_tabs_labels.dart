@@ -1,5 +1,3 @@
-import 'package:flutter/widgets.dart';
-
 /// User-facing strings supplied by a host so tab widgets stay localization
 /// agnostic.
 class DocumentTabsLabels {
