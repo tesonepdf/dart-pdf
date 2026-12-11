@@ -433,9 +433,26 @@ _ScannedLineArtScan _scanPageForLineArt(Uint8List content) {
 }
 
 bool _isScannedLineArtRun(_ScannedLineArtRun run) {
-  return run.strokes.length >= _scannedLineArtMinStrokes &&
-      run.width == 1 &&
-      run.black;
+  if (run.strokes.length < _scannedLineArtMinStrokes ||
+      run.width != 1 ||
+      !run.black) {
+    return false;
+  }
+  var axisAligned = 0;
+  var gridAligned = 0;
+  for (final stroke in run.strokes) {
+    if (_isAxisAlignedStroke(stroke)) axisAligned++;
+    if (_isGridAlignedStroke(stroke)) gridAligned++;
+  }
+  final axisRatio = axisAligned / run.strokes.length;
+  final gridRatio = gridAligned / run.strokes.length;
+  return axisRatio >= 0.95 || gridRatio >= 0.95;
+}
+
+bool _isAxisAlignedStroke(_ScannedLineArtStroke stroke) {
+  final vertical = (stroke.x1 - stroke.x2).abs() <= 0.0001;
+  final horizontal = (stroke.y1 - stroke.y2).abs() <= 0.0001;
+  return vertical != horizontal;
 }
 
 bool _isGridAlignedStroke(_ScannedLineArtStroke stroke) {
