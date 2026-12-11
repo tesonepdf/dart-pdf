@@ -441,8 +441,16 @@ bool _isScannedLineArtRun(_ScannedLineArtRun run) {
 bool _isGridAlignedStroke(_ScannedLineArtStroke stroke) {
   final vertical = (stroke.x1 - stroke.x2).abs() <= 0.0001;
   final horizontal = (stroke.y1 - stroke.y2).abs() <= 0.0001;
-  if (vertical != horizontal) return true;
-  if (vertical || horizontal) return false;
+  if (vertical) {
+    return _pixelCenter(stroke.x1) != null &&
+        _pixelBoundary(stroke.y1) != null &&
+        _pixelBoundary(stroke.y2) != null;
+  }
+  if (horizontal) {
+    return _pixelCenter(stroke.y1) != null &&
+        _pixelBoundary(stroke.x1) != null &&
+        _pixelBoundary(stroke.x2) != null;
+  }
   return _pixelCenter(stroke.x1) != null &&
       _pixelCenter(stroke.y1) != null &&
       _pixelCenter(stroke.x2) != null &&

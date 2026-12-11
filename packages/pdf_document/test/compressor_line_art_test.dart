@@ -51,7 +51,9 @@ void main() {
     expect(disabled.unconvertedLineArtStrokes, 1000);
     expect(disabled.warnings.join(' '), contains('Enable line-art conversion'));
 
-    final unsafe = PdfDocument.open(_scannedLineArtPdf(prefix: 'q\n'));
+    final unsafe = PdfDocument.open(
+      _scannedLineArtPdf(prefix: 'q\n% preserved prefix\n'),
+    );
     final analysis = analyzeScannedLineArt(unsafe);
     expect(analysis.strokesDetected, 1000);
     expect(analysis.strokesNotReady, 1000);
