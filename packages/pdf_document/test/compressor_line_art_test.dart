@@ -205,6 +205,7 @@ Uint8List _scannedLineArtPdf({
     }
   }
   content.write('% preserved suffix\n');
+  final contentBytes = Uint8List.fromList(latin1.encode(content.toString()));
   final builder = CosDocumentBuilder();
   final pagesDict = CosDictionary({'Type': const CosName('Pages')});
   final pages = builder.add(pagesDict);
@@ -214,8 +215,8 @@ Uint8List _scannedLineArtPdf({
     'MediaBox': _array([0, 0, 1200, 2100]),
     'Resources': CosDictionary(),
     'Contents': builder.add(CosStream(
-      CosDictionary(),
-      Uint8List.fromList(latin1.encode(content.toString())),
+      CosDictionary({'Length': CosInteger(contentBytes.length)}),
+      contentBytes,
     )),
   });
   pagesDict
@@ -242,6 +243,7 @@ Uint8List _complexLineArtPdf({
     content.writeln('$x1 $y1 m $x2 $y2 l S');
   }
   content.write(extraContent);
+  final contentBytes = Uint8List.fromList(content.toString().codeUnits);
   final builder = CosDocumentBuilder();
   final pagesDict = CosDictionary({'Type': const CosName('Pages')});
   final pages = builder.add(pagesDict);
@@ -251,8 +253,8 @@ Uint8List _complexLineArtPdf({
     'MediaBox': _array([0, 0, 612, 792]),
     'Resources': CosDictionary(),
     'Contents': builder.add(CosStream(
-      CosDictionary(),
-      Uint8List.fromList(content.toString().codeUnits),
+      CosDictionary({'Length': CosInteger(contentBytes.length)}),
+      contentBytes,
     )),
     if (annotated)
       'Annots': CosArray([
