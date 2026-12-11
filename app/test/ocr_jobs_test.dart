@@ -119,16 +119,15 @@ void main() {
         await jobs.create(buildMultiPagePdf(3), 'scan', automatic: false);
     final cancellation = OcrCancellation();
     final never = Completer<List<PdfOcrSpan>>();
-    var started = false;
+    final started = Completer<void>();
     final run = jobs.run(job,
         cancellation: cancellation,
         recognize: (i) {
-          started = true;
+          if (!started.isCompleted) started.complete();
           return never.future; // una pagina che non finisce mai
         },
         finish: (_) async => fail('un lavoro annullato non assembla'));
-    await Future<void>.delayed(const Duration(milliseconds: 20));
-    expect(started, isTrue);
+    await started.future.timeout(const Duration(seconds: 2));
     cancellation.cancel();
     await run.timeout(const Duration(seconds: 2));
     expect(job.state, OcrJobState.cancelled);
