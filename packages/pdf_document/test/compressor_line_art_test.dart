@@ -8,6 +8,21 @@ import 'package:pdf_document/pdf_document.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('synthetic scan fixture exposes m l S operations', () {
+    final document = PdfDocument.open(_scannedLineArtPdf());
+    final content = document.page(0).contentBytes();
+    final cursor = ContentStreamParser.cursor(content);
+    final counts = <String, int>{};
+    String? operator;
+    while ((operator = cursor.nextOperator()) != null) {
+      counts.update(operator!, (count) => count + 1, ifAbsent: () => 1);
+    }
+    expect(content, isNotEmpty);
+    expect(counts['m'], 1000);
+    expect(counts['l'], 1000);
+    expect(counts['S'], 1000);
+  });
+
   test('converts a safe dense stroke run to a one-bit image mask', () {
     final source = _scannedLineArtPdf();
     final document = PdfDocument.open(source);
