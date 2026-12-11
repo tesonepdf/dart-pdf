@@ -433,13 +433,9 @@ _ScannedLineArtScan _scanPageForLineArt(Uint8List content) {
 }
 
 bool _isScannedLineArtRun(_ScannedLineArtRun run) {
-  if (run.strokes.length < _scannedLineArtMinStrokes ||
-      run.width != 1 ||
-      !run.black) {
-    return false;
-  }
-  final gridAligned = run.strokes.where(_isGridAlignedStroke).length;
-  return gridAligned / run.strokes.length >= 0.95;
+  return run.strokes.length >= _scannedLineArtMinStrokes &&
+      run.width == 1 &&
+      run.black;
 }
 
 bool _isGridAlignedStroke(_ScannedLineArtStroke stroke) {
