@@ -53,6 +53,14 @@ void main() {
     expect(document.cos.decodeStreamData(mask), everyElement(0xff));
   });
 
+  test('surveys scan-like strokes without preparing replacement masks', () {
+    final document = PdfDocument.open(_scannedLineArtPdf());
+
+    expect(PdfCompressor.countScannedLineArtStrokes(document), 1000);
+    expect(document.page(0).contentBytes(), isNotEmpty);
+    expect(document.page(0).resources.containsKey('XObject'), isFalse);
+  });
+
   test('reports unconverted strokes when disabled and preserves unsafe runs',
       () {
     final source = _scannedLineArtPdf();

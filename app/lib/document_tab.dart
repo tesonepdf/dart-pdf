@@ -302,6 +302,9 @@ class DocumentTab implements DocumentTabEntry {
   /// `EditorScreen._maybeAutoOcr`), so it runs at most once per tab.
   bool autoOcrChecked = false;
 
+  /// Whether the line-art size survey has already completed for this tab.
+  bool lineArtSurveyChecked = false;
+
   /// Whether automatic OCR is analysing this tab right now: the tab is shown
   /// read-only until the recognised text is applied.
   bool autoOcrRunning = false;

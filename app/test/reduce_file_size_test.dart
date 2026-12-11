@@ -42,6 +42,7 @@ Future<void> _openDialog(
   required PdfCompressionRunner runner,
   bool signed = false,
   double textScale = 1,
+  bool initialConvertScannedLineArt = false,
   Future<SaveResult> Function(BuildContext, Uint8List, String)? save,
 }) async {
   await tester.pumpWidget(MaterialApp(
@@ -59,6 +60,7 @@ Future<void> _openDialog(
           hasSignatures: signed,
           runner: runner,
           saveCopy: save ?? (_, __, ___) async => SaveResult.cancelled,
+          initialConvertScannedLineArt: initialConvertScannedLineArt,
         ),
         child: const Text('Open'),
       );
@@ -211,6 +213,33 @@ void main() {
     expect(requested!.recompressStreams, isTrue);
     expect(requested!.deduplicate, isTrue);
     expect(find.textContaining('original bytes were kept'), findsOneWidget);
+  });
+
+  testWidgets(
+      'scanned line-art suggestion enables only its lossless conversion',
+      (tester) async {
+    PdfCompressionOptions? requested;
+    await _openDialog(
+      tester,
+      initialConvertScannedLineArt: true,
+      runner: (bytes, options) async {
+        requested = options;
+        return _result(bytes);
+      },
+    );
+    await _tap(tester, 'reduce-size-advanced');
+
+    final scanned = tester.widget<CheckboxListTile>(
+        find.byKey(const ValueKey('reduce-size-scanned-line-art')));
+    final complex = tester.widget<CheckboxListTile>(
+        find.byKey(const ValueKey('reduce-size-line-art')));
+    expect(scanned.value, isTrue);
+    expect(complex.value, isFalse);
+
+    await _tap(tester, 'reduce-size-run');
+    expect(requested!.convertScannedLineArt, isTrue);
+    expect(requested!.rasterizeComplexLineArt, isFalse);
+    expect(requested!.targetDpi, isNull);
   });
 
   testWidgets('signed document requires explicit consent before optimizing',

@@ -170,6 +170,19 @@ class PdfCompressionResult {
 class PdfCompressor {
   PdfCompressor._();
 
+  /// Counts supported scan-like strokes without constructing replacement masks.
+  ///
+  /// Hosts should run this preflight on a worker for large documents.
+  static int countScannedLineArtStrokes(PdfDocument document) {
+    if (document.cos.isEncrypted) {
+      throw ArgumentError('Cannot inspect an encrypted document.');
+    }
+    if (document.cos.populatedRanges != null) {
+      throw ArgumentError('Load the complete document before inspecting it.');
+    }
+    return countScannedLineArtStrokesWithoutMasks(document);
+  }
+
   /// Optimises the committed bytes in [document]. Use `PdfEditor.compress`
   /// to include pending editor mutations.
   static PdfCompressionResult optimize(

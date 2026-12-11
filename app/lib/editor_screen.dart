@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:dart_pdf_editor/compression_worker.dart'
+    show PdfCompressionCancelledException, PdfLineArtSurveyTask;
 import 'package:dart_pdf_editor/dart_pdf_editor.dart';
 import 'package:dart_pdf_tabs/dart_pdf_tabs.dart';
 import 'package:dart_pdf_printing/dart_pdf_printing.dart';
@@ -128,6 +130,9 @@ const double _appCompactWidth = kIsWeb ? 1100 : pdfShellCompactWidth;
 const double _compactAppMenuItemHeight = 36;
 const double _compactRecentMenuItemHeight = 48;
 const int _maxRecentMenuItems = 8;
+const int _lineArtSuggestionMinimumBytes = 256 * 1024;
+const int _lineArtSuggestionMinimumStrokes = 50000;
+const Duration _lineArtSuggestionDelay = Duration(seconds: 3);
 
 DocumentTabsLabels _documentTabsLabels(BuildContext context) {
   final l10n = appL10n(context);
@@ -208,6 +213,7 @@ class EditorScreen extends StatefulWidget {
     this.saveDocumentToPath,
     this.shareDocuments,
     this.compressDocument,
+    this.surveyLineArt,
     this.snapshotClipboardWriter,
     this.pdfClipboardReader,
     this.imageClipboardWriter,
@@ -307,6 +313,9 @@ class EditorScreen extends StatefulWidget {
   /// Overrides the optimizer worker for tests or a host-provided executor.
   /// Results are offered as a copy through [saveDocumentAs].
   final PdfCompressionRunner? compressDocument;
+
+  /// Overrides the background line-art survey for tests or a host executor.
+  final Future<int> Function(Uint8List bytes)? surveyLineArt;
 
   /// Override for writing a captured snapshot to the system clipboard. Tests
   /// inject a fake to assert the Snapshot tool's clipboard wiring without the
@@ -439,6 +448,9 @@ class _EditorScreenState extends State<EditorScreen>
   Timer? _stateTimer;
   Timer? _restoreDelayTimer;
   Completer<void>? _restoreDelayCompleter;
+  Timer? _lineArtSuggestionTimer;
+  DocumentTab? _lineArtSurveyTab;
+  PdfLineArtSurveyTask? _lineArtSurveyTask;
 
   /// Ogni minuto guarda se sul repo c'e' una disposizione del menu piu' nuova:
   /// il menu si aggiorna da solo, senza riaprire l'app.
@@ -1072,6 +1084,7 @@ class _EditorScreenState extends State<EditorScreen>
     _prefs.removeListener(_onPrefsForMeasureScale);
     _stateTimer?.cancel();
     _menuSyncTimer?.cancel();
+    _cancelLineArtSuggestion(retry: false);
     _cancelRestoreDelay();
     _autosave.dispose();
     _history.dispose();
@@ -4290,6 +4303,121 @@ class _EditorScreenState extends State<EditorScreen>
     });
   }
 
+  void _maybeSuggestLineArt(DocumentTab tab) {
+    final controller = tab.session;
+    final previous = _lineArtSurveyTab;
+    if (previous != null && !identical(previous, tab)) {
+      _cancelLineArtSuggestion(retry: true);
+    }
+    if (tab.lineArtSurveyChecked || controller == null) return;
+    if (controller.document.cos.isEncrypted ||
+        controller.document.cos.populatedRanges != null ||
+        controller.bytes.length < _lineArtSuggestionMinimumBytes) {
+      return;
+    }
+
+    tab.lineArtSurveyChecked = true;
+    _lineArtSurveyTab = tab;
+    _lineArtSuggestionTimer = Timer(_lineArtSuggestionDelay, () {
+      _lineArtSuggestionTimer = null;
+      unawaited(_runLineArtSurvey(tab, controller));
+    });
+  }
+
+  Future<void> _runLineArtSurvey(
+    DocumentTab tab,
+    PdfEditingController controller,
+  ) async {
+    if (!_canSuggestLineArt(tab, controller)) {
+      tab.lineArtSurveyChecked = false;
+      _clearLineArtSurveyTab(tab);
+      return;
+    }
+    if (tab.autoOcrRunning) {
+      tab.lineArtSurveyChecked = false;
+      _clearLineArtSurveyTab(tab);
+      return;
+    }
+
+    final bytes = Uint8List.fromList(controller.bytes);
+    final revision = controller.revisionCount;
+    final runner = widget.surveyLineArt;
+    try {
+      final int strokes;
+      if (runner != null) {
+        strokes = await runner(bytes);
+      } else {
+        final task = PdfLineArtSurveyTask.start(bytes);
+        _lineArtSurveyTask = task;
+        strokes = await task.result;
+      }
+      if (!_canSuggestLineArt(tab, controller) ||
+          controller.revisionCount != revision) {
+        tab.lineArtSurveyChecked = false;
+        return;
+      }
+      if (strokes >= _lineArtSuggestionMinimumStrokes) {
+        AppLog.instance.info('Line-art survey',
+            '"${tab.title}": $strokes scan-like strokes found');
+        final l10n = appL10n(context);
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(SnackBar(
+            key: const ValueKey('line-art-size-suggestion'),
+            content: Text(l10n.reduceSizeScannedLineArtSuggestion),
+            behavior: SnackBarBehavior.floating,
+            margin: pdfFloatingToastMargin(context),
+            duration: const Duration(seconds: 8),
+            action: SnackBarAction(
+              key: const ValueKey('line-art-size-suggestion-action'),
+              label: l10n.editorMenuReduceFileSize,
+              onPressed: () {
+                if (!mounted || !_canSuggestLineArt(tab, controller)) return;
+                unawaited(_reduceFileSize(
+                  tab,
+                  initialConvertScannedLineArt: true,
+                ));
+              },
+            ),
+          ));
+      }
+    } on PdfCompressionCancelledException {
+      tab.lineArtSurveyChecked = false;
+    } catch (error, stack) {
+      AppLog.instance.error('Line-art survey', error, stack);
+    } finally {
+      _clearLineArtSurveyTab(tab);
+    }
+  }
+
+  bool _canSuggestLineArt(
+    DocumentTab tab,
+    PdfEditingController controller,
+  ) =>
+      mounted &&
+      _tabs.contains(tab) &&
+      identical(_active, tab) &&
+      identical(tab.session, controller) &&
+      !controller.document.cos.isEncrypted &&
+      controller.document.cos.populatedRanges == null;
+
+  void _clearLineArtSurveyTab(DocumentTab tab) {
+    if (!identical(_lineArtSurveyTab, tab)) return;
+    _lineArtSurveyTask = null;
+    _lineArtSurveyTab = null;
+  }
+
+  void _cancelLineArtSuggestion({required bool retry}) {
+    _lineArtSuggestionTimer?.cancel();
+    _lineArtSuggestionTimer = null;
+    final tab = _lineArtSurveyTab;
+    if (retry && tab != null) tab.lineArtSurveyChecked = false;
+    _lineArtSurveyTab = null;
+    final task = _lineArtSurveyTask;
+    _lineArtSurveyTask = null;
+    task?.cancel();
+  }
+
   Future<void> _runAutoOcr(
       DocumentTab tab, PdfEditingController controller) async {
     final snapshot = OcrSessionSnapshot.of(controller);
@@ -4328,7 +4456,10 @@ class _EditorScreenState extends State<EditorScreen>
         },
       );
     } finally {
-      if (mounted) setState(() => tab.autoOcrRunning = false);
+      if (mounted) {
+        setState(() => tab.autoOcrRunning = false);
+        if (identical(_active, tab)) _maybeSuggestLineArt(tab);
+      }
     }
   }
 
@@ -5102,7 +5233,10 @@ class _EditorScreenState extends State<EditorScreen>
 
   // --- printing ------------------------------------------------------------
 
-  Future<void> _reduceFileSize(DocumentTab tab) async {
+  Future<void> _reduceFileSize(
+    DocumentTab tab, {
+    bool initialConvertScannedLineArt = false,
+  }) async {
     final session = tab.session;
     if (session == null) return;
     final l10n = appL10n(context);
@@ -5128,6 +5262,7 @@ class _EditorScreenState extends State<EditorScreen>
       hasSignatures: PdfSignature.of(session.document).isNotEmpty,
       runner: widget.compressDocument,
       saveCopy: _saveAsDocument,
+      initialConvertScannedLineArt: initialConvertScannedLineArt,
     );
   }
 
@@ -8032,6 +8167,7 @@ class _EditorScreenState extends State<EditorScreen>
       );
     }
     _maybeAutoOcr(tab);
+    _maybeSuggestLineArt(tab);
     // built once per EditorScreen build (see _buildAppBar)
     final appBar = _appBarContent(tab);
     // one header: the app bar, drawn by the shell with its own controls as

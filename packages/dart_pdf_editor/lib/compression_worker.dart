@@ -34,6 +34,18 @@ abstract class PdfCompressionTask {
   void cancel();
 }
 
+/// Counts scan-like line-art strokes on a native isolate or browser worker.
+abstract class PdfLineArtSurveyTask {
+  static PdfLineArtSurveyTask start(Uint8List bytes) =>
+      startLineArtSurveyTask(bytes);
+
+  Future<int> get result;
+
+  bool get hasStarted;
+
+  void cancel();
+}
+
 class PdfCompressionCancelledException implements Exception {
   const PdfCompressionCancelledException();
 

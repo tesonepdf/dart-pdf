@@ -14,6 +14,84 @@ PdfCompressionTask startCompressionTask(
 ) =>
     _NativeCompressionTask(bytes, options, lineArtRasters);
 
+PdfLineArtSurveyTask startLineArtSurveyTask(Uint8List bytes) =>
+    _NativeLineArtSurveyTask(bytes);
+
+class _NativeLineArtSurveyTask extends PdfLineArtSurveyTask {
+  _NativeLineArtSurveyTask(Uint8List bytes) {
+    _port.listen(_onMessage);
+    unawaited(_start(bytes));
+  }
+
+  final _port = ReceivePort();
+  final _result = Completer<int>();
+  Isolate? _isolate;
+  bool _hasStarted = false;
+
+  @override
+  Future<int> get result => _result.future;
+
+  @override
+  bool get hasStarted => _hasStarted;
+
+  Future<void> _start(Uint8List bytes) async {
+    try {
+      final isolate = await Isolate.spawn(
+        _surveyLineArt,
+        (
+          _port.sendPort,
+          TransferableTypedData.fromList([bytes]),
+        ),
+        onError: _port.sendPort,
+        onExit: _port.sendPort,
+        errorsAreFatal: true,
+        debugName: 'PDF line-art survey',
+      );
+      if (_result.isCompleted) {
+        isolate.kill(priority: Isolate.immediate);
+      } else {
+        _isolate = isolate;
+      }
+    } catch (error, stack) {
+      _fail(error, stack);
+    }
+  }
+
+  void _onMessage(dynamic message) {
+    if (_result.isCompleted) return;
+    if (message == 'started') {
+      _hasStarted = true;
+      return;
+    }
+    if (message is int && message >= 0) {
+      _result.complete(message);
+      _release();
+      return;
+    }
+    if (message is List && message.length == 2) {
+      _fail(StateError(message[0].toString()),
+          StackTrace.fromString(message[1].toString()));
+      return;
+    }
+    _fail(StateError('The PDF line-art survey worker stopped unexpectedly.'));
+  }
+
+  void _fail(Object error, [StackTrace? stack]) {
+    if (_result.isCompleted) return;
+    _result.completeError(error, stack);
+    _release();
+  }
+
+  void _release() {
+    _port.close();
+    _isolate?.kill(priority: Isolate.immediate);
+    _isolate = null;
+  }
+
+  @override
+  void cancel() => _fail(const PdfCompressionCancelledException());
+}
+
 class _NativeCompressionTask extends PdfCompressionTask {
   _NativeCompressionTask(
     Uint8List bytes,
@@ -108,6 +186,18 @@ class _NativeCompressionTask extends PdfCompressionTask {
 
   @override
   void cancel() => _fail(const PdfCompressionCancelledException());
+}
+
+void _surveyLineArt((SendPort, TransferableTypedData) request) {
+  try {
+    final bytes = request.$2.materialize().asUint8List();
+    request.$1.send('started');
+    final count =
+        PdfCompressor.countScannedLineArtStrokes(PdfDocument.open(bytes));
+    request.$1.send(count);
+  } catch (error, stack) {
+    request.$1.send([error.toString(), stack.toString()]);
+  }
 }
 
 void _compress((SendPort, List<TransferableTypedData>, String) request) {

@@ -88,6 +88,7 @@ Future<void> showReduceFileSizeDialog(
     String suggestedName,
   ) saveCopy,
   PdfCompressionRunner? runner,
+  bool initialConvertScannedLineArt = false,
 }) =>
     showPdfDialog<void>(
       context: context,
@@ -98,6 +99,7 @@ Future<void> showReduceFileSizeDialog(
         hasSignatures: hasSignatures,
         runner: runner,
         saveCopy: saveCopy,
+        initialConvertScannedLineArt: initialConvertScannedLineArt,
       ),
     );
 
@@ -116,6 +118,7 @@ class _ReduceFileSizeDialog extends StatefulWidget {
     required this.hasSignatures,
     required this.runner,
     required this.saveCopy,
+    required this.initialConvertScannedLineArt,
   });
 
   final Uint8List bytes;
@@ -123,6 +126,7 @@ class _ReduceFileSizeDialog extends StatefulWidget {
   final bool hasSignatures;
   final PdfCompressionRunner? runner;
   final Future<SaveResult> Function(BuildContext, Uint8List, String) saveCopy;
+  final bool initialConvertScannedLineArt;
 
   @override
   State<_ReduceFileSizeDialog> createState() => _ReduceFileSizeDialogState();
@@ -139,6 +143,7 @@ class _ReduceFileSizeDialogState extends State<_ReduceFileSizeDialog> {
   int _quality = 85;
   bool _rasterizeLineArt = false;
   int _lineArtDpi = 300;
+  bool _convertScannedLineArt = false;
   bool _allowInvalidateSignatures = false;
   bool _running = false;
   bool _saving = false;
@@ -146,6 +151,13 @@ class _ReduceFileSizeDialogState extends State<_ReduceFileSizeDialog> {
   String? _error;
   PdfCompressionTask? _task;
   bool _closing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _convertScannedLineArt = widget.initialConvertScannedLineArt;
+    _custom = widget.initialConvertScannedLineArt;
+  }
 
   void _cancelWork() {
     _closing = true;
@@ -176,6 +188,7 @@ class _ReduceFileSizeDialogState extends State<_ReduceFileSizeDialog> {
       _quality = options.jpegQuality;
       _rasterizeLineArt = options.rasterizeComplexLineArt;
       _lineArtDpi = options.lineArtDpi;
+      _convertScannedLineArt = false;
     });
   }
 
@@ -197,7 +210,8 @@ class _ReduceFileSizeDialogState extends State<_ReduceFileSizeDialog> {
         targetDpi: _dpi,
         jpegQuality: _quality,
         rasterizeComplexLineArt: _rasterizeLineArt,
-        convertScannedLineArt: _rasterizeLineArt,
+        convertScannedLineArt:
+            _rasterizeLineArt || _convertScannedLineArt,
         lineArtDpi: _lineArtDpi,
         allowInvalidateSignatures: _allowInvalidateSignatures,
       );
@@ -402,6 +416,16 @@ class _ReduceFileSizeDialogState extends State<_ReduceFileSizeDialog> {
                 value: _rasterizeLineArt,
                 onChanged: (value) =>
                     _customize(() => _rasterizeLineArt = value!),
+              ),
+              CheckboxListTile(
+                key: const ValueKey('reduce-size-scanned-line-art'),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(l10n.reduceSizeConvertScannedLineArt),
+                value: _convertScannedLineArt,
+                onChanged: (value) =>
+                    _customize(() => _convertScannedLineArt = value!),
               ),
               Padding(
                 padding: const EdgeInsetsDirectional.only(start: 56, bottom: 8),

@@ -1769,6 +1769,14 @@
   "@reduceSizeLineArtHint": {
     "description": "Warning about the consequences and conservative eligibility for line-art rasterization."
   },
+  "reduceSizeConvertScannedLineArt": "Convert scanned line-art strokes",
+  "@reduceSizeConvertScannedLineArt": {
+    "description": "Enables converting supported scan-like vector strokes to lossless one-bit masks."
+  },
+  "reduceSizeScannedLineArtSuggestion": "This PDF contains many scanned line-art strokes. Converting them may reduce the file size.",
+  "@reduceSizeScannedLineArtSuggestion": {
+    "description": "Suggestion shown when a PDF contains a large run of scan-like vector strokes."
+  },
   "reduceSizeLineArtDpi": "Line-art resolution",
   "@reduceSizeLineArtDpi": {
     "description": "Resolution used when rasterizing an eligible line-art page."

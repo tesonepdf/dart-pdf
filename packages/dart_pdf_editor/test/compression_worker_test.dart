@@ -60,6 +60,23 @@ void main() {
         reason: 'transferring work must not detach or mutate the open PDF');
   });
 
+  test('line-art survey completes on its worker', () async {
+    final task = PdfLineArtSurveyTask.start(_compressionPdf());
+    addTearDown(task.cancel);
+
+    expect(await task.result, 0);
+    expect(task.hasStarted, isTrue);
+  });
+
+  test('line-art survey cancellation completes its result', () async {
+    final task = PdfLineArtSurveyTask.start(_compressionPdf());
+    final completion = expectLater(
+        task.result, throwsA(isA<PdfCompressionCancelledException>()));
+
+    task.cancel();
+    await completion;
+  });
+
   test('cancellation interrupts an active job and permits a fresh job',
       () async {
     final bytes = _compressionPdf(payloadLength: 8 * 1024 * 1024);

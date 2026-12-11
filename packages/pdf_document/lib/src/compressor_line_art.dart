@@ -90,6 +90,21 @@ const _scannedLineArtMaxPaintWork = 32 * 1024 * 1024;
 /// settings are accepted. Transforms, clipping, dashes, transparency, text,
 /// forms, and other operators prevent conversion rather than being rewritten.
 PdfScannedLineArtAnalysis analyzeScannedLineArt(PdfDocument document) {
+  return _analyzeScannedLineArt(document, prepareReplacements: true);
+}
+
+/// Counts scan-like line-art strokes without building replacement masks.
+///
+/// This is intended for background preflight checks; the complete conversion
+/// analysis can allocate large one-bit masks for qualifying runs.
+int countScannedLineArtStrokesWithoutMasks(PdfDocument document) =>
+    _analyzeScannedLineArt(document, prepareReplacements: false)
+        .strokesDetected;
+
+PdfScannedLineArtAnalysis _analyzeScannedLineArt(
+  PdfDocument document, {
+  required bool prepareReplacements,
+}) {
   final replacements = <int, List<_ScannedLineArtReplacement>>{};
   final warnings = <String>[];
   var detected = 0;
@@ -129,7 +144,7 @@ PdfScannedLineArtAnalysis analyzeScannedLineArt(PdfDocument document) {
           !page.dict.containsKey('StructParents') &&
           !page.dict.containsKey('UserUnit') &&
           !scan.hasUnsupportedOperations;
-      if (!pageIsSafe) continue;
+      if (!pageIsSafe || !prepareReplacements) continue;
 
       final pageReplacements = <_ScannedLineArtReplacement>[];
       for (final run in candidateRuns) {

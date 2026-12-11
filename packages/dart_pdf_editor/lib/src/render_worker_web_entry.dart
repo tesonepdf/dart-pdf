@@ -227,6 +227,10 @@ bool _presentPageSurfaceBitmap(
 ///   `{kind:'compressionResult', bytes:ArrayBuffer, report:String}` or
 ///   `{kind:'compressionError', error:String}`. These standalone requests need
 ///   no `init`; clients use a dedicated worker and terminate it to cancel.
+/// - `{kind:'lineArtSurvey', bytes:ArrayBuffer}` →
+///   `{kind:'lineArtSurveyStarted'}` followed by
+///   `{kind:'lineArtSurveyResult', count:int}` or
+///   `{kind:'lineArtSurveyError', error:String}`.
 /// - `{kind:'init', bytes:ArrayBuffer|SharedArrayBuffer, shared, populatedRanges?,
 ///   imageCacheBytes?}` → opens the document, replies `{kind:'ready', shared,
 ///   revisionUpdate:1, ...}`. `imageCacheBytes` budgets the decoded-image
@@ -474,6 +478,28 @@ void runPdfRenderWorker() {
       } catch (error) {
         scope.postMessage(JSObject()
           ..setProperty('kind'.toJS, 'compressionError'.toJS)
+          ..setProperty('error'.toJS, error.toString().toJS));
+      }
+      return;
+    }
+
+    if (kind == 'lineArtSurvey') {
+      try {
+        final buffer = data.getProperty('bytes'.toJS) as JSArrayBuffer?;
+        if (buffer == null) {
+          throw const FormatException('Missing line-art survey bytes.');
+        }
+        scope.postMessage(
+          JSObject()..setProperty('kind'.toJS, 'lineArtSurveyStarted'.toJS),
+        );
+        final count = PdfCompressor.countScannedLineArtStrokes(
+            PdfDocument.open(buffer.toDart.asUint8List()));
+        scope.postMessage(JSObject()
+          ..setProperty('kind'.toJS, 'lineArtSurveyResult'.toJS)
+          ..setProperty('count'.toJS, count.toJS));
+      } catch (error) {
+        scope.postMessage(JSObject()
+          ..setProperty('kind'.toJS, 'lineArtSurveyError'.toJS)
           ..setProperty('error'.toJS, error.toString().toJS));
       }
       return;

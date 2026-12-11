@@ -5,7 +5,7 @@ import 'package:pdf_document/pdf_document.dart';
 
 /// Metadata travels as JSON while the PDF storage is transferred separately.
 /// Keep a version on each envelope so mismatched cached workers fail clearly.
-const compressionWorkerProtocolVersion = 3;
+const compressionWorkerProtocolVersion = 4;
 
 String compressionOptionsToJson(
   PdfCompressionOptions options, {
