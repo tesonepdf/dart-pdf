@@ -3673,6 +3673,7 @@ enum _PageTileAction {
   arrangeInterleave,
   arrangeInterleaveReversed,
   arrangeSeparate,
+  arrangeManual,
   duplicate,
   copy,
   cut,
@@ -3774,6 +3775,11 @@ Future<void> _showPageTileMenu({
             label: italian
                 ? 'Separa pagine dispari e pari'
                 : 'Separate odd and even pages'),
+        // A mano: si scrive il nuovo ordine ("3, 1, 2, 5-7").
+        _pageMenuRow(context, _PageTileAction.arrangeManual,
+            tileKey: 'pdf-thumbnail-menu-arrange-manual',
+            icon: Icons.edit_note,
+            label: italian ? 'Riordina a mano…' : 'Reorder by hand…'),
       ],
       _pageMenuRow(context, _PageTileAction.duplicate,
           tileKey: 'pdf-thumbnail-menu-duplicate',
@@ -3860,6 +3866,17 @@ Future<void> _showPageTileMenu({
     case _PageTileAction.arrangeInterleaveReversed:
       controller.arrangePages(PdfPageArrangement.interleaveReversedHalves,
           pages: multi ? targets : null);
+    case _PageTileAction.arrangeManual:
+      if (!context.mounted) return;
+      final scope = multi
+          ? targets
+          : List<int>.generate(controller.document.pageCount, (i) => i);
+      final document = controller.document;
+      final chosen = await showPdfManualOrderDialog(context, pages: scope);
+      // una revisione arrivata col dialogo aperto puo' aver spostato le pagine
+      if (chosen != null && identical(controller.document, document)) {
+        controller.arrangePagesManually(chosen.pages, chosen.sequence);
+      }
     case _PageTileAction.arrangeSeparate:
       controller.arrangePages(PdfPageArrangement.separateOddEven,
           pages: multi ? targets : null);

@@ -5541,6 +5541,48 @@ class PdfEditingController extends ChangeNotifier {
     return _moveSelectionTo(moving, start, moving.indexOf(from));
   }
 
+  /// Riordina a mano: le pagine [pages] finiscono, nelle posizioni che
+  /// occupano, nell'ordine [sequence] (le stesse pagine, una volta ciascuna).
+  /// Come [arrangePages] e' una sola modifica annullabile e una selezione di
+  /// pagine segue le sue pagine. Falso, senza cambiare niente, se [sequence]
+  /// non e' una permutazione di [pages] o l'ordine resterebbe com'e'.
+  bool arrangePagesManually(Iterable<int> pages, List<int> sequence) {
+    final slots = pages.toSet().toList()..sort();
+    if (slots.length < 2 || slots.length != sequence.length) return false;
+    if (slots.any((i) => i < 0 || i >= _document.pageCount)) return false;
+    if (sequence.toSet().length != sequence.length ||
+        !slots.toSet().containsAll(sequence)) {
+      return false;
+    }
+    final order = List<int>.generate(_document.pageCount, (index) => index);
+    for (var i = 0; i < slots.length; i++) {
+      order[slots[i]] = sequence[i];
+    }
+    if ([for (var i = 0; i < order.length; i++) order[i] == i].every((x) => x)) {
+      return false;
+    }
+    final annotationSelection = List<(int, int)>.of(_selected);
+    final pageSelection = Set<int>.of(_selectedPages);
+    final selectionAnchor = _pageSelectionAnchor;
+    _selected.clear();
+    final changed = apply((editor) => editor.reorderPages(order));
+    if (!changed) {
+      _selected.addAll(annotationSelection);
+      return false;
+    }
+    final newIndexOf = List<int>.filled(order.length, 0);
+    for (var newIndex = 0; newIndex < order.length; newIndex++) {
+      newIndexOf[order[newIndex]] = newIndex;
+    }
+    _selectedPages
+      ..clear()
+      ..addAll(pageSelection.map((index) => newIndexOf[index]));
+    _pageSelectionAnchor =
+        selectionAnchor == null ? null : newIndexOf[selectionAnchor];
+    notifyListeners();
+    return true;
+  }
+
   /// Applies [arrangement] to [pages] as one undoable edit. When [pages] is
   /// omitted, a multi-page thumbnail selection is used; otherwise the whole
   /// document is arranged. Any page selection follows its pages through the

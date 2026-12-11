@@ -4718,7 +4718,14 @@ class _EditorScreenState extends State<EditorScreen>
           _savedFolderName[tab] = result.savedName;
           // Da ora "Salva" riscrive proprio questo file, anche se il nome
           // del documento cambia: niente piu' ritorno al nome vecchio.
-          if (result.uri != null) tab.originUri = result.uri;
+          if (result.uri != null) {
+            tab.originUri = result.uri;
+          } else if (saveAs) {
+            // Salva con nome senza un file a cui agganciarsi (iOS: foglio di
+            // condivisione): la scheda non resta legata al file di prima, o il
+            // Salva successivo riscriverebbe l'originale e non la copia.
+            tab.originUri = null;
+          }
         }
       });
       // Il file di destinazione e' cambiato (o e' il primo): si ricorda nella
