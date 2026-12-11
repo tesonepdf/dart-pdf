@@ -27,6 +27,8 @@ void main() {
     final source = _scannedLineArtPdf();
     final document = PdfDocument.open(source);
     final analysis = analyzeScannedLineArt(document);
+    expect(analysis.warnings.join(' '),
+        contains('1 run(s), 1000 stroke(s), 1 candidate run(s)'));
     expect(analysis.strokesDetected, 1000);
     expect(analysis.strokesNotReady, 0);
 

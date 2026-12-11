@@ -117,6 +117,11 @@ PdfScannedLineArtAnalysis analyzeScannedLineArt(PdfDocument document) {
       }
       final scan = _scanPageForLineArt(content);
       final candidateRuns = scan.runs.where(_isScannedLineArtRun).toList();
+      warnings.add(
+        'Line-art trace page ${index + 1}: ${scan.runs.length} run(s), '
+        '${scan.runs.fold<int>(0, (total, run) => total + run.strokes.length)} '
+        'stroke(s), ${candidateRuns.length} candidate run(s).',
+      );
       detected += candidateRuns.fold<int>(
           0, (total, run) => total + run.strokes.length);
       final pageIsSafe = page.annotations.isEmpty &&
