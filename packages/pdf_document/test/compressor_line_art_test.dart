@@ -47,8 +47,8 @@ void main() {
         document.cos.resolve(xObjects['DartLineMask0']) as CosStream;
     expect(mask.dictionary['ImageMask'], const CosBoolean(true));
     expect(mask.dictionary['BitsPerComponent'], const CosInteger(1));
-    expect(mask.dictionary['Decode'],
-        CosArray([const CosInteger(1), const CosInteger(0)]));
+    expect((mask.dictionary['Decode'] as CosArray).items,
+        [const CosInteger(1), const CosInteger(0)]);
     expect(mask.dictionary['Filter'], const CosName('FlateDecode'));
     expect(document.cos.decodeStreamData(mask), everyElement(0xff));
   });
