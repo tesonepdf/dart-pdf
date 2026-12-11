@@ -30,6 +30,7 @@ import 'thumbnail_cache.dart';
 import '../design/editor_presenter.dart';
 import '../insert_pages_dialog.dart';
 import '../page_resize_dialog.dart';
+import '../page_manual_order_dialog.dart';
 
 /// A panel of page thumbnails: tap one to jump there, drag a tile up or
 /// down to reorder pages (with a mouse just drag; on touch, long-press
