@@ -11,6 +11,12 @@ import 'package:pdf_test_fixtures/pdf_test_fixtures.dart';
 
 /// Records what a tool asked of its page; maps view to page 1:1 (y down).
 class _Host implements PdfToolHost {
+  /// Zoom del test: 1 = una unita' di vista e' un pixel di schermo.
+  double chromeScaleForTest = 1;
+
+  @override
+  double get chromeScale => chromeScaleForTest;
+
   _Host(this.controller);
 
   @override
@@ -198,6 +204,21 @@ void main() {
           .commitRegion(host, const Offset(100, 100), const Offset(200, 160));
       expect(editing.document.page(0).annotations.single.subtype, 'Square');
       expect(host.calls, ['holdShape rectangle true']);
+    });
+
+    test('la soglia del clic e\' sullo schermo: con lo zoom una forma piccola resta', () async {
+      // a zoom 10 una unita' di vista e' un decimo di pixel: 3 unita' sono 30 px
+      host.chromeScaleForTest = 0.1;
+      await _of(PdfEditTool.rectangle)
+          .commitRegion(host, const Offset(100, 100), const Offset(103, 103));
+      expect(editing.document.page(0).annotations, hasLength(1));
+    });
+
+    test('senza zoom la stessa forma e\' un clic e non piazza niente', () async {
+      host.chromeScaleForTest = 1;
+      await _of(PdfEditTool.rectangle)
+          .commitRegion(host, const Offset(100, 100), const Offset(103, 103));
+      expect(editing.document.page(0).annotations, isEmpty);
     });
 
     test('a click-sized box places nothing', () async {
