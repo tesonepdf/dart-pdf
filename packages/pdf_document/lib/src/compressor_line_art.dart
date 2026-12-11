@@ -183,7 +183,7 @@ PdfScannedLineArtConversion convertScannedLineArt(
     final content = _decodedPageContent(page);
     final resources = CosDictionary({...page.resources.entries});
     final existingXObjects = document.cos.resolve(resources['XObject']);
-    if (existingXObjects != null && existingXObjects is! CosDictionary) {
+    if (existingXObjects is! CosNull && existingXObjects is! CosDictionary) {
       warnings.add('Line-art on page ${entry.key + 1} was preserved because '
           'its XObject resources are malformed.');
       continue;
