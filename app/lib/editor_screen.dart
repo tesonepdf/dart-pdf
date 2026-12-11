@@ -1333,11 +1333,16 @@ class _EditorScreenState extends State<EditorScreen>
     for (final tab in List.of(_tabs)) {
       if (!mounted) return;
       if (!_tabs.contains(tab)) continue;
+      AppDevTools.instance.addLog(
+          'open-trace: warm tab "${tab.title}" deferred=${tab.isDeferred} '
+          'path=${tab.isDeferredPath} materializing=${tab.materializing}');
       if (tab.materializing) {
         await _waitForTabMaterialization(tab);
         continue;
       }
       if (tab.isDeferred) {
+        AppDevTools.instance
+            .addLog('open-trace: scheduling warm tab "${tab.title}"');
         _materializeDeferred(tab);
       } else if (tab.isDeferredPath) {
         _materializeDeferredPath(tab);
