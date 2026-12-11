@@ -1266,8 +1266,32 @@ void main() {
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
-      expect(editing.tool, isNull);
+      expect(editing.tool, PdfEditTool.select);
       expect(editing.document.page(0).annotations.single.subtype, 'Square');
+      await settle(tester);
+    });
+
+    testWidgets('Escape returns to the last explicit navigation mode',
+        (tester) async {
+      final (editing, _) = await pumpEditor(tester);
+
+      editing
+        ..activateHandMode()
+        ..tool = PdfEditTool.ink;
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(editing.isHandMode, isTrue);
+      expect(editing.tool, isNull);
+
+      editing
+        ..tool = PdfEditTool.select
+        ..tool = PdfEditTool.rectangle;
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(editing.tool, PdfEditTool.select);
+      expect(editing.isHandMode, isFalse);
       await settle(tester);
     });
 

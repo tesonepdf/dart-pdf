@@ -2460,6 +2460,7 @@ class PdfEditingController extends ChangeNotifier {
   PdfEditTool? _tool;
   PdfMarkupKind? _markupTool;
   bool _handMode = false;
+  bool? _lastNavigationWasHand;
   bool _colorLocked = false;
 
   static const Set<String> _colorLockedFields = {'color'};
@@ -2554,6 +2555,7 @@ class PdfEditingController extends ChangeNotifier {
   }
 
   set tool(PdfEditTool? value) {
+    if (value == PdfEditTool.select) _lastNavigationWasHand = false;
     // Assigning null while a markup tool is armed is an intentional clear
     // (Escape and the mobile tool switcher's Clear both use this path).
     if (value == _tool &&
@@ -2668,10 +2670,26 @@ class PdfEditingController extends ChangeNotifier {
 
   /// Disarms editing and markup tools and enters explicit Hand mode.
   void activateHandMode() {
+    _lastNavigationWasHand = true;
     if (_handMode && _tool == null && _markupTool == null) return;
     tool = null;
     _handMode = true;
     notifyListeners();
+  }
+
+  /// Returns to the last explicitly chosen navigation mode after a tool exits.
+  ///
+  /// When the user has not chosen Hand or Select in this session, keep the
+  /// ordinary reader mode instead of arming a tool unexpectedly.
+  void restoreLastNavigationMode() {
+    final wasHand = _lastNavigationWasHand;
+    if (wasHand == null) {
+      tool = null;
+    } else if (wasHand) {
+      activateHandMode();
+    } else {
+      tool = PdfEditTool.select;
+    }
   }
 
   /// The armed text-markup tool, or null when text selections should remain

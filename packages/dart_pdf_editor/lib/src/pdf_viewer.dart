@@ -7374,12 +7374,13 @@ class _PdfViewerState extends State<PdfViewer>
         return;
       }
       if (editing.mode.escapesFirst) {
-        editing.tool = PdfEditTool.select;
+        editing.restoreLastNavigationMode();
         _clearSelection();
         return;
       }
       if (editing.activeSavedAnnotation != null) {
         editing.cancelSavedAnnotationPlacement();
+        editing.restoreLastNavigationMode();
         return;
       }
       if (editing.hasAnnotationSelection) {
@@ -7392,10 +7393,11 @@ class _PdfViewerState extends State<PdfViewer>
       }
       if (editing.markupTool != null) {
         editing.markupTool = null;
+        editing.restoreLastNavigationMode();
         return;
       }
       if (editing.tool != null) {
-        editing.tool = null;
+        editing.restoreLastNavigationMode();
         return;
       }
       if (editing.hasPendingInk) {
