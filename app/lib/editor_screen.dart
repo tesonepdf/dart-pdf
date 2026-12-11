@@ -1522,24 +1522,23 @@ class _EditorScreenState extends State<EditorScreen>
     // Desktop origin: restore every tab immediately, without awaiting even a
     // metadata probe. A cloud provider can stall file coordination for one
     // origin; making the restore loop await it would hide every later tab until
-    // that provider responded. Path-only tabs read nothing until selected, so
-    // the user can switch to another restored document while a remote one is
-    // hydrating. A missing file is dropped when its lazy open fails.
+    // that provider responded. Only the selected tab starts reading now; the
+    // rest stay path-only until the background restore reaches them or the
+    // user selects one.
     if (progressiveOpenSupported(originPath)) {
-      _addTab(
-        DocumentTab.deferredPath(
-          title: doc.title,
-          originPath: originPath!,
-          originBookmark: doc.bookmark,
-          cachePath: doc.cachePath,
-        ),
-        restored: true,
+      final tab = DocumentTab.deferredPath(
+        title: doc.title,
+        originPath: originPath!,
+        originBookmark: doc.bookmark,
+        cachePath: doc.cachePath,
       );
+      _addTab(tab, restored: true);
       _recents.add(
           title: doc.title,
           path: originPath,
           cachePath: doc.cachePath,
           bookmark: doc.bookmark);
+      if (eager) _materializeDeferredPath(tab);
       return true;
     }
 
