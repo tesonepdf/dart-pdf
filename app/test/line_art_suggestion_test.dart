@@ -60,9 +60,12 @@ void main() {
     expect(find.byKey(const ValueKey('line-art-size-suggestion')),
         findsOneWidget);
 
-    await tester.tap(
-        find.byKey(const ValueKey('line-art-size-suggestion-action')));
+    tester
+        .widget<SnackBarAction>(
+            find.byKey(const ValueKey('line-art-size-suggestion-action')))
+        .onPressed();
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('reduce-size-dialog')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('reduce-size-advanced')));
     await tester.pumpAndSettle();
 
