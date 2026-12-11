@@ -107,23 +107,25 @@ void main() {
       (tester) async {
     final tabs = [_Tab('one'), _Tab('two')];
     await tester.pumpWidget(MaterialApp(
-      home: SizedBox(
-        width: 700,
-        height: 500,
-        child: DocumentTabsOverview<_Tab>(
-          tabs: tabs,
-          activeIndex: 1,
-          keyPrefix: 'test',
-          headerTopPadding: 0,
-          autofocusSearch: false,
-          labels: _labels(),
-          onOpen: () {},
-          onActivate: (_) {},
-          shareLabel: 'Share',
-          shareIcon: Icons.share,
-          onShare: (_) async {},
-          onCloseTabs: (_) async {},
-          tileBuilder: (context, index, selection) => Text(tabs[index].title),
+      home: Scaffold(
+        body: SizedBox(
+          width: 700,
+          height: 500,
+          child: DocumentTabsOverview<_Tab>(
+            tabs: tabs,
+            activeIndex: 1,
+            keyPrefix: 'test',
+            headerTopPadding: 0,
+            autofocusSearch: false,
+            labels: _labels(),
+            onOpen: () {},
+            onActivate: (_) {},
+            shareLabel: 'Share',
+            shareIcon: Icons.share,
+            onShare: (_) async {},
+            onCloseTabs: (_) async {},
+            tileBuilder: (context, index, selection) => Text(tabs[index].title),
+          ),
         ),
       ),
     ));
