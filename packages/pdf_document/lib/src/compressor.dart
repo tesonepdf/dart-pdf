@@ -9,7 +9,8 @@ import 'compressor_resources.dart';
 import 'document.dart';
 import 'signature.dart';
 
-/// Independent optimisation passes. Image recompression is opt-in.
+/// Independent optimisation passes. Image recompression and line-art
+/// conversion are opt-in.
 class PdfCompressionOptions {
   const PdfCompressionOptions({
     this.recompressStreams = true,
@@ -20,6 +21,7 @@ class PdfCompressionOptions {
     this.jpegQuality = 85,
     this.deflateLevel = 9,
     this.rasterizeComplexLineArt = false,
+    this.convertScannedLineArt = false,
     this.lineArtDpi = 300,
     this.allowInvalidateSignatures = false,
   });
@@ -39,6 +41,10 @@ class PdfCompressionOptions {
   /// Rasterizes only pages whose content is a large, simple vector line
   /// drawing. Rendering is supplied by the host; the default is lossless.
   final bool rasterizeComplexLineArt;
+
+  /// Converts supported runs of scan-like vector strokes to one-bit masks.
+  /// Unsupported or ambiguous content is left intact.
+  final bool convertScannedLineArt;
 
   /// Resolution used by hosts when rendering eligible line-art pages.
   final int lineArtDpi;
@@ -115,6 +121,8 @@ class PdfCompressionResult {
     this.fontsSubset = 0,
     this.imagesRecompressed = 0,
     this.pagesRasterized = 0,
+    this.lineArtStrokesConverted = 0,
+    this.unconvertedLineArtStrokes = 0,
     this.steps = const [],
     this.warnings = const [],
   });
@@ -131,6 +139,8 @@ class PdfCompressionResult {
   final int fontsSubset;
   final int imagesRecompressed;
   final int pagesRasterized;
+  final int lineArtStrokesConverted;
+  final int unconvertedLineArtStrokes;
 
   /// Empty when no smaller file was found. Otherwise these savings sum to
   /// [bytesSaved]. Structural framing can cost bytes on very small inputs.
@@ -147,10 +157,12 @@ class PdfCompressionResult {
 ///
 /// The default passes preserve source images and vector content. Lossy image
 /// processing is enabled only with [PdfCompressionOptions.targetDpi] or
-/// [PdfCompressionOptions.rasterizeComplexLineArt]. The rewrite drops
-/// unreachable objects and incremental history, uses PDF 1.7 object/xref
-/// streams and never returns a larger file. Encryption and partial source
-/// buffers are refused.
+/// [PdfCompressionOptions.rasterizeComplexLineArt]. The optional
+/// [PdfCompressionOptions.convertScannedLineArt] pass handles only strict,
+/// one-pixel stroke runs and leaves unsupported vector content unchanged.
+/// The rewrite drops unreachable objects and incremental history, uses PDF
+/// 1.7 object/xref streams and never returns a larger file. Encryption and
+/// partial source buffers are refused.
 ///
 /// This synchronous, pure-Dart API also runs on the web. Native Flutter hosts
 /// should dispatch it through `compute` or an isolate for large documents;
@@ -238,6 +250,8 @@ class PdfCompressor {
     var fonts = 0;
     var images = 0;
     var lineArt = 0;
+    var lineArtStrokesConverted = 0;
+    var unconvertedLineArtStrokes = 0;
     var duplicates = 0;
     if (options.removeUnusedResources) {
       final result = prunePdfResources(working);
@@ -262,6 +276,35 @@ class PdfCompressor {
       if (finishPass(PdfCompressionKind.images,
           changed: result.imagesRecompressed > 0)) {
         images = result.imagesRecompressed;
+      }
+    }
+    final scanAnalysis = analyzeScannedLineArt(working);
+    if (options.convertScannedLineArt) {
+      final result = convertScannedLineArt(working, scanAnalysis);
+      warnings.addAll(result.warnings);
+      final accepted = finishPass(PdfCompressionKind.lineArt,
+          changed: result.strokesConverted > 0);
+      if (accepted) {
+        lineArtStrokesConverted = result.strokesConverted;
+        unconvertedLineArtStrokes = result.strokesNotConverted;
+        if (result.strokesConverted > 0) {
+          warnings.add('Converted ${result.strokesConverted} scan-like '
+              'line-art stroke(s) to one-bit masks.');
+        }
+      } else {
+        warnings.addAll(scanAnalysis.warnings);
+        unconvertedLineArtStrokes = scanAnalysis.strokesDetected;
+        if (result.strokesConverted > 0) {
+          warnings.add('Scanned line-art masks did not reduce the file size; '
+              'the original vector strokes were kept.');
+        }
+      }
+    } else {
+      unconvertedLineArtStrokes = scanAnalysis.strokesDetected;
+      if (unconvertedLineArtStrokes > 0) {
+        warnings.add(
+            '$unconvertedLineArtStrokes scan-like line-art stroke(s) were '
+            'found. Enable line-art conversion to process supported runs.');
       }
     }
     if (options.rasterizeComplexLineArt) {
@@ -302,6 +345,10 @@ class PdfCompressor {
       page.annotations;
     }
     final smaller = current.length < original.length;
+    if (!smaller && lineArtStrokesConverted > 0) {
+      warnings.add('The final optimized copy was not smaller; the original '
+          'vector content was kept.');
+    }
     return PdfCompressionResult(
       bytes: smaller ? current : Uint8List.fromList(original),
       bytesBefore: original.length,
@@ -314,6 +361,9 @@ class PdfCompressor {
       fontsSubset: smaller ? fonts : 0,
       imagesRecompressed: smaller ? images : 0,
       pagesRasterized: smaller ? lineArt : 0,
+      lineArtStrokesConverted: smaller ? lineArtStrokesConverted : 0,
+      unconvertedLineArtStrokes:
+          smaller ? unconvertedLineArtStrokes : scanAnalysis.strokesDetected,
       duplicatesRemoved: smaller ? duplicates : 0,
       steps: smaller ? List.unmodifiable(steps) : const [],
       warnings: List.unmodifiable(warnings.toSet()),

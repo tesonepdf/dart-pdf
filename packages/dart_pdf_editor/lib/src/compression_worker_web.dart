@@ -78,12 +78,23 @@ class _WebCompressionTask extends PdfCompressionTask {
             (data.getProperty('version'.toJS) as JSNumber?)?.toDartInt;
         if (version == 1 &&
             _lineArtRasters.isEmpty &&
-            !_options.rasterizeComplexLineArt) {
+            !_options.rasterizeComplexLineArt &&
+            !_options.convertScannedLineArt) {
           _workerProtocolVersion = 1;
+        } else if (version == 2 && !_options.convertScannedLineArt) {
+          _workerProtocolVersion = 2;
         } else if (version != compressionWorkerProtocolVersion) {
           if (version == 1 && _options.rasterizeComplexLineArt) {
             throw StateError('This PDF compression worker cannot rasterize '
-                'complex line art. Update the app bundle or leave this option off.');
+                'complex line art. Update the app bundle or leave this option '
+                'off.');
+          }
+          if (version != null &&
+              version < compressionWorkerProtocolVersion &&
+              _options.convertScannedLineArt) {
+            throw StateError('This PDF compression worker cannot convert '
+                'scanned line art. Update the app bundle or leave this option '
+                'off.');
           }
           throw StateError('The PDF optimisation worker is out of date. '
               'Reload the app and try again.');

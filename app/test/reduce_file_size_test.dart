@@ -120,6 +120,7 @@ void main() {
     expect(requested!.subsetFonts, isTrue);
     expect(requested!.allowInvalidateSignatures, isFalse);
     expect(requested!.rasterizeComplexLineArt, isFalse);
+    expect(requested!.convertScannedLineArt, isFalse);
     expect(find.byKey(const ValueKey('reduce-size-report')), findsOneWidget);
     expect(find.text('4.0 KiB'), findsOneWidget);
     expect(find.text('1.0 KiB'), findsOneWidget);
@@ -167,6 +168,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(requested!.rasterizeComplexLineArt, isTrue);
+    expect(requested!.convertScannedLineArt, isTrue);
     expect(requested!.lineArtDpi, 300);
     expect(find.text('2'), findsOneWidget);
     expect(find.text('Complex line art'), findsOneWidget);

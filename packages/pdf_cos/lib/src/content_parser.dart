@@ -418,6 +418,9 @@ class ContentOperationCursor {
   var _operationCount = 0;
   bool _finished;
   bool _perfReported = false;
+  int _pendingStartOffset = 0;
+  int _pendingEndOffset = 0;
+  bool _hasPendingStart = false;
 
   /// Flushes the ops/bytes this cursor tokenized into PdfPerf, once. The
   /// cursor is the ONE tokenizer both parse() and the interpreter drive, and
@@ -432,6 +435,15 @@ class ContentOperationCursor {
 
   /// Number of operations emitted so far.
   int get operationCount => _operationCount;
+
+  /// Byte offset of the first operand or operator in the pending operation.
+  ///
+  /// Available after [nextOperator] or [nextOperation] returns an operation.
+  int get operationStartOffset => _pendingStartOffset;
+
+  /// Byte offset immediately after the operator (or inline image) in the
+  /// pending operation.
+  int get operationEndOffset => _pendingEndOffset;
 
   /// Whether EOF or [operationLimit] has been reached.
   bool get isFinished => _finished;
@@ -468,6 +480,7 @@ class ContentOperationCursor {
     _numberCount = 0;
     _objectOperands = null;
     _pendingInlineImage = null;
+    _hasPendingStart = false;
     if (_bigInts != null) _bigInts = null;
     assert(() {
       _taken = false;
@@ -482,37 +495,46 @@ class ContentOperationCursor {
           _reportPerf();
           return null;
         case CosTokenType.integer:
+          _recordStart(buffer.offset);
           _addInt(buffer.intValue);
         case CosTokenType.real:
+          _recordStart(buffer.offset);
           _addReal(buffer.realValue);
         case CosTokenType.keyword:
           final keyword = buffer.textValue;
           final code = buffer.keywordCode;
           // Every keyword of at most three bytes except BI is an operator
           // (true/false/null are longer): skip the string switch for them.
-          if (code != -1 && code != 0x4942) return _pend(keyword, code);
+          if (code != -1 && code != 0x4942) {
+            return _pend(keyword, code, buffer.offset);
+          }
           switch (keyword) {
             case 'true':
+              _recordStart(buffer.offset);
               _addObject(const CosBoolean(true));
               continue;
             case 'false':
+              _recordStart(buffer.offset);
               _addObject(const CosBoolean(false));
               continue;
             case 'null':
+              _recordStart(buffer.offset);
               _addObject(CosNull.instance);
               continue;
             case 'BI':
+              _recordStart(buffer.offset);
               final operation = ContentStreamParser._parseInlineImage(_lexer);
               // Match the materialized parser's lenient boundary behavior:
               // junk operands before BI do not leak into the following op.
               _numberCount = 0;
               _objectOperands = null;
               _pendingInlineImage = operation;
-              return _pend(keyword, code);
+              return _pend(keyword, code, buffer.offset);
             default:
-              return _pend(keyword, code);
+              return _pend(keyword, code, buffer.offset);
           }
         default:
+          _recordStart(buffer.offset);
           _addObject(ContentStreamParser._parseObject(_lexer, buffer));
       }
     }
@@ -539,9 +561,17 @@ class ContentOperationCursor {
         _pendingOperator, <num>[for (var i = 0; i < count; i++) _numberAt(i)]);
   }
 
-  String _pend(String operator, int code) {
+  void _recordStart(int offset) {
+    if (_hasPendingStart) return;
+    _pendingStartOffset = offset;
+    _hasPendingStart = true;
+  }
+
+  String _pend(String operator, int code, int operatorOffset) {
+    _recordStart(operatorOffset);
     _pendingOperator = operator;
     _pendingCode = code;
+    _pendingEndOffset = _lexer.position;
     _operationCount++;
     if (operationLimit != null && _operationCount >= operationLimit!) {
       _finished = true;

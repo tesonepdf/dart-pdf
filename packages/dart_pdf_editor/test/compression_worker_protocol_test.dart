@@ -19,6 +19,7 @@ void main() {
         jpegQuality: 17,
         deflateLevel: 2,
         rasterizeComplexLineArt: true,
+        convertScannedLineArt: true,
         lineArtDpi: 600,
         allowInvalidateSignatures: true,
       ),
@@ -33,6 +34,7 @@ void main() {
       expect(result.jpegQuality, original.jpegQuality);
       expect(result.deflateLevel, original.deflateLevel);
       expect(result.rasterizeComplexLineArt, original.rasterizeComplexLineArt);
+      expect(result.convertScannedLineArt, original.convertScannedLineArt);
       expect(result.lineArtDpi, original.lineArtDpi);
       expect(
           result.allowInvalidateSignatures, original.allowInvalidateSignatures);
@@ -60,6 +62,9 @@ void main() {
     expect(result.fontsSubset, original.fontsSubset);
     expect(result.imagesRecompressed, original.imagesRecompressed);
     expect(result.pagesRasterized, original.pagesRasterized);
+    expect(result.lineArtStrokesConverted, original.lineArtStrokesConverted);
+    expect(
+        result.unconvertedLineArtStrokes, original.unconvertedLineArtStrokes);
     expect(result.bytesSaved, original.bytesSaved);
     expect(result.ratio, original.ratio);
     expect(result.warnings, original.warnings);
@@ -97,6 +102,8 @@ void main() {
     expect(result.fontsSubset, 0);
     expect(result.imagesRecompressed, 0);
     expect(result.pagesRasterized, 0);
+    expect(result.lineArtStrokesConverted, 0);
+    expect(result.unconvertedLineArtStrokes, 0);
   });
 
   test('legacy web-worker reports retain default compression support', () {
@@ -132,6 +139,28 @@ void main() {
     ]) {
       expect(() => compressionOptionsFromJson(json), throwsFormatException);
     }
+  });
+
+  test('version 2 workers retain the legacy raster option', () {
+    final encoded = compressionOptionsToJson(
+      const PdfCompressionOptions(rasterizeComplexLineArt: true),
+      protocolVersion: 2,
+    );
+    final decoded = compressionOptionsFromJson(encoded);
+    expect(decoded.rasterizeComplexLineArt, isTrue);
+    expect(decoded.convertScannedLineArt, isFalse);
+  });
+
+  test('version 1 workers retain the original compression options', () {
+    final encoded = compressionOptionsToJson(
+      const PdfCompressionOptions(targetDpi: 96, jpegQuality: 70),
+      protocolVersion: 1,
+    );
+    final decoded = compressionOptionsFromJson(encoded);
+    expect(decoded.targetDpi, 96);
+    expect(decoded.jpegQuality, 70);
+    expect(decoded.rasterizeComplexLineArt, isFalse);
+    expect(decoded.convertScannedLineArt, isFalse);
   });
 
   test('line-art raster manifests preserve order and reject unsafe entries',
@@ -205,6 +234,8 @@ PdfCompressionResult _result() => PdfCompressionResult(
       fontsSubset: 5,
       imagesRecompressed: 3,
       pagesRasterized: 2,
+      lineArtStrokesConverted: 1200,
+      unconvertedLineArtStrokes: 17,
       steps: [
         for (final kind in PdfCompressionKind.values)
           PdfCompressionStep(

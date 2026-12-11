@@ -5,7 +5,7 @@ import 'package:pdf_document/pdf_document.dart';
 
 /// Metadata travels as JSON while the PDF storage is transferred separately.
 /// Keep a version on each envelope so mismatched cached workers fail clearly.
-const compressionWorkerProtocolVersion = 2;
+const compressionWorkerProtocolVersion = 3;
 
 String compressionOptionsToJson(
   PdfCompressionOptions options, {
@@ -25,6 +25,8 @@ String compressionOptionsToJson(
         'rasterizeComplexLineArt': options.rasterizeComplexLineArt,
         'lineArtDpi': options.lineArtDpi,
       },
+      if (protocolVersion >= 3)
+        'convertScannedLineArt': options.convertScannedLineArt,
       'allowInvalidateSignatures': options.allowInvalidateSignatures,
       if (protocolVersion >= 2)
         'lineArtRasters': [
@@ -38,8 +40,9 @@ String compressionOptionsToJson(
     });
 
 PdfCompressionOptions compressionOptionsFromJson(String json) {
-  final values = _envelope(json);
-  compressionRasterManifestFromJson(json);
+  final values = _envelope(json, allowLegacy: true);
+  final version = _version(values);
+  if (version >= 2) compressionRasterManifestFromJson(json);
   final dpi = values['targetDpi'];
   if (dpi != null && dpi is! num) {
     throw const FormatException('Invalid compression targetDpi.');
@@ -52,15 +55,19 @@ PdfCompressionOptions compressionOptionsFromJson(String json) {
     targetDpi: (dpi as num?)?.toDouble(),
     jpegQuality: _field<int>(values, 'jpegQuality'),
     deflateLevel: _field<int>(values, 'deflateLevel'),
-    rasterizeComplexLineArt: _field<bool>(values, 'rasterizeComplexLineArt'),
-    lineArtDpi: _field<int>(values, 'lineArtDpi'),
+    rasterizeComplexLineArt:
+        version >= 2 && _field<bool>(values, 'rasterizeComplexLineArt'),
+    convertScannedLineArt:
+        version >= 3 && _field<bool>(values, 'convertScannedLineArt'),
+    lineArtDpi: version >= 2 ? _field<int>(values, 'lineArtDpi') : 300,
     allowInvalidateSignatures:
         _field<bool>(values, 'allowInvalidateSignatures'),
   );
 }
 
 List<PdfCompressionRasterInfo> compressionRasterManifestFromJson(String json) {
-  final values = _envelope(json);
+  final values = _envelope(json, allowLegacy: true);
+  if (_version(values) < 2) return const [];
   final manifest = _field<List<dynamic>>(values, 'lineArtRasters');
   final output = <PdfCompressionRasterInfo>[];
   final pages = <int>{};
@@ -104,6 +111,8 @@ String compressionReportToJson(PdfCompressionResult result) => jsonEncode({
       'fontsSubset': result.fontsSubset,
       'imagesRecompressed': result.imagesRecompressed,
       'pagesRasterized': result.pagesRasterized,
+      'lineArtStrokesConverted': result.lineArtStrokesConverted,
+      'unconvertedLineArtStrokes': result.unconvertedLineArtStrokes,
       'steps': [
         for (final step in result.steps)
           {
@@ -157,6 +166,12 @@ PdfCompressionResult compressionResultFromJson(Uint8List bytes, String json) {
     pagesRasterized: values['pagesRasterized'] == null
         ? 0
         : _field<int>(values, 'pagesRasterized'),
+    lineArtStrokesConverted: values['lineArtStrokesConverted'] == null
+        ? 0
+        : _field<int>(values, 'lineArtStrokesConverted'),
+    unconvertedLineArtStrokes: values['unconvertedLineArtStrokes'] == null
+        ? 0
+        : _field<int>(values, 'unconvertedLineArtStrokes'),
     steps: steps,
     warnings: warnings.cast<String>(),
   );
@@ -165,12 +180,15 @@ PdfCompressionResult compressionResultFromJson(Uint8List bytes, String json) {
 Map<String, dynamic> _envelope(String json, {bool allowLegacy = false}) {
   final values = jsonDecode(json);
   if (values is! Map<String, dynamic> ||
-      (values['version'] != compressionWorkerProtocolVersion &&
-          !(allowLegacy && values['version'] == 1))) {
+      values['version'] is! int ||
+      (values['version'] as int) < (allowLegacy ? 1 : 2) ||
+      (values['version'] as int) > compressionWorkerProtocolVersion) {
     throw const FormatException('Unsupported compression worker protocol.');
   }
   return values;
 }
+
+int _version(Map<String, dynamic> values) => values['version'] as int;
 
 T _field<T>(Map<String, dynamic> values, String name) {
   final value = values[name];

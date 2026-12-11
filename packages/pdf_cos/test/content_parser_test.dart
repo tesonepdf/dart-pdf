@@ -116,6 +116,21 @@ void main() {
     expect(cursor.operationCount, 3);
   });
 
+  test('incremental cursor reports exact operation byte spans', () {
+    final bytes = ascii('% prefix\n  1 2 m 3 4 l S');
+    final cursor = ContentStreamParser.cursor(bytes);
+
+    expect(cursor.nextOperation()!.operator, 'm');
+    expect(cursor.operationStartOffset, 11);
+    expect(cursor.operationEndOffset, 16);
+    expect(cursor.nextOperation()!.operator, 'l');
+    expect(cursor.operationStartOffset, 17);
+    expect(cursor.operationEndOffset, 22);
+    expect(cursor.nextOperation()!.operator, 'S');
+    expect(cursor.operationStartOffset, 23);
+    expect(cursor.operationEndOffset, 24);
+  });
+
   test('nextOperator leaves number-only operands unboxed with their code', () {
     final cursor =
         ContentStreamParser.cursor(ascii('10 20.5 m q 1 0 0 1 5 -5 cm /F1 Tf'));

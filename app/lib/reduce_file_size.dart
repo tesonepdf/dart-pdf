@@ -197,6 +197,7 @@ class _ReduceFileSizeDialogState extends State<_ReduceFileSizeDialog> {
         targetDpi: _dpi,
         jpegQuality: _quality,
         rasterizeComplexLineArt: _rasterizeLineArt,
+        convertScannedLineArt: _rasterizeLineArt,
         lineArtDpi: _lineArtDpi,
         allowInvalidateSignatures: _allowInvalidateSignatures,
       );
