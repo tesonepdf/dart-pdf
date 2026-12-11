@@ -318,10 +318,8 @@ _ScannedLineArtScan _scanPageForLineArt(Uint8List content) {
   final cursor = ContentStreamParser.cursor(content, operationLimit: 1000000);
   var unsupported = false;
   var pathState = 0;
-  double? moveX;
-  double? moveY;
-  double? lineX;
-  double? lineY;
+  ContentOperation? move;
+  ContentOperation? line;
   var moveStart = 0;
   var lineWidth = 1.0;
   var black = true;
@@ -336,44 +334,42 @@ _ScannedLineArtScan _scanPageForLineArt(Uint8List content) {
   void invalidatePath() {
     if (pathState != 0) {
       pathState = 0;
-      moveX = moveY = lineX = lineY = null;
+      move = null;
+      line = null;
       unsupported = true;
     }
   }
 
-  String? keyword;
-  while ((keyword = cursor.nextOperator()) != null) {
-    final current = keyword!;
+  ContentOperation? operation;
+  while ((operation = cursor.nextOperation()) != null) {
+    final current = operation!;
     final start = cursor.operationStartOffset;
     final end = cursor.operationEndOffset;
     if (pathState == 0 &&
-        current == 'm' &&
-        cursor.pendingIsNumeric &&
-        cursor.numberCount == 2) {
-      moveX = cursor.numbers[0];
-      moveY = cursor.numbers[1];
+        current.operator == 'm' &&
+        _numericOperands(current, 2) != null) {
+      move = current;
       moveStart = start;
       pathState = 1;
       continue;
     }
     if (pathState == 1 &&
-        current == 'l' &&
-        cursor.pendingIsNumeric &&
-        cursor.numberCount == 2) {
-      lineX = cursor.numbers[0];
-      lineY = cursor.numbers[1];
+        current.operator == 'l' &&
+        _numericOperands(current, 2) != null) {
+      line = current;
       pathState = 2;
       continue;
     }
     if (pathState == 2 &&
-        current == 'S' &&
-        cursor.pendingIsNumeric &&
-        cursor.numberCount == 0) {
+        current.operator == 'S' &&
+        current.operands.isEmpty) {
+      final from = _numericOperands(move!, 2)!;
+      final to = _numericOperands(line!, 2)!;
       final stroke = _ScannedLineArtStroke(
-          moveX!,
-          moveY!,
-          lineX!,
-          lineY!);
+          from[0].toDouble(),
+          from[1].toDouble(),
+          to[0].toDouble(),
+          to[1].toDouble());
       run ??= _ScannedLineArtRun(
         startOffset: moveStart,
         endOffset: end,
@@ -383,45 +379,42 @@ _ScannedLineArtScan _scanPageForLineArt(Uint8List content) {
       run!.endOffset = end;
       run!.strokes.add(stroke);
       pathState = 0;
-      moveX = moveY = lineX = lineY = null;
+      move = null;
+      line = null;
       continue;
     }
 
     if (pathState != 0) invalidatePath();
     finishRun();
-    if (current == 'w') {
-      if (!cursor.pendingIsNumeric ||
-          cursor.numberCount != 1 ||
-          !cursor.numbers[0].isFinite ||
-          cursor.numbers[0] < 0) {
+    if (current.operator == 'w') {
+      final values = _numericOperands(current, 1);
+      if (values == null ||
+          !values.single.isFinite ||
+          values.single < 0) {
         unsupported = true;
       } else {
-        lineWidth = cursor.numbers[0];
+        lineWidth = values.single.toDouble();
       }
-    } else if (current == 'G' ||
-        current == 'RG' ||
-        current == 'K') {
-      final count =
-          current == 'G' ? 1 : current == 'RG' ? 3 : 4;
-      var valid = cursor.pendingIsNumeric && cursor.numberCount == count;
-      if (valid) {
-        for (var i = 0; i < count; i++) {
-          if (!cursor.numbers[i].isFinite) valid = false;
-        }
-      }
-      if (!valid) {
+    } else if (current.operator == 'G' ||
+        current.operator == 'RG' ||
+        current.operator == 'K') {
+      final count = current.operator == 'G'
+          ? 1
+          : current.operator == 'RG'
+              ? 3
+              : 4;
+      final values = _numericOperands(current, count);
+      if (values == null || values.any((value) => !value.isFinite)) {
         unsupported = true;
       } else {
-        black = current == 'G'
-            ? cursor.numbers[0] == 0
-            : current == 'RG'
-                ? cursor.numbers[0] == 0 &&
-                    cursor.numbers[1] == 0 &&
-                    cursor.numbers[2] == 0
-                : cursor.numbers[0] == 0 &&
-                    cursor.numbers[1] == 0 &&
-                    cursor.numbers[2] == 0 &&
-                    cursor.numbers[3] == 1;
+        black = current.operator == 'G'
+            ? values.single == 0
+            : current.operator == 'RG'
+                ? values.every((value) => value == 0)
+                : values[0] == 0 &&
+                    values[1] == 0 &&
+                    values[2] == 0 &&
+                    values[3] == 1;
       }
     } else {
       unsupported = true;
@@ -466,6 +459,24 @@ bool _isGridAlignedStroke(_ScannedLineArtStroke stroke) {
       _pixelCenter(stroke.y1) != null &&
       _pixelCenter(stroke.x2) != null &&
       _pixelCenter(stroke.y2) != null;
+}
+
+List<num>? _numericOperands(ContentOperation operation, int count) {
+  final numbers = operation.numberOperands;
+  if (numbers != null) return numbers.length == count ? numbers : null;
+  final operands = operation.operands;
+  if (operands.length != count) return null;
+  final values = <num>[];
+  for (final operand in operands) {
+    if (operand is CosInteger) {
+      values.add(operand.value);
+    } else if (operand is CosReal) {
+      values.add(operand.value);
+    } else {
+      return null;
+    }
+  }
+  return values;
 }
 
 _ScannedLineArtReplacement? _replacementForRun(_ScannedLineArtRun run) {
