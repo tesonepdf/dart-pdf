@@ -12,6 +12,7 @@ import 'editing/editing_controller.dart';
 import 'editing/editing_panel.dart';
 import 'editing/editor_panel.dart';
 import 'editing/editing_preferences.dart';
+import 'pdf_dark_mode.dart';
 import 'editing/editing_toolbar.dart' show showPdfEditingGuidesDialog;
 import 'editing/tool_shortcuts.dart';
 import 'l10n/pdf_l10n.dart';
@@ -1873,6 +1874,8 @@ Future<void> showPdfShellViewOptionsSheet(
     return '#${value.toRadixString(16).padLeft(6, '0').toUpperCase()}';
   }
 
+  double? previewDarkModeCurveStrength;
+
   return PdfEditorPresenter.of(context).sheet<void>(
     context,
     PdfSheetRequest<void>(
@@ -1985,6 +1988,46 @@ Future<void> showPdfShellViewOptionsSheet(
                     setSheetState(() {});
                   },
                 ),
+                SwitchListTile(
+                  key: const ValueKey('pdf-shell-pdf-dark-mode'),
+                  secondary: const Icon(Icons.dark_mode_outlined),
+                  title: Text(pdfL10n(context).shellPdfDarkMode),
+                  value: preferences.pdfDarkModeEnabled,
+                  onChanged: (value) {
+                    preferences.pdfDarkModeEnabled = value;
+                    setSheetState(() {});
+                  },
+                ),
+                if (preferences.pdfDarkModeEnabled)
+                  Padding(
+                    key: const ValueKey('pdf-shell-pdf-dark-mode-curve'),
+                    padding: const EdgeInsetsDirectional.only(
+                        start: 16, end: 16, bottom: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(pdfL10n(context).shellPdfDarkModeCurve),
+                        Slider(
+                          key: const ValueKey(
+                              'pdf-shell-pdf-dark-mode-curve-slider'),
+                          value: previewDarkModeCurveStrength ??
+                              preferences.pdfDarkModeCurveStrength,
+                          min: PdfDarkModeToneCurve.minStrength,
+                          max: PdfDarkModeToneCurve.maxStrength,
+                          divisions: 14,
+                          label:
+                              '${((previewDarkModeCurveStrength ?? preferences.pdfDarkModeCurveStrength) * 100).round()}%',
+                          onChanged: (value) => setSheetState(
+                              () => previewDarkModeCurveStrength = value),
+                          onChangeEnd: (value) {
+                            preferences.pdfDarkModeCurveStrength = value;
+                            setSheetState(
+                                () => previewDarkModeCurveStrength = null);
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
                 if (pageColor)
                   ListTile(
                     key: const ValueKey('pdf-shell-page-color'),

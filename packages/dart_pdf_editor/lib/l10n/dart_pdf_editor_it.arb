@@ -351,6 +351,8 @@
   "shellShortcutGroupEdit": "Modifica",
   "shellNotSet": "Non impostato",
   "shellPageColor": "Colore pagina…",
+  "shellPdfDarkMode": "Modalità scura del PDF",
+  "shellPdfDarkModeCurve": "Curva di luminosità",
   "shellPageGrid": "Griglia pagine",
   "shellViewPages": "Pagine",
   "shellPanelAnnotations": "Annotazioni",

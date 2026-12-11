@@ -1087,6 +1087,12 @@ class DartPdfEditorLocalizationsPt extends DartPdfEditorLocalizations {
   String get shellPageColor => 'Cor da página…';
 
   @override
+  String get shellPdfDarkMode => 'PDF dark mode';
+
+  @override
+  String get shellPdfDarkModeCurve => 'Brightness curve';
+
+  @override
   String get shellPageGrid => 'Grade de páginas';
 
   @override
@@ -1531,8 +1537,7 @@ class DartPdfEditorLocalizationsPt extends DartPdfEditorLocalizations {
   String get tbFindToRedact => 'Localizar texto para ocultar';
 
   @override
-  String get tbAutosizeTextBox =>
-      'Ajustar caixa de texto automaticamente';
+  String get tbAutosizeTextBox => 'Ajustar caixa de texto automaticamente';
 
   @override
   String get tbAutosizeTextFont => 'Ajustar fonte à caixa de texto';

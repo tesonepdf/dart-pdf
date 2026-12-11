@@ -30,6 +30,8 @@ void main() {
       a.twoPageView = true;
       a.twoPageCoverPage = true;
       a.bakePageColor = true;
+      a.pdfDarkModeEnabled = true;
+      a.pdfDarkModeCurveStrength = 0.91;
       a.showReflowView = true;
       a.lineStartEnding = PdfLineEnding.circle;
       a.lineEndEnding = PdfLineEnding.closedArrow;
@@ -63,6 +65,8 @@ void main() {
       expect(b.twoPageView, isTrue);
       expect(b.twoPageCoverPage, isTrue);
       expect(b.bakePageColor, isTrue);
+      expect(b.pdfDarkModeEnabled, isTrue);
+      expect(b.pdfDarkModeCurveStrength, closeTo(0.91, 0.001));
       expect(b.showReflowView, isTrue);
       expect(b.lineStartEnding, PdfLineEnding.circle);
       expect(b.lineEndEnding, PdfLineEnding.closedArrow);

@@ -305,10 +305,30 @@ void main() {
       addTearDown(prefs.dispose);
       await pump(
           tester, PdfReader(bytes: buildMultiPagePdf(1), preferences: prefs));
-      expect(prefs.showAnnotations, isTrue);
+      expect(prefs.pdfDarkModeEnabled, isFalse);
       await tester.tap(find.byKey(const ValueKey('pdf-shell-view-options')),
           kind: PointerDeviceKind.mouse);
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('pdf-shell-pdf-dark-mode')),
+          kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(prefs.pdfDarkModeEnabled, isTrue);
+      expect(
+          tester.widget<PdfViewer>(find.byType(PdfViewer)).pageImageColorFilter,
+          isNotNull);
+      expect(find.byKey(const ValueKey('pdf-page-image-color-filter')),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey('pdf-shell-pdf-dark-mode-curve-slider')),
+          findsOneWidget);
+      await tester.ensureVisible(
+          find.byKey(const ValueKey('pdf-shell-pdf-dark-mode-curve-slider')));
+      await tester.drag(
+          find.byKey(const ValueKey('pdf-shell-pdf-dark-mode-curve-slider')),
+          const Offset(80, 0));
+      await tester.pumpAndSettle();
+      expect(prefs.pdfDarkModeCurveStrength, greaterThan(0.84));
+
+      expect(prefs.showAnnotations, isTrue);
       await tester.tap(find.byKey(const ValueKey('pdf-shell-show-annotations')),
           kind: PointerDeviceKind.mouse);
       await tester.pumpAndSettle();

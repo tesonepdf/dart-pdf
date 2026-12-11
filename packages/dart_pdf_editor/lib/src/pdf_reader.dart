@@ -776,6 +776,7 @@ class _PdfReaderState extends State<PdfReader> {
                             initialFit: widget.initialFit,
                             backgroundColor: widget.backgroundColor,
                             pageColor: pageColor,
+                            pageImageColorFilter: prefs.pdfDarkModeColorFilter,
                             showAnnotations: prefs.showAnnotations,
                             hiddenAnnotationSubtypes:
                                 prefs.hiddenAnnotationSubtypes,

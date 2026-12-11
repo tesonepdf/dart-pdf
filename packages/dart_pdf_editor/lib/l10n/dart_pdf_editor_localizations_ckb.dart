@@ -1086,6 +1086,12 @@ class DartPdfEditorLocalizationsCkb extends DartPdfEditorLocalizations {
   String get shellPageColor => 'ڕەنگی پەڕە…';
 
   @override
+  String get shellPdfDarkMode => 'PDF dark mode';
+
+  @override
+  String get shellPdfDarkModeCurve => 'Brightness curve';
+
+  @override
   String get shellPageGrid => 'تۆڕی پەڕە';
 
   @override

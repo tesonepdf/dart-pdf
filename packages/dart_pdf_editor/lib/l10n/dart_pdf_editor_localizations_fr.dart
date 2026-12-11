@@ -1088,6 +1088,12 @@ class DartPdfEditorLocalizationsFr extends DartPdfEditorLocalizations {
   String get shellPageColor => 'Couleur de page…';
 
   @override
+  String get shellPdfDarkMode => 'PDF dark mode';
+
+  @override
+  String get shellPdfDarkModeCurve => 'Brightness curve';
+
+  @override
   String get shellPageGrid => 'Grille de pages';
 
   @override
@@ -1534,8 +1540,7 @@ class DartPdfEditorLocalizationsFr extends DartPdfEditorLocalizations {
   String get tbFindToRedact => 'Rechercher du texte à biffer';
 
   @override
-  String get tbAutosizeTextBox =>
-      'Ajuster automatiquement la zone de texte';
+  String get tbAutosizeTextBox => 'Ajuster automatiquement la zone de texte';
 
   @override
   String get tbAutosizeTextFont => 'Adapter la police à la zone de texte';

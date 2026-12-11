@@ -1083,6 +1083,12 @@ class DartPdfEditorLocalizationsHi extends DartPdfEditorLocalizations {
   String get shellPageColor => 'पृष्ठ रंग…';
 
   @override
+  String get shellPdfDarkMode => 'PDF dark mode';
+
+  @override
+  String get shellPdfDarkModeCurve => 'Brightness curve';
+
+  @override
   String get shellPageGrid => 'पृष्ठ ग्रिड';
 
   @override

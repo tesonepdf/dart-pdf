@@ -1393,6 +1393,14 @@
   "@shellPageColor": {
     "description": "Menu item that opens a color picker to change the page (paper) color."
   },
+  "shellPdfDarkMode": "PDF dark mode",
+  "@shellPdfDarkMode": {
+    "description": "Toggle display-only dark mode for PDF page content."
+  },
+  "shellPdfDarkModeCurve": "Brightness curve",
+  "@shellPdfDarkModeCurve": {
+    "description": "Adjusts the strength of the PDF dark-mode tone curve."
+  },
   "shellPageGrid": "Page grid",
   "@shellPageGrid": {
     "description": "Toggle label for the full-area page thumbnail grid view."

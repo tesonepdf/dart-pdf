@@ -2154,6 +2154,7 @@ class _PdfEditorViewState extends State<PdfEditorView> {
                                   const Color(0xFFD9D9D9))
                               : widget.backgroundColor,
                           pageColor: pageColor,
+                          pageImageColorFilter: prefs.pdfDarkModeColorFilter,
                           showAnnotations: prefs.showAnnotations,
                           hiddenAnnotationSubtypes:
                               prefs.hiddenAnnotationSubtypes,

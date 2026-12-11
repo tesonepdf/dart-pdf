@@ -24,6 +24,7 @@ import 'models/ink_signature.dart';
 import 'models/measurement_scale.dart';
 import 'models/panel_dock.dart';
 import 'preferences_store.dart';
+import '../pdf_dark_mode.dart';
 import 'saved_annotation.dart';
 
 /// The app theme a host runs the editor UI in, as the user chose it:
@@ -224,6 +225,8 @@ class PdfEditingPreferences extends ChangeNotifier
   List<String> _recentFonts = const [];
   Color _pageColor = const Color(0xFFFFFFFF);
   bool _bakePageColor = false;
+  bool _pdfDarkModeEnabled = false;
+  double _pdfDarkModeCurveStrength = PdfDarkModeToneCurve.defaultStrength;
   bool _showAnnotations = true;
   Set<String> _hiddenAnnotationSubtypes = const {};
   bool _showScrollbarChapters = false;
@@ -514,6 +517,18 @@ class PdfEditingPreferences extends ChangeNotifier
       if (pageColor != null) _pageColor = Color(pageColor);
       _bakePageColor =
           store.getBool('${_prefix}bakePageColor') ?? _bakePageColor;
+      _pdfDarkModeEnabled =
+          store.getBool('${_prefix}pdfDarkModeEnabled') ??
+              _pdfDarkModeEnabled;
+      final darkModeCurveStrength =
+          store.getDouble('${_prefix}pdfDarkModeCurveStrength');
+      if (darkModeCurveStrength != null &&
+          darkModeCurveStrength.isFinite) {
+        _pdfDarkModeCurveStrength = darkModeCurveStrength
+            .clamp(PdfDarkModeToneCurve.minStrength,
+                PdfDarkModeToneCurve.maxStrength)
+            .toDouble();
+      }
       _showAnnotations =
           store.getBool('${_prefix}showAnnotations') ?? _showAnnotations;
       final hiddenSubtypes =
@@ -1866,6 +1881,40 @@ class PdfEditingPreferences extends ChangeNotifier
     _write((s) => s.setBool('${_prefix}bakePageColor', value));
     notifyListeners();
   }
+
+  /// Whether PDF page content uses the display-only dark tone curve.
+  bool get pdfDarkModeEnabled => _pdfDarkModeEnabled;
+
+  set pdfDarkModeEnabled(bool value) {
+    if (value == _pdfDarkModeEnabled) return;
+    _pdfDarkModeEnabled = value;
+    _write((s) => s.setBool('${_prefix}pdfDarkModeEnabled', value));
+    notifyListeners();
+  }
+
+  /// Strength of the inverted linear brightness curve, between 0.65 and 1.
+  double get pdfDarkModeCurveStrength => _pdfDarkModeCurveStrength;
+
+  set pdfDarkModeCurveStrength(double value) {
+    if (!value.isFinite) {
+      throw ArgumentError.value(
+          value, 'pdfDarkModeCurveStrength', 'must be finite');
+    }
+    final strength = value
+        .clamp(PdfDarkModeToneCurve.minStrength,
+            PdfDarkModeToneCurve.maxStrength)
+        .toDouble();
+    if (strength == _pdfDarkModeCurveStrength) return;
+    _pdfDarkModeCurveStrength = strength;
+    _write(
+        (s) => s.setDouble('${_prefix}pdfDarkModeCurveStrength', strength));
+    notifyListeners();
+  }
+
+  /// Page-only display filter; it does not alter the PDF or interactive UI.
+  ColorFilter? get pdfDarkModeColorFilter => _pdfDarkModeEnabled
+      ? PdfDarkModeToneCurve(strength: _pdfDarkModeCurveStrength).colorFilter
+      : null;
 
   /// Whether pages are displayed with their annotations (see
   /// [PdfViewer.showAnnotations]). A display setting only - hiding

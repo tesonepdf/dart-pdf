@@ -1467,6 +1467,7 @@ class PdfViewer extends StatefulWidget {
     this.doubleTapZoom = 2.5,
     this.backgroundColor,
     this.pageColor = const Color(0xFFFFFFFF),
+    this.pageImageColorFilter,
     this.showAnnotations = true,
     this.hiddenAnnotationSubtypes = const {},
     this.showNotePopups = true,
@@ -1966,6 +1967,10 @@ class PdfViewer extends StatefulWidget {
   /// this can be any color (sepia for reading, a tint to match the app).
   /// Purely a display setting; the document is untouched.
   final Color pageColor;
+
+  /// Optional display-only filter applied to PDF page surfaces, not viewer
+  /// controls or interactive overlays.
+  final ColorFilter? pageImageColorFilter;
 
   /// Whether pages render their annotations (highlights, ink, stamps,
   /// form fields...). False shows the clean underlying pages -
@@ -9478,6 +9483,7 @@ class _PdfViewerState extends State<PdfViewer>
             index: index,
             pageCount: _pages.length,
             pageColor: widget.pageColor,
+            pageImageColorFilter: widget.pageImageColorFilter,
             showAnnotations: widget.showAnnotations,
             hiddenAnnotationSubtypes: widget.hiddenAnnotationSubtypes,
             pageImagesShowAnnotations: _pageImagesShowAnnotations,
@@ -10723,6 +10729,7 @@ class _PdfViewerPage extends StatefulWidget {
     required this.index,
     required this.pageCount,
     required this.pageColor,
+    required this.pageImageColorFilter,
     required this.showAnnotations,
     required this.hiddenAnnotationSubtypes,
     required this.pageImagesShowAnnotations,
@@ -10782,6 +10789,7 @@ class _PdfViewerPage extends StatefulWidget {
   /// Pagine del documento, per l'etichetta "N / totale" in fondo alla pagina.
   final int pageCount;
   final Color pageColor;
+  final ColorFilter? pageImageColorFilter;
   final bool showAnnotations;
   final Set<String> hiddenAnnotationSubtypes;
   final bool pageImagesShowAnnotations;
@@ -11088,50 +11096,59 @@ class _PdfViewerPageState extends State<_PdfViewerPage> {
         widget.showAnnotations && !widget.pageImagesShowAnnotations
             ? editing ?? (widget.interactiveForms ? formController : null)
             : null;
+    final pageImage = PdfPageView(
+      page: widget.page,
+      tileCacheNamespace: widget.tileCacheNamespace,
+      viewportFraction: widget.visibleRegion,
+      rotation: widget.effectiveRotation,
+      scale: widget.scale,
+      // Keep one fit-size backing image and sharpen only the visible slice
+      // above it. A whole-page zoom raster spends most of its pixels beyond
+      // the viewport and is the main difference from PDFium's tiled path.
+      baseRasterScale: 1,
+      settleGeneration: widget.settleGeneration,
+      pageEpoch: widget.pageEpoch,
+      contentStamp: widget.contentStamp,
+      destructiveStamp: widget.destructiveStamp,
+      renderPriority: widget.renderPriority,
+      focusDistance: widget.focusDistance,
+      onScreen: _onScreen || widget.forceForeground,
+      // A programmatic jump can build its destination before the deferred
+      // visible-span measurement catches up. The explicit focus is already
+      // authoritative in that frame; otherwise the page records at the
+      // adaptive cap, then immediately re-records at foreground quality.
+      qualityVisible: _qualityVisible || widget.forceForeground,
+      qualityPageCount: _qualityPageCount +
+          (widget.forceForeground && !_qualityVisible ? 1 : 0),
+      pageColor: widget.pageColor,
+      showAnnotations: widget.pageImagesShowAnnotations,
+      hiddenAnnotationSubtypes: widget.hiddenAnnotationSubtypes,
+      trustContentStamp: widget.trustContentStamp,
+      onRasterReady: _onRasterReady,
+      renderScheduler: widget.renderScheduler,
+      previewCache: widget.previewCache,
+      renderWorker: widget.renderWorker,
+      performance: widget.performance,
+      tileRasterBackend: widget.tileRasterBackend,
+      workerImagePixelRatioCap: widget.performance?.tuning.imagePixelRatioCap,
+      // the live matrix scale lets dense strip-routed pages bin their
+      // settle's strip plan speculatively while the gesture quiesces; the
+      // full matrix additionally lets deep-zoom pans speculate their next
+      // translated region-detail patch
+      transformScale: widget.transformScale,
+      transformChanges: widget.transformChanges,
+      previewIndex: widget.index,
+    );
+    final pageImageColorFilter = widget.pageImageColorFilter;
     return Stack(children: [
-      PdfPageView(
-        page: widget.page,
-        tileCacheNamespace: widget.tileCacheNamespace,
-        viewportFraction: widget.visibleRegion,
-        rotation: widget.effectiveRotation,
-        scale: widget.scale,
-        // Keep one fit-size backing image and sharpen only the visible slice
-        // above it. A whole-page zoom raster spends most of its pixels beyond
-        // the viewport and is the main difference from PDFium's tiled path.
-        baseRasterScale: 1,
-        settleGeneration: widget.settleGeneration,
-        pageEpoch: widget.pageEpoch,
-        contentStamp: widget.contentStamp,
-        destructiveStamp: widget.destructiveStamp,
-        renderPriority: widget.renderPriority,
-        focusDistance: widget.focusDistance,
-        onScreen: _onScreen || widget.forceForeground,
-        // A programmatic jump can build its destination before the deferred
-        // visible-span measurement catches up. The explicit focus is already
-        // authoritative in that frame; otherwise the page records at the
-        // adaptive cap, then immediately re-records at foreground quality.
-        qualityVisible: _qualityVisible || widget.forceForeground,
-        qualityPageCount: _qualityPageCount +
-            (widget.forceForeground && !_qualityVisible ? 1 : 0),
-        pageColor: widget.pageColor,
-        showAnnotations: widget.pageImagesShowAnnotations,
-        hiddenAnnotationSubtypes: widget.hiddenAnnotationSubtypes,
-        trustContentStamp: widget.trustContentStamp,
-        onRasterReady: _onRasterReady,
-        renderScheduler: widget.renderScheduler,
-        previewCache: widget.previewCache,
-        renderWorker: widget.renderWorker,
-        performance: widget.performance,
-        tileRasterBackend: widget.tileRasterBackend,
-        workerImagePixelRatioCap: widget.performance?.tuning.imagePixelRatioCap,
-        // the live matrix scale lets dense strip-routed pages bin their
-        // settle's strip plan speculatively while the gesture quiesces; the
-        // full matrix additionally lets deep-zoom pans speculate their next
-        // translated region-detail patch
-        transformScale: widget.transformScale,
-        transformChanges: widget.transformChanges,
-        previewIndex: widget.index,
-      ),
+      if (pageImageColorFilter == null)
+        pageImage
+      else
+        ColorFiltered(
+          key: const ValueKey('pdf-page-image-color-filter'),
+          colorFilter: pageImageColorFilter,
+          child: pageImage,
+        ),
       if (annotationLayerController != null)
         Positioned.fill(
           child: _AnnotationAppearanceLayer(

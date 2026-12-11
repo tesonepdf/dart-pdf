@@ -2071,6 +2071,18 @@ abstract class DartPdfEditorLocalizations {
   /// **'Page color…'**
   String get shellPageColor;
 
+  /// Toggle display-only dark mode for PDF page content.
+  ///
+  /// In en, this message translates to:
+  /// **'PDF dark mode'**
+  String get shellPdfDarkMode;
+
+  /// Adjusts the strength of the PDF dark-mode tone curve.
+  ///
+  /// In en, this message translates to:
+  /// **'Brightness curve'**
+  String get shellPdfDarkModeCurve;
+
   /// Toggle label for the full-area page thumbnail grid view.
   ///
   /// In en, this message translates to:
