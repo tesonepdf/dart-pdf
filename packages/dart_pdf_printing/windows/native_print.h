@@ -4,6 +4,7 @@
 #include <windows.h>
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -20,10 +21,13 @@
 //    paths, text and image blits - crisp, selectable, and small.
 //
 // One job at a time per instance. Not thread-safe: keep each instance on one
-// thread. Interactive printing and driver properties run on the platform/UI
-// thread; non-prompting background queries use their own separate instances.
+// thread. Printing uses a dedicated STA worker; driver property dialogs stay
+// on the platform/UI thread, and background queries own separate instances.
 class NativePrinter {
  public:
+  using ProgressCallback =
+      std::function<void(size_t completed, size_t total)>;
+
   struct Destination {
     std::wstring name;
     bool is_default = false;
@@ -95,10 +99,12 @@ class NativePrinter {
   // printer DC in End(). Returns true.
   bool AddVectorPage(const std::vector<uint8_t>& stream);
 
+  size_t PageCount() const { return pages_.size(); }
+
   // Spools directly when Begin received a printer, otherwise preserves the
   // legacy system dialog. False with an empty error means user cancellation;
-  // failures set error(). Clears the job either way.
-  bool End(HWND owner);
+  // failures set error(). Reports each completed page and clears the job.
+  bool End(HWND owner, const ProgressCallback& on_progress = {});
 
   // Discards the accumulated pages without printing.
   void Cancel();

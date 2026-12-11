@@ -65,9 +65,30 @@ Future<PrintDialogResult> printPdfWithProgress(
   bool useDocumentPageSize = false,
   PrintDestination? destination,
 }) async {
-  final progress = ValueNotifier<(int, int)?>(null);
+  final progress = ValueNotifier<PrintProgressState?>(null);
   final navigator = Navigator.of(context, rootNavigator: true);
   _ProgressRoute? progressRoute;
+  void showProgress() {
+    if (progressRoute != null || !context.mounted || !navigator.mounted) {
+      return;
+    }
+    final route = _ProgressRoute();
+    progressRoute = route;
+    // showPdfDialog keeps the progress in this view and carries the host's
+    // themes and editor scope without promoting a native window.
+    unawaited(showPdfDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        route.attach(navigator, ModalRoute.of(dialogContext));
+        return PopScope(
+          canPop: false,
+          child: PrintProgressDialog(progress: progress),
+        );
+      },
+    ));
+  }
+
   void dismiss() {
     final route = progressRoute;
     progressRoute = null;
@@ -81,29 +102,16 @@ Future<PrintDialogResult> printPdfWithProgress(
       useDocumentPageSize: useDocumentPageSize,
       destination: destination,
       onProgress: (rendered, total) {
-        progress.value = (rendered, total);
-        if (total > 2 &&
-            rendered < total &&
-            progressRoute == null &&
-            context.mounted &&
-            navigator.mounted) {
-          final route = _ProgressRoute();
-          progressRoute = route;
-          // showPdfDialog keeps the dialog in this view (no native-window
-          // promotion) and carries the host's themes and editor scope.
-          unawaited(showPdfDialog<void>(
-            context: context,
-            barrierDismissible: false,
-            builder: (dialogContext) {
-              route.attach(navigator, ModalRoute.of(dialogContext));
-              return PopScope(
-                canPop: false,
-                child: PrintProgressDialog(progress: progress),
-              );
-            },
-          ));
+        progress.value =
+            (completed: rendered, total: total, spooling: false);
+        if (total > 2 && rendered < total) {
+          showProgress();
         }
-        if (rendered >= total) dismiss();
+      },
+      onSpoolProgress: (completed, total) {
+        progress.value =
+            (completed: completed, total: total, spooling: true);
+        if (total > 2) showProgress();
       },
     );
   } finally {

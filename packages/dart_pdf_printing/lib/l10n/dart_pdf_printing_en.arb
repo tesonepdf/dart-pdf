@@ -6,7 +6,7 @@
   },
   "printDlgPreparing": "Preparing…",
   "@printDlgPreparing": {
-    "description": "Progress line shown before the first print page has rendered."
+    "description": "Progress line shown before the first print page starts."
   },
   "printDlgRendering": "Rendering page {rendered} of {total}…",
   "@printDlgRendering": {
@@ -22,7 +22,7 @@
   },
   "printDlgTitle": "Printing",
   "@printDlgTitle": {
-    "description": "Title of the modal dialog shown while a print job renders pages."
+    "description": "Title of the modal dialog shown while a print job prepares and prints pages."
   },
   "printPreviewAll": "All",
   "@printPreviewAll": {

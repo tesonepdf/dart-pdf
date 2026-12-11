@@ -2,6 +2,7 @@
 // vector where the OS can (printPdf), else by rasterising each page and
 // streaming it (beginJob/printPage/endJob) on Windows/Linux. The real channel
 // needs a runner, so here we mock it and assert both paths.
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
@@ -51,6 +52,48 @@ void main() {
       expect(options, containsPair('tray', 7));
       expect(options, containsPair('pageWidth', 612));
       expect(options, containsPair('pageHeight', 792));
+    });
+  });
+
+  testWidgets('reports native spool progress while endJob is pending',
+      (tester) async {
+    await tester.runAsync(() async {
+      final methods = <String>[];
+      final progress = <(int, int)>[];
+      final spool = Completer<bool>();
+      var polls = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        methods.add(call.method);
+        switch (call.method) {
+          case 'printPdf':
+            throw MissingPluginException();
+          case 'beginJob':
+            return {'vector': true, 'asyncEndJob': true};
+          case 'printPageVector':
+            return true;
+          case 'endJob':
+            return spool.future;
+          case 'jobProgress':
+            polls++;
+            if (!spool.isCompleted) spool.complete(true);
+            return {'active': true, 'completed': 1, 'total': 3};
+        }
+        return null;
+      });
+
+      final result = await printDocumentPages(
+        buildMultiPagePdf(3),
+        name: 'Async',
+        onSpoolProgress: (completed, total) {
+          progress.add((completed, total));
+        },
+      );
+
+      expect(result, PrintDialogResult.handedToSystem);
+      expect(progress, [(0, 3), (1, 3)]);
+      expect(polls, 1);
+      expect(methods, contains('endJob'));
+      expect(methods, contains('jobProgress'));
     });
   });
 

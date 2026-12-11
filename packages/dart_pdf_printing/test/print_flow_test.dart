@@ -218,6 +218,50 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('keeps progress visible while the native runner spools',
+      (tester) async {
+    late Completer<bool> releaseSpool;
+    late Completer<void> progressReported;
+    late Future<PrintDialogResult> pending;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'printPdf':
+          throw MissingPluginException();
+        case 'beginJob':
+          return {'vector': true, 'asyncEndJob': true};
+        case 'printPageVector':
+          return true;
+        case 'endJob':
+          return releaseSpool.future;
+        case 'jobProgress':
+          if (!progressReported.isCompleted) progressReported.complete();
+          return {'active': true, 'completed': 1, 'total': 3};
+      }
+      return null;
+    });
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final context = tester.element(find.byType(Scaffold));
+
+    await tester.runAsync(() async {
+      releaseSpool = Completer<bool>();
+      progressReported = Completer<void>();
+      pending = printPdfWithProgress(
+          context,
+          bytes: buildMultiPagePdf(3),
+          title: 'Report');
+      await progressReported.future.timeout(const Duration(seconds: 10));
+    });
+    await tester.pumpAndSettle();
+    expect(find.byType(PrintProgressDialog), findsOneWidget);
+    expect(find.text('Sheet 1 of 3'), findsOneWidget);
+
+    releaseSpool.complete(true);
+    expect(await tester.runAsync(() => pending),
+        PrintDialogResult.handedToSystem);
+    await tester.pumpAndSettle();
+    expect(find.byType(PrintProgressDialog), findsNothing);
+  });
+
   testWidgets('empty documents fail before creating a preview route',
       (tester) async {
     final builder = CosDocumentBuilder();

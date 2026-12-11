@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dart_pdf_editor/dart_pdf_editor.dart';
 import 'package:flutter/services.dart';
 import 'package:pdf_document/pdf_document.dart' show PdfPage;
@@ -54,6 +56,7 @@ Future<PrintDialogResult> printDocumentPages(
   required String name,
   MethodChannel channel = _channel,
   void Function(int rendered, int total)? onProgress,
+  void Function(int completed, int total)? onSpoolProgress,
   bool useDocumentPageSize = false,
   PrintDestination? destination,
 }) async {
@@ -67,6 +70,7 @@ Future<PrintDialogResult> printDocumentPages(
         name: name,
         channel: channel,
         onProgress: onProgress,
+        onSpoolProgress: onSpoolProgress,
         useDocumentPageSize: useDocumentPageSize,
         destination: destination);
   } finally {
@@ -79,6 +83,7 @@ Future<PrintDialogResult> _printDocumentPages(
   required String name,
   required MethodChannel channel,
   void Function(int rendered, int total)? onProgress,
+  void Function(int completed, int total)? onSpoolProgress,
   required bool useDocumentPageSize,
   PrintDestination? destination,
 }) async {
@@ -194,7 +199,11 @@ Future<PrintDialogResult> _printDocumentPages(
     }
     // endJob returns false when the user cancels the print dialog; spool
     // failures arrive as PlatformExceptions.
-    return _resultOf(await channel.invokeMethod<bool>('endJob'));
+    final endJob = info?['asyncEndJob'] == true
+        ? _endJobWithProgress(
+            channel, document.pageCount, onSpoolProgress)
+        : channel.invokeMethod<bool>('endJob');
+    return _resultOf(await endJob);
   } catch (error) {
     // Tear down the half-accumulated job so the next print starts clean.
     try {
@@ -208,6 +217,41 @@ Future<PrintDialogResult> _printDocumentPages(
       message: 'native printing failed: $error',
     );
   }
+}
+
+Future<bool?> _endJobWithProgress(
+  MethodChannel channel,
+  int total,
+  void Function(int completed, int total)? onProgress,
+) async {
+  final endJob = channel.invokeMethod<bool>('endJob');
+  var finished = false;
+  unawaited(endJob.then<void>(
+    (_) {
+      finished = true;
+    },
+    onError: (Object _, StackTrace __) {
+      finished = true;
+    },
+  ));
+  var lastCompleted = 0;
+  onProgress?.call(0, total);
+  while (!finished) {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    if (finished) break;
+    final progress =
+        await channel.invokeMapMethod<String, dynamic>('jobProgress');
+    final completed = progress?['completed'];
+    final reportedTotal = progress?['total'];
+    if (completed is! int || reportedTotal is! int) {
+      throw StateError('The native printer returned invalid job progress.');
+    }
+    if (completed != lastCompleted) {
+      lastCompleted = completed;
+      onProgress?.call(completed, reportedTotal);
+    }
+  }
+  return endJob;
 }
 
 PrintDialogResult _resultOf(bool? printed) => printed == false

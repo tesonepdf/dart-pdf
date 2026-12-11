@@ -999,7 +999,7 @@ bool NativePrinter::AddVectorPage(const std::vector<uint8_t>& stream) {
   return true;
 }
 
-bool NativePrinter::End(HWND owner) {
+bool NativePrinter::End(HWND owner, const ProgressCallback& on_progress) {
   // Take ownership of the accumulated pages and reset first, so every return
   // path below leaves the printer idle for the next job.
   std::vector<Page> pages;
@@ -1167,7 +1167,8 @@ bool NativePrinter::End(HWND owner) {
   }
 
   bool ok = true;
-  for (const auto& page : pages) {
+  for (size_t page_index = 0; page_index < pages.size(); ++page_index) {
+    const auto& page = pages[page_index];
     if (page.is_vector) {
       if (prepared) {
         double width = 0, height = 0;
@@ -1208,6 +1209,7 @@ bool NativePrinter::End(HWND owner) {
         ok = false;
         break;
       }
+      if (on_progress) on_progress(page_index + 1, pages.size());
       continue;
     }
     UINT w = 0;
@@ -1223,6 +1225,7 @@ bool NativePrinter::End(HWND owner) {
       ok = false;
       break;
     }
+    if (on_progress) on_progress(page_index + 1, pages.size());
   }
 
   if (ok) {

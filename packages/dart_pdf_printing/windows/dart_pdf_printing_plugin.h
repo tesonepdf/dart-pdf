@@ -4,7 +4,10 @@
 #include <flutter/method_channel.h>
 #include <flutter/plugin_registrar_windows.h>
 
+#include <atomic>
+#include <cstdint>
 #include <memory>
+#include <thread>
 
 #include "native_print.h"
 
@@ -31,7 +34,12 @@ class DartPdfPrintingPlugin : public flutter::Plugin {
   HWND OwnerWindow() const;
   flutter::PluginRegistrarWindows* registrar_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
-  NativePrinter native_printer_;
+  std::unique_ptr<NativePrinter> native_printer_;
+  std::unique_ptr<NativePrinter> active_printer_;
+  std::thread print_thread_;
+  std::atomic<bool> print_running_{false};
+  std::atomic<int64_t> print_progress_page_{0};
+  std::atomic<int64_t> print_progress_total_{0};
 };
 
 }  // namespace dart_pdf_printing

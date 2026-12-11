@@ -2,6 +2,9 @@
 
 #include <flutter/standard_method_codec.h>
 
+#include <algorithm>
+#include <array>
+#include <cstdio>
 #include <exception>
 #include <functional>
 #include <optional>
@@ -225,6 +228,85 @@ std::optional<double> Number(const flutter::EncodableMap* args,
   return std::nullopt;
 }
 
+void LogPrintFailure(const std::string& message, int64_t completed,
+                     int64_t total) noexcept {
+  try {
+    std::array<wchar_t, 32768> local_app_data{};
+    const DWORD length = ::GetEnvironmentVariableW(
+        L"LOCALAPPDATA", local_app_data.data(),
+        static_cast<DWORD>(local_app_data.size()));
+    if (length == 0 || length >= local_app_data.size()) {
+      ::OutputDebugStringA("DartPDF native print diagnostics path unavailable\n");
+      return;
+    }
+
+    std::wstring directory(local_app_data.data(), length);
+    directory += L"\\DartPDF";
+    ::CreateDirectoryW(directory.c_str(), nullptr);
+    directory += L"\\logs";
+    ::CreateDirectoryW(directory.c_str(), nullptr);
+    const std::wstring path = directory + L"\\printing-diagnostics.log";
+    const HANDLE file = ::CreateFileW(
+        path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+        nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+      ::OutputDebugStringA("DartPDF could not open the native print log\n");
+      return;
+    }
+
+    SYSTEMTIME now = {};
+    ::GetLocalTime(&now);
+    std::array<char, 2048> line{};
+    const int written = std::snprintf(
+        line.data(), line.size(),
+        "%04u-%02u-%02uT%02u:%02u:%02u.%03u page=%lld/%lld %s\r\n",
+        static_cast<unsigned>(now.wYear),
+        static_cast<unsigned>(now.wMonth),
+        static_cast<unsigned>(now.wDay),
+        static_cast<unsigned>(now.wHour),
+        static_cast<unsigned>(now.wMinute),
+        static_cast<unsigned>(now.wSecond),
+        static_cast<unsigned>(now.wMilliseconds),
+        static_cast<long long>(completed),
+        static_cast<long long>(total), message.c_str());
+    if (written > 0) {
+      DWORD bytes_written = 0;
+      const DWORD byte_count = static_cast<DWORD>(
+          std::min<size_t>(static_cast<size_t>(written), line.size() - 1));
+      if (!::WriteFile(file, line.data(), byte_count, &bytes_written, nullptr) ||
+          bytes_written != byte_count || !::FlushFileBuffers(file)) {
+        ::OutputDebugStringA("DartPDF could not flush the native print log\n");
+      }
+    }
+    ::CloseHandle(file);
+  } catch (...) {
+    ::OutputDebugStringA("DartPDF failed to write the native print log\n");
+  }
+}
+
+struct PrintExecution {
+  NativePrinter* printer;
+  HWND owner;
+  const NativePrinter::ProgressCallback* on_progress;
+  bool printed = false;
+};
+
+void ExecutePrint(void* context) {
+  auto* execution = static_cast<PrintExecution*>(context);
+  execution->printed =
+      execution->printer->End(execution->owner, *execution->on_progress);
+}
+
+DWORD ExecuteWithStructuredExceptionBoundary(
+    void (*operation)(void*), void* context) {
+  __try {
+    operation(context);
+    return ERROR_SUCCESS;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return GetExceptionCode();
+  }
+}
+
 }  // namespace
 
 void DartPdfPrintingPlugin::RegisterWithRegistrar(
@@ -243,10 +325,13 @@ void DartPdfPrintingPlugin::RegisterWithRegistrar(
 
 DartPdfPrintingPlugin::DartPdfPrintingPlugin(
     flutter::PluginRegistrarWindows* registrar)
-    : registrar_(registrar) {}
+    : registrar_(registrar),
+      native_printer_(std::make_unique<NativePrinter>()) {}
 DartPdfPrintingPlugin::~DartPdfPrintingPlugin() {
   channel_->SetMethodCallHandler(nullptr);
-  native_printer_.Cancel();
+  if (print_thread_.joinable()) print_thread_.join();
+  active_printer_.reset();
+  native_printer_->Cancel();
 }
 
 HWND DartPdfPrintingPlugin::OwnerWindow() const {
@@ -261,6 +346,27 @@ HWND DartPdfPrintingPlugin::OwnerWindow() const {
 void DartPdfPrintingPlugin::HandleMethodCall(
     const flutter::MethodCall<flutter::EncodableValue>& call,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  if (call.method_name() == "jobProgress") {
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("active"),
+         flutter::EncodableValue(print_running_.load())},
+        {flutter::EncodableValue("completed"),
+         flutter::EncodableValue(print_progress_page_.load())},
+        {flutter::EncodableValue("total"),
+         flutter::EncodableValue(print_progress_total_.load())},
+    }));
+    return;
+  }
+  if (print_running_.load()) {
+    result->Error("print_in_progress",
+                  "A print job is already being spooled.");
+    return;
+  }
+  if (print_thread_.joinable()) {
+    print_thread_.join();
+    active_printer_.reset();
+  }
+
   const auto* args = call.arguments() == nullptr
                          ? nullptr
                          : std::get_if<flutter::EncodableMap>(call.arguments());
@@ -290,13 +396,13 @@ void DartPdfPrintingPlugin::HandleMethodCall(
     }
     const HWND owner = OwnerWindow();
     NativePrinter::Settings settings;
-    if (!native_printer_.PrinterSettings(
+    if (!native_printer_->PrinterSettings(
             owner, options, call.method_name() == "printerProperties",
             &settings)) {
-      if (native_printer_.error().empty()) {
+      if (native_printer_->error().empty()) {
         result->Success();  // The driver's Preferences dialog was cancelled.
       } else {
-        result->Error("print_failed", native_printer_.error());
+        result->Error("print_failed", native_printer_->error());
       }
       return;
     }
@@ -322,14 +428,15 @@ void DartPdfPrintingPlugin::HandleMethodCall(
       result->Error("bad_args", "Direct printing requires a printer name");
       return;
     }
-    if (!native_printer_.Begin(Utf16FromUtf8(name), use_document_page_size,
+    if (!native_printer_->Begin(Utf16FromUtf8(name), use_document_page_size,
                                options)) {
-      result->Error("print_failed", native_printer_.error());
+      result->Error("print_failed", native_printer_->error());
       return;
     }
     result->Success(flutter::EncodableValue(flutter::EncodableMap{
         {flutter::EncodableValue("dpi"), flutter::EncodableValue(300)},
         {flutter::EncodableValue("vector"), flutter::EncodableValue(true)},
+        {flutter::EncodableValue("asyncEndJob"), flutter::EncodableValue(true)},
     }));
   } else if (call.method_name() == "printPage") {
     const flutter::EncodableValue* image_value =
@@ -341,7 +448,7 @@ void DartPdfPrintingPlugin::HandleMethodCall(
       result->Error("bad_args", "printPage expects image bytes");
       return;
     }
-    result->Success(flutter::EncodableValue(native_printer_.AddPage(*image)));
+    result->Success(flutter::EncodableValue(native_printer_->AddPage(*image)));
   } else if (call.method_name() == "printPageVector") {
     const flutter::EncodableValue* page_value =
         args == nullptr ? nullptr : Lookup(*args, "page");
@@ -353,17 +460,93 @@ void DartPdfPrintingPlugin::HandleMethodCall(
       return;
     }
     result->Success(
-        flutter::EncodableValue(native_printer_.AddVectorPage(*page)));
+        flutter::EncodableValue(native_printer_->AddVectorPage(*page)));
   } else if (call.method_name() == "endJob") {
     const HWND owner = OwnerWindow();
-    const bool printed = native_printer_.End(owner);
-    if (!printed && !native_printer_.error().empty()) {
-      result->Error("print_failed", native_printer_.error());
-    } else {
-      result->Success(flutter::EncodableValue(printed));
+    std::unique_ptr<NativePrinter> replacement;
+    try {
+      replacement = std::make_unique<NativePrinter>();
+    } catch (const std::exception& error) {
+      result->Error("print_thread_failed", error.what());
+      return;
+    }
+    active_printer_ = std::move(native_printer_);
+    native_printer_ = std::move(replacement);
+    const auto total = static_cast<int64_t>(active_printer_->PageCount());
+    print_progress_page_.store(0);
+    print_progress_total_.store(total);
+    print_running_.store(true);
+
+    auto reply = std::shared_ptr<
+        flutter::MethodResult<flutter::EncodableValue>>(std::move(result));
+    NativePrinter* printer = active_printer_.get();
+    try {
+      print_thread_ = std::thread([this, reply, printer, owner]() {
+        const HRESULT initialized =
+            ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        if (FAILED(initialized)) {
+          const std::string message =
+              "Could not initialize the print worker's COM apartment.";
+          LogPrintFailure(message, print_progress_page_.load(),
+                          print_progress_total_.load());
+          print_running_.store(false);
+          reply->Error("print_failed", message);
+          return;
+        }
+        struct ComScope {
+          ~ComScope() { ::CoUninitialize(); }
+        } com_scope;
+
+        NativePrinter::ProgressCallback on_progress =
+            [this](size_t completed, size_t total) {
+              print_progress_page_.store(static_cast<int64_t>(completed));
+              print_progress_total_.store(static_cast<int64_t>(total));
+            };
+        PrintExecution execution{printer, owner, &on_progress};
+        std::string exception_message;
+        DWORD structured_exception = ERROR_SUCCESS;
+        try {
+          structured_exception = ExecuteWithStructuredExceptionBoundary(
+              ExecutePrint, &execution);
+        } catch (const std::exception& error) {
+          exception_message = error.what();
+        } catch (...) {
+          exception_message = "Unknown native exception while printing.";
+        }
+
+        if (structured_exception != ERROR_SUCCESS) {
+          char message[128];
+          std::snprintf(message, sizeof(message),
+                        "Structured exception 0x%08lX during native printing.",
+                        static_cast<unsigned long>(structured_exception));
+          exception_message = message;
+        }
+        if (!exception_message.empty()) {
+          LogPrintFailure(exception_message, print_progress_page_.load(),
+                          print_progress_total_.load());
+          printer->Cancel();
+          print_running_.store(false);
+          reply->Error("print_crashed", exception_message);
+          return;
+        }
+        if (!execution.printed && !printer->error().empty()) {
+          LogPrintFailure(printer->error(), print_progress_page_.load(),
+                          print_progress_total_.load());
+          print_running_.store(false);
+          reply->Error("print_failed", printer->error());
+          return;
+        }
+        print_running_.store(false);
+        reply->Success(flutter::EncodableValue(execution.printed));
+      });
+    } catch (const std::exception& error) {
+      active_printer_->Cancel();
+      native_printer_ = std::move(active_printer_);
+      print_running_.store(false);
+      reply->Error("print_thread_failed", error.what());
     }
   } else if (call.method_name() == "cancelJob") {
-    native_printer_.Cancel();
+    native_printer_->Cancel();
     result->Success();
   } else {
     result->NotImplemented();

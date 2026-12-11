@@ -26,6 +26,8 @@ typedef PdfPrinter = Future<void> Function({
 ///
 /// [onProgress] is called `(rendered, total)` as each desktop page is prepared.
 /// Whole-PDF backends leave rendering and progress to the platform.
+/// [onSpoolProgress] reports completed sheets while a native desktop runner
+/// spools the prepared pages. Platforms without background spooling ignore it.
 ///
 /// [useDocumentPageSize] preserves sheets already laid out by the app's print
 /// options: native desktop backends print points at their physical size rather
@@ -43,6 +45,7 @@ Future<PrintDialogResult> printPdfBytes({
   required Uint8List bytes,
   required String title,
   void Function(int rendered, int total)? onProgress,
+  void Function(int completed, int total)? onSpoolProgress,
   bool useDocumentPageSize = false,
   PrintDestination? destination,
 }) {
@@ -50,6 +53,7 @@ Future<PrintDialogResult> printPdfBytes({
     bytes,
     name: printJobName(title),
     onProgress: onProgress,
+    onSpoolProgress: onSpoolProgress,
     useDocumentPageSize: useDocumentPageSize,
     destination: destination,
   );

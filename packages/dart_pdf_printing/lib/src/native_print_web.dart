@@ -26,6 +26,7 @@ Future<PrintDialogResult> printDocumentPages(
   Uint8List pdfBytes, {
   required String name,
   void Function(int rendered, int total)? onProgress,
+  void Function(int completed, int total)? onSpoolProgress,
   bool useDocumentPageSize = false,
   PrintDestination? destination,
 }) async {
