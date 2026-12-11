@@ -1332,7 +1332,11 @@ class _EditorScreenState extends State<EditorScreen>
         'need materialization');
     for (final tab in List.of(_tabs)) {
       if (!mounted) return;
-      if (!_tabs.contains(tab) || tab.materializing) continue;
+      if (!_tabs.contains(tab)) continue;
+      if (tab.materializing) {
+        await _waitForTabMaterialization(tab);
+        continue;
+      }
       if (tab.isDeferred) {
         _materializeDeferred(tab);
       } else if (tab.isDeferredPath) {
@@ -1341,6 +1345,12 @@ class _EditorScreenState extends State<EditorScreen>
         continue;
       }
       await _waitForRestore(const Duration(milliseconds: 300));
+    }
+  }
+
+  Future<void> _waitForTabMaterialization(DocumentTab tab) async {
+    while (mounted && _tabs.contains(tab) && tab.materializing) {
+      await _waitForRestore(const Duration(milliseconds: 30));
     }
   }
 
