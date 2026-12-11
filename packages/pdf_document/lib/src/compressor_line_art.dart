@@ -223,7 +223,8 @@ PdfScannedLineArtConversion convertScannedLineArt(
       xObjects[name] = imageRef;
       output.add(latin1.encode(
           'q 0 g ${replacement.width} 0 0 ${replacement.height} '
-          '${_format(replacement.left)} ${_format(replacement.bottom)} cm '
+          '${_format(replacement.left.toDouble())} '
+          '${_format(replacement.bottom.toDouble())} cm '
           '/$name Do Q'));
       copiedUntil = replacement.endOffset;
       converted += replacement.strokes;
