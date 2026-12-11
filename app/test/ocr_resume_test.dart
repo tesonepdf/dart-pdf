@@ -50,9 +50,10 @@ void main() {
       await jobs.savePage(job.id, 0, []);
       final ocr = OnDeviceOcr(
           jobs: jobs,
-          runJob: (owner, saved, {onProgress, shouldPause}) => owner.run(saved,
+          runJob: (owner, saved, {onProgress, shouldPause, cancellation}) => owner.run(saved,
               onProgress: onProgress,
               shouldPause: shouldPause,
+              cancellation: cancellation,
               recognize: (page) async {
                 calls.add(page);
                 return [
@@ -94,9 +95,10 @@ void main() {
           await jobs.create(buildMultiPagePdf(3), 'scan', automatic: false);
       final ocr = OnDeviceOcr(
           jobs: jobs,
-          runJob: (owner, saved, {onProgress, shouldPause}) => owner.run(saved,
+          runJob: (owner, saved, {onProgress, shouldPause, cancellation}) => owner.run(saved,
               onProgress: onProgress,
               shouldPause: shouldPause,
+              cancellation: cancellation,
               recognize: (page) async {
                 calls.add(page);
                 if (page == 0) {
@@ -145,7 +147,7 @@ void main() {
       var enabled = false;
       final ocr = OnDeviceOcr(
           jobs: jobs,
-          runJob: (owner, job, {onProgress, shouldPause}) async {
+          runJob: (owner, job, {onProgress, shouldPause, cancellation}) async {
             resumed.add(job.id);
           });
       try {
@@ -184,7 +186,7 @@ void main() {
       final resumed = <String>[];
       final ocr = OnDeviceOcr(
           jobs: jobs,
-          runJob: (_, job, {onProgress, shouldPause}) async {
+          runJob: (_, job, {onProgress, shouldPause, cancellation}) async {
             resumed.add(job.id);
             enabled = false;
           });
@@ -214,7 +216,7 @@ void main() {
       Uint8List? output;
       final ocr = OnDeviceOcr(
           jobs: jobs,
-          runJob: (_, __, {onProgress, shouldPause}) async =>
+          runJob: (_, __, {onProgress, shouldPause, cancellation}) async =>
               fail('completed recognition must not run again'));
       try {
         await ocr.recover(context,
@@ -243,7 +245,7 @@ void main() {
       await jobs.save(failed);
       final ocr = OnDeviceOcr(
           jobs: jobs,
-          runJob: (_, __, {onProgress, shouldPause}) async =>
+          runJob: (_, __, {onProgress, shouldPause, cancellation}) async =>
               fail('must not run'));
       try {
         await ocr.recover(context,
@@ -266,7 +268,7 @@ void main() {
       final lease = (await jobs.storage.claim(job.id))!;
       final ocr = OnDeviceOcr(
           jobs: jobs,
-          runJob: (_, __, {onProgress, shouldPause}) async =>
+          runJob: (_, __, {onProgress, shouldPause, cancellation}) async =>
               fail('job already owned'));
       try {
         await ocr.recover(context,

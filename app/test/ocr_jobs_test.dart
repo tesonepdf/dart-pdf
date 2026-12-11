@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -111,6 +112,27 @@ void main() {
     final result = PdfDocument.open((await jobs.result(job.id))!);
     expect('word0'.allMatches(latin1.decode(result.page(0).contentBytes())),
         hasLength(1));
+  });
+
+  test('annullare lascia la pagina in corso senza aspettarla', () async {
+    final job =
+        await jobs.create(buildMultiPagePdf(3), 'scan', automatic: false);
+    final cancellation = OcrCancellation();
+    final never = Completer<List<PdfOcrSpan>>();
+    var started = false;
+    final run = jobs.run(job,
+        cancellation: cancellation,
+        recognize: (i) {
+          started = true;
+          return never.future; // una pagina che non finisce mai
+        },
+        finish: (_) async => fail('un lavoro annullato non assembla'));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(started, isTrue);
+    cancellation.cancel();
+    await run.timeout(const Duration(seconds: 2));
+    expect(job.state, OcrJobState.cancelled);
+    expect(job.nextPage, 0, reason: 'la pagina abbandonata non e\' salvata');
   });
 
   test('expiry checkpoints the in-flight page and resumes on reopen', () async {

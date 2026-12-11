@@ -43,6 +43,9 @@ class OnDeviceOcr {
   final ValueNotifier<OcrJobStatus?> status = ValueNotifier(null);
 
   bool _cancelled = false;
+
+  /// Il segnale di stop del lavoro in corso (o che sta per partire); vedi [cancel].
+  OcrCancellation? _cancellation;
   bool _disposed = false;
   String? _jobId;
   bool _recovering = false;
@@ -107,7 +110,10 @@ class OnDeviceOcr {
     void Function(Map<int, List<PdfOcrSpan>>)? onRecognized,
   }) async {
     _jobId = job.id;
+    final cancellation = _cancellation = OcrCancellation();
     void progress(OcrSavedJob j) {
+      // Dopo l'annullamento la barra non torna ad avanzare.
+      if (cancellation.isCancelled) return;
       final page = (j.nextPage + 1).clamp(1, j.pageCount);
       _status(OcrJobStatus(
         phase: j.workPhase,
@@ -139,7 +145,8 @@ class OnDeviceOcr {
               pageCount: job.pageCount);
           await _runJob(_jobs, job,
               onProgress: progress,
-              shouldPause: () => _disposed || ocrShouldPause);
+              shouldPause: () => _disposed || ocrShouldPause,
+              cancellation: cancellation);
         }
       } finally {
         await OcrBackgroundService.stop();
@@ -202,11 +209,12 @@ class OnDeviceOcr {
     status.dispose();
   }
 
-  /// Asks the running job to stop. It finishes the current page (and any
-  /// in-flight model download) and then bails without producing a result.
+  /// Asks the running job to stop. The page in flight and any model download
+  /// are abandoned at once; the job then bails without producing a result.
   void cancel() {
     if (isBusy) {
       _cancelled = true;
+      _cancellation?.cancel();
       final id = _jobId;
       if (id != null) unawaited(_jobs.cancel(id));
     }

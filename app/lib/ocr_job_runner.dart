@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:pdf_document/pdf_document.dart';
 import 'package:dart_pdf_editor/dart_pdf_editor.dart';
 import 'package:pdf_graphics/pdf_graphics.dart' show pdfPageLooksScanned;
@@ -7,11 +9,14 @@ import 'ocr_status.dart';
 
 typedef NativeOcrJobRunner = Future<void> Function(
     OcrJobs jobs, OcrSavedJob job,
-    {void Function(OcrSavedJob)? onProgress, bool Function()? shouldPause});
+    {void Function(OcrSavedJob)? onProgress,
+    bool Function()? shouldPause,
+    OcrCancellation? cancellation});
 
 Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
     {void Function(OcrSavedJob)? onProgress,
-    bool Function()? shouldPause}) async {
+    bool Function()? shouldPause,
+    OcrCancellation? cancellation}) async {
   final manager = PdfOcrModelManager();
   OnDeviceOcrEngine? engine;
   try {
@@ -25,9 +30,13 @@ Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
       job.workPhase = OcrPhase.downloading;
       await jobs.save(job);
       onProgress?.call(job);
-      await manager.download(PdfOcrModels.ppOcrV5Mobile);
+      // Annullando non si aspetta la fine dello scaricamento: continua da solo
+      // in secondo piano e il modello resta pronto per la prossima volta.
+      final download = manager.download(PdfOcrModels.ppOcrV5Mobile);
+      await (cancellation == null ? download : cancellation.guard(download));
     }
-    if (await jobs.isCancelled(job.id)) {
+    if ((cancellation?.isCancelled ?? false) ||
+        await jobs.isCancelled(job.id)) {
       job.state = OcrJobState.cancelled;
       await jobs.save(job);
       return;
@@ -36,9 +45,15 @@ Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
     await jobs.save(job);
     engine = await OnDeviceOcrEngine.fromDownloadedModel(
         manager, PdfOcrModels.ppOcrV5Mobile);
+    if (cancellation?.isCancelled ?? false) {
+      job.state = OcrJobState.cancelled;
+      await jobs.save(job);
+      return;
+    }
     await jobs.run(
       job,
       shouldPause: shouldPause,
+      cancellation: cancellation,
       onProgress: (progress) {
         onProgress?.call(progress);
       },
@@ -56,6 +71,9 @@ Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
         return editor.save();
       },
     );
+  } on OcrJobCancelled {
+    job.state = OcrJobState.cancelled;
+    await jobs.save(job);
   } catch (error) {
     job
       ..state = OcrJobState.failed
@@ -63,7 +81,15 @@ Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
     await jobs.save(job);
     rethrow;
   } finally {
-    await engine?.dispose();
+    final disposing = engine?.dispose();
+    if (cancellation?.isCancelled ?? false) {
+      // Il motore si ferma alla prossima chiamata al modello: non si tiene
+      // fermo l'esito dell'annullamento (e il pulsante nella barra) fino ad
+      // allora.
+      unawaited(disposing?.catchError((Object _) {}));
+    } else {
+      await disposing;
+    }
     manager.close();
   }
 }

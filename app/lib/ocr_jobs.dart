@@ -144,6 +144,45 @@ class OcrSavedJob {
   }
 }
 
+/// La richiesta dell'utente di fermare il lavoro che questa finestra sta
+/// eseguendo, vista subito da chi lavora. Il segno durevole ([OcrJobs.cancel])
+/// lo vede solo una ripresa successiva; questo permette di lasciare la pagina
+/// in corso senza finirla: una pagina di una scansione grande puo' durare piu'
+/// di tutto il resto di un documento corto.
+class OcrCancellation {
+  final Completer<void> _done = Completer<void>();
+
+  bool get isCancelled => _done.isCompleted;
+
+  /// Si completa quando si chiama [cancel].
+  Future<void> get whenCancelled => _done.future;
+
+  void cancel() {
+    if (!_done.isCompleted) _done.complete();
+  }
+
+  /// L'esito di [work], oppure un [OcrJobCancelled] non appena si annulla. Il
+  /// valore o l'errore tardivo di un lavoro abbandonato si butta.
+  Future<T> guard<T>(Future<T> work) {
+    if (isCancelled) {
+      work.ignore();
+      return Future.error(const OcrJobCancelled());
+    }
+    return Future.any<T>([
+      work,
+      whenCancelled.then<T>((_) => throw const OcrJobCancelled()),
+    ]);
+  }
+}
+
+/// Lanciato da [OcrCancellation.guard] per un lavoro annullato dall'utente.
+class OcrJobCancelled implements Exception {
+  const OcrJobCancelled();
+
+  @override
+  String toString() => 'OCR annullato';
+}
+
 class OcrJobs {
   OcrJobs(this.storage);
   final OcrJobStorage storage;
@@ -282,8 +321,13 @@ class OcrJobs {
     required Future<Uint8List> Function(Map<int, List<PdfOcrSpan>>) finish,
     void Function(OcrSavedJob)? onProgress,
     bool Function()? shouldPause,
+    OcrCancellation? cancellation,
   }) async {
     if (job.state == OcrJobState.complete) return;
+    Future<bool> cancelled() async =>
+        (cancellation?.isCancelled ?? false) || await isCancelled(job.id);
+    Future<T> guarded<T>(Future<T> work) =>
+        cancellation == null ? work : cancellation.guard(work);
     job
       ..state = OcrJobState.running
       ..workPhase = OcrPhase.recognising
@@ -291,7 +335,7 @@ class OcrJobs {
     await save(job);
     try {
       for (var i = 0; i < job.pageCount; i++) {
-        if (await isCancelled(job.id)) {
+        if (await cancelled()) {
           job.state = OcrJobState.cancelled;
           await save(job);
           return;
@@ -303,27 +347,33 @@ class OcrJobs {
         }
         if (await page(job.id, i) == null) {
           onProgress?.call(job);
-          await savePage(job.id, i, await recognize(i));
+          await savePage(job.id, i, await guarded(recognize(i)));
         }
         job.nextPage = i + 1;
         await save(job);
         onProgress?.call(job);
       }
-      if (await isCancelled(job.id)) {
+      if (await cancelled()) {
         job.state = OcrJobState.cancelled;
       } else {
         // Always assemble from the immutable source + saved spans. No double
         // text layers if termination occurs during final PDF generation.
         job.workPhase = OcrPhase.finishing;
         await save(job);
-        final result = await finish(await recognized(job));
+        final result = await guarded(finish(await recognized(job)));
         await storage.write('${job.id}_result', result);
-        job.state = await isCancelled(job.id)
-            ? OcrJobState.cancelled
-            : OcrJobState.complete;
+        job.state =
+            await cancelled() ? OcrJobState.cancelled : OcrJobState.complete;
       }
       await save(job);
     } catch (error) {
+      if (cancellation?.isCancelled ?? false) {
+        // Dopo l'annullamento, anche un errore del motore che abbandona la
+        // pagina e' l'annullamento, non un guasto.
+        job.state = OcrJobState.cancelled;
+        await save(job);
+        return;
+      }
       job
         ..state = OcrJobState.failed
         ..error = error.toString();
