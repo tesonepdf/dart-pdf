@@ -1313,13 +1313,23 @@ class _EditorScreenState extends State<EditorScreen>
   Future<void> _finishRestoreInBackground() async {
     final queue = List.of(_backgroundRestore);
     _backgroundRestore.clear();
+    AppDevTools.instance.addLog(
+        'open-trace: background restore queued ${queue.length} file reads');
     final unavailable = <String>[];
     for (final entry in queue) {
       await _waitForRestore(const Duration(milliseconds: 30));
       if (!mounted) return;
-      if (!await entry.value()) unavailable.add(entry.key);
+      final opened = await entry.value();
+      AppDevTools.instance.addLog(
+          'open-trace: background restore ${opened ? "read" : "could not read"} '
+          '"${entry.key}"');
+      if (!opened) unavailable.add(entry.key);
     }
     if (unavailable.isNotEmpty) _warnFilesUnavailable(unavailable);
+    AppDevTools.instance.addLog(
+        'open-trace: background restore now has ${_tabs.length} tabs; '
+        '${_tabs.where((tab) => tab.isDeferred || tab.isDeferredPath).length} '
+        'need materialization');
     for (final tab in List.of(_tabs)) {
       if (!mounted) return;
       if (!_tabs.contains(tab) || tab.materializing) continue;
