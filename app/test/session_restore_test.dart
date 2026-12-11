@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pdf_test_fixtures/pdf_test_fixtures.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:dart_pdf_editor_app/devtools.dart';
 import 'package:dart_pdf_editor_app/editor_screen.dart';
 import 'package:dart_pdf_editor_app/incoming_file.dart';
 import 'package:dart_pdf_editor_app/recent_thumbnails.dart';
@@ -213,6 +214,28 @@ void main() {
     await pumpEditor(tester);
 
     expect(tabTitle('shared.pdf'), findsOneWidget);
+  });
+
+  testWidgets('warms every restored tab in the background', (tester) async {
+    final docs = [
+      for (var i = 0; i < 10; i++)
+        (title: 'cached-$i.pdf', cachePath: seedFile('cached-$i.pdf'))
+    ];
+    seedCacheSession(docs);
+    AppDevTools.instance.clearLog();
+
+    await tester.runAsync(() async {
+      await tester.pumpWidget(MaterialApp(home: EditorScreen(prefs: prefs)));
+      for (var i = 0; i < 160; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+
+    final warmed = AppDevTools.instance.log.where((entry) {
+      return entry.message.contains('materialized deferred "cached-');
+    }).length;
+    expect(warmed, docs.length);
   });
 
   testWidgets('drops a session document whose file is gone, no error tab',

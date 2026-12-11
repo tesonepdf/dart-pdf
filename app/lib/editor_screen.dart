@@ -1305,10 +1305,6 @@ class _EditorScreenState extends State<EditorScreen>
   /// titolo per avvisare se il file non c'e' piu'.
   final List<MapEntry<String, Future<bool> Function()>> _backgroundRestore = [];
 
-  /// Quante schede ripristinate si aprono in anticipo, oltre a quella che si
-  /// vede. Le altre restano rimandate fino a quando le si guarda.
-  static const int _maxWarmedTabs = 8;
-
   /// Secondo piano dell'avvio: legge i documenti rimasti e poi apre le schede
   /// rimandate una alla volta, lasciando respirare l'interfaccia fra l'una e
   /// l'altra. Quando si sceglie una scheda dall'elenco e' gia' pronta. Nessun
@@ -1324,9 +1320,7 @@ class _EditorScreenState extends State<EditorScreen>
       if (!await entry.value()) unavailable.add(entry.key);
     }
     if (unavailable.isNotEmpty) _warnFilesUnavailable(unavailable);
-    var warmed = 0;
     for (final tab in List.of(_tabs)) {
-      if (warmed >= _maxWarmedTabs) break;
       if (!mounted) return;
       if (!_tabs.contains(tab) || tab.materializing) continue;
       if (tab.isDeferred) {
@@ -1336,7 +1330,6 @@ class _EditorScreenState extends State<EditorScreen>
       } else {
         continue;
       }
-      warmed++;
       await _waitForRestore(const Duration(milliseconds: 300));
     }
   }
