@@ -226,16 +226,32 @@ void main() {
 
     await tester.runAsync(() async {
       await tester.pumpWidget(MaterialApp(home: EditorScreen(prefs: prefs)));
-      for (var i = 0; i < 160; i++) {
+      for (var i = 0; i < 600; i++) {
         await tester.pump(const Duration(milliseconds: 20));
         await Future<void>.delayed(const Duration(milliseconds: 10));
+        final warmed = AppDevTools.instance.log
+            .where((entry) =>
+                entry.message.contains('materialized deferred "cached-'))
+            .length;
+        if (warmed == docs.length) break;
       }
     });
 
+    for (final doc in docs) {
+      expect(tabTitle(doc.title), findsOneWidget);
+    }
     final warmed = AppDevTools.instance.log.where((entry) {
       return entry.message.contains('materialized deferred "cached-');
     }).length;
-    expect(warmed, docs.length);
+    expect(
+      warmed,
+      docs.length,
+      reason: AppDevTools.instance.log
+          .map((entry) => entry.message)
+          .where((message) =>
+              message.contains('restore') || message.contains('cached-'))
+          .join('\n'),
+    );
   });
 
   testWidgets('drops a session document whose file is gone, no error tab',
