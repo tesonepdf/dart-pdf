@@ -1,0 +1,4 @@
+commit=34180e8978782819ceba329f400e7555346571f8
+run_id=48966169151
+run_number=475
+esito_job=failure
