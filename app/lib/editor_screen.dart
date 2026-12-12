@@ -1323,11 +1323,10 @@ class _EditorScreenState extends State<EditorScreen>
   /// titolo per avvisare se il file non c'e' piu'.
   final List<MapEntry<String, Future<bool> Function()>> _backgroundRestore = [];
 
-  /// Secondo piano dell'avvio: legge i documenti rimasti e poi apre le schede
-  /// rimandate una alla volta, lasciando respirare l'interfaccia fra l'una e
-  /// l'altra. Quando si sceglie una scheda dall'elenco e' gia' pronta. Nessun
-  /// OCR parte qui: l'OCR automatico guarda solo la scheda che e' sullo
-  /// schermo ([_maybeAutoOcr]).
+  /// Secondo piano dell'avvio: legge i byte dei documenti rimasti, ma non li
+  /// apre: all'avvio si apre solo la scheda attiva, alla pagina dove si era.
+  /// Le altre si aprono quando le scegli dall'elenco, e li' il testo OCR gia'
+  /// letto si rimette dalla memoria ([_maybeAutoOcr], [_applyCachedOcr]).
   Future<void> _finishRestoreInBackground() async {
     final queue = List.of(_backgroundRestore);
     _backgroundRestore.clear();
@@ -1348,92 +1347,6 @@ class _EditorScreenState extends State<EditorScreen>
         'open-trace: background restore now has ${_tabs.length} tabs; '
         '${_tabs.where((tab) => tab.isDeferred || tab.isDeferredPath).length} '
         'need materialization');
-    await _autoOcr.load();
-    if (!mounted) return;
-    for (final tab in List.of(_tabs)) {
-      if (!mounted) return;
-      if (!_tabs.contains(tab)) continue;
-      if (tab.materializing) {
-        await _waitForTabMaterialization(tab);
-        final restored = _restoredTabReplacement(tab);
-        if (restored != null) await _applyCachedOcrToRestoredTab(restored);
-        continue;
-      }
-      final restored = await _materializeRestoredTab(tab);
-      if (restored == null) continue;
-      await _applyCachedOcrToRestoredTab(restored);
-      await _waitForRestore(const Duration(milliseconds: 300));
-    }
-  }
-
-  Future<DocumentTab?> _materializeRestoredTab(DocumentTab tab) async {
-    if (tab.isDeferred) {
-      tab.materializing = true;
-      await WidgetsBinding.instance.endOfFrame;
-      if (!mounted) return null;
-      final index = _tabs.indexOf(tab);
-      final bytes = tab.deferredBytes;
-      if (index == -1 || bytes == null) return null;
-      AppDevTools.instance
-          .addLog('open-trace: materializing deferred "${tab.title}" '
-              '— building session over ${bytes.length} B');
-      final built = DocumentTab.document(
-        title: tab.title,
-        bytes: bytes,
-        preferences: _prefs,
-        originPath: tab.originPath,
-        originBookmark: tab.originBookmark,
-        cachePath: tab.cachePath,
-      )..originUri = tab.originUri;
-      built.lastModified = tab.lastModified;
-      setState(() => _tabSet.replace(tab, built));
-      AppDevTools.instance.addLog(
-          'open-trace: materialized deferred "${tab.title}" — session ready');
-      unawaited(_persistSession());
-      return built;
-    }
-    if (!tab.isDeferredPath) return null;
-    final path = tab.originPath;
-    if (path == null) {
-      throw StateError('A path-only restored tab must have an origin path.');
-    }
-    tab.materializing = true;
-    await _openWholeFile(
-      tab,
-      title: tab.title,
-      path: path,
-      bookmark: tab.originBookmark,
-      cachePath: tab.cachePath,
-      onOpenFailed: (_) {
-        _warnFilesUnavailable([tab.title]);
-        return true;
-      },
-    );
-    return _restoredTabReplacement(tab);
-  }
-
-  DocumentTab? _restoredTabReplacement(DocumentTab placeholder) {
-    final index = _tabs.indexWhere((tab) =>
-        tab.session != null &&
-        tab.title == placeholder.title &&
-        tab.originPath == placeholder.originPath &&
-        tab.cachePath == placeholder.cachePath);
-    return index < 0 ? null : _tabs[index];
-  }
-
-  Future<void> _applyCachedOcrToRestoredTab(DocumentTab tab) async {
-    if (identical(tab, _active) || !_autoOcr.value) return;
-    final controller = tab.session;
-    if (controller == null) return;
-    if (await _applyCachedOcr(tab, controller)) {
-      tab.autoOcrChecked = true;
-    }
-  }
-
-  Future<void> _waitForTabMaterialization(DocumentTab tab) async {
-    while (mounted && _tabs.contains(tab) && tab.materializing) {
-      await _waitForRestore(const Duration(milliseconds: 30));
-    }
   }
 
   Future<void> _waitForRestore(Duration duration) {

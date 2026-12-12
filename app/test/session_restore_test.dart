@@ -216,7 +216,8 @@ void main() {
     expect(tabTitle('shared.pdf'), findsOneWidget);
   });
 
-  testWidgets('warms every restored tab in the background', (tester) async {
+  testWidgets('opens only the active restored tab, the others stay closed',
+      (tester) async {
     final docs = [
       for (var i = 0; i < 10; i++)
         (title: 'cached-$i.pdf', cachePath: seedFile('cached-$i.pdf'))
@@ -226,32 +227,19 @@ void main() {
 
     await tester.runAsync(() async {
       await tester.pumpWidget(MaterialApp(home: EditorScreen(prefs: prefs)));
-      for (var i = 0; i < 600; i++) {
+      for (var i = 0; i < 150; i++) {
         await tester.pump(const Duration(milliseconds: 20));
         await Future<void>.delayed(const Duration(milliseconds: 10));
-        final warmed = AppDevTools.instance.log
-            .where((entry) =>
-                entry.message.contains('materialized deferred "cached-'))
-            .length;
-        if (warmed == docs.length) break;
       }
     });
 
     for (final doc in docs) {
       expect(tabTitle(doc.title), findsOneWidget);
     }
-    final warmed = AppDevTools.instance.log.where((entry) {
+    final opened = AppDevTools.instance.log.where((entry) {
       return entry.message.contains('materialized deferred "cached-');
     }).length;
-    expect(
-      warmed,
-      docs.length,
-      reason: AppDevTools.instance.log
-          .map((entry) => entry.message)
-          .where((message) =>
-              message.contains('restore') || message.contains('cached-'))
-          .join('\n'),
-    );
+    expect(opened, lessThanOrEqualTo(1));
   });
 
   testWidgets('drops a session document whose file is gone, no error tab',
