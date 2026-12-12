@@ -201,6 +201,7 @@ Map<String, Object> _encodeSettings(PrintSettings settings) => {
       'layout': settings.layout.name,
       'printBorder': settings.printBorder,
       'content': settings.content.name,
+      'version': settings.version.name,
       'dimPageContent': settings.dimPageContent,
       'dimMarkups': settings.dimMarkups,
       'printVisibleHyperlinks': settings.printVisibleHyperlinks,
@@ -265,6 +266,7 @@ PrintSettings _decodeSettings(Object? raw, List<int> pages) {
     printBorder: flag('printBorder', false),
     content:
         choice('content', PrintContent.values, PrintContent.documentAndMarkups),
+    version: choice('version', PrintVersion.values, PrintVersion.revision),
     dimPageContent: flag('dimPageContent', false),
     dimMarkups: flag('dimMarkups', false),
     printVisibleHyperlinks: flag('printVisibleHyperlinks', true),

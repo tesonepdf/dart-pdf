@@ -389,6 +389,18 @@ void main() {
         contains('Page content'));
   });
 
+  test('the full document prints every layer, the revision only the shown',
+      () {
+    final source = _fixture(hideContent: true);
+    expect(texts(prepare(source, PrintSettings(pages: [0]))).single,
+        isNot(contains('Page content')));
+    expect(
+        texts(prepare(source,
+                PrintSettings(pages: [0], version: PrintVersion.fullDocument)))
+            .single,
+        contains('Page content'));
+  });
+
   test('whole-job validation catches margins on a smaller later sheet', () {
     final source = PdfDocument.open(buildVariedHeightPdf(3));
     final settings = PrintSettings(

@@ -223,6 +223,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                     _TesoneBarTile(),
                     _BottomBarTile(),
                     _BottomBarMenuButtonTile(),
+                    _ShowDisabledMenuTile(),
                   ],
                 ),
                 _SettingsSection(
@@ -1239,6 +1240,42 @@ class _BottomBarTileState extends State<_BottomBarTile> {
             'Home, Crea, File, Strumenti e Impostazioni sempre a portata di pollice'),
         value: visible,
         onChanged: (value) => BottomBarSetting.instance.save(value),
+      ),
+    );
+  }
+}
+
+/// Impostazioni: nei menu, mostrare anche le voci non usabili in grigio
+/// chiaro oppure solo quelle usabili (solo le usabili di base).
+class _ShowDisabledMenuTile extends StatefulWidget {
+  const _ShowDisabledMenuTile();
+
+  @override
+  State<_ShowDisabledMenuTile> createState() => _ShowDisabledMenuTileState();
+}
+
+class _ShowDisabledMenuTileState extends State<_ShowDisabledMenuTile> {
+  @override
+  void initState() {
+    super.initState();
+    ShowDisabledMenuSetting.instance.load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: ShowDisabledMenuSetting.instance,
+      builder: (context, on, _) => SwitchListTile(
+        key: const ValueKey('settings-show-disabled-menu'),
+        contentPadding: EdgeInsets.zero,
+        secondary: const Icon(Icons.menu_open_outlined),
+        title: const Text('Mostra anche le voci non usabili'),
+        subtitle: Text(on
+            ? 'Nei menu le voci che ora non si possono usare restano visibili '
+                'in grigio chiaro.'
+            : 'Nei menu compaiono solo le voci che si possono usare adesso.'),
+        value: on,
+        onChanged: (value) => ShowDisabledMenuSetting.instance.save(value),
       ),
     );
   }

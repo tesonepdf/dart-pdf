@@ -750,6 +750,9 @@ class _PrintComposer {
         }
       }
     }
+    if (settings.version == PrintVersion.fullDocument) {
+      states.updateAll((group, state) => true);
+    }
     return CosDictionary({
       'OCGs': CosArray([for (final group in states.keys) copier.copy(group)]),
       'D': CosDictionary({

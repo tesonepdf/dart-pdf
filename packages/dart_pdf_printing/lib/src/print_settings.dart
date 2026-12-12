@@ -41,6 +41,11 @@ enum PrintPageLayout {
 
 enum PrintContent { documentAndMarkups, documentOnly, markupsOnly }
 
+/// Quale versione del documento si stampa quando ha dei livelli: la
+/// [revision] che si legge a schermo (solo i livelli mostrati) oppure il
+/// [fullDocument], integrale, con tutti i livelli.
+enum PrintVersion { revision, fullDocument }
+
 /// A snapshot of a print job. All lengths are physical PDF points, except
 /// [region], which uses the viewer's rotated page coordinates before UserUnit.
 class PrintSettings {
@@ -67,6 +72,7 @@ class PrintSettings {
     this.reverse = false,
     this.pageNumbers = false,
     this.useLayerPrintUsage = false,
+    this.version = PrintVersion.revision,
     this.region,
   }) : pages = List.unmodifiable(pages);
 
@@ -102,6 +108,10 @@ class PrintSettings {
   /// e' mostrato. Falso (predefinito): si stampano solo i livelli mostrati.
   final bool useLayerPrintUsage;
 
+  /// La revisione che si legge a schermo o il documento integrale (tutti i
+  /// livelli). Conta solo se il documento ha dei livelli.
+  final PrintVersion version;
+
   /// Display-space crop: left, top, right, bottom, in rotated page units,
   /// with y growing down. Only valid for a single selected source page.
   /// PdfRect's `bottom` member therefore carries the display-space top.
@@ -130,6 +140,7 @@ class PrintSettings {
     bool? reverse,
     bool? pageNumbers,
     bool? useLayerPrintUsage,
+    PrintVersion? version,
     PdfRect? region,
     bool clearRegion = false,
   }) =>
@@ -157,6 +168,7 @@ class PrintSettings {
         reverse: reverse ?? this.reverse,
         pageNumbers: pageNumbers ?? this.pageNumbers,
         useLayerPrintUsage: useLayerPrintUsage ?? this.useLayerPrintUsage,
+        version: version ?? this.version,
         region: clearRegion ? null : region ?? this.region,
       );
 }

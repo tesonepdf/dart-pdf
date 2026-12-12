@@ -664,6 +664,8 @@ class _EditorScreenState extends State<EditorScreen>
     StartHomeSetting.instance.load();
     TesoneBarSetting.instance.load();
     TesoneBarSetting.instance.addListener(_onTesoneBarChanged);
+    ShowDisabledMenuSetting.instance.load();
+    ShowDisabledMenuSetting.instance.addListener(_onShowDisabledMenuChanged);
     WidgetsBinding.instance.addObserver(this);
     // Controllo ogni 2 secondi: tiene aggiornati salvataggio provvisorio,
     // scheda attiva e pagina in vista, qualunque strada abbia cambiato lo stato.
@@ -1059,6 +1061,7 @@ class _EditorScreenState extends State<EditorScreen>
   @override
   void dispose() {
     TesoneBarSetting.instance.removeListener(_onTesoneBarChanged);
+    ShowDisabledMenuSetting.instance.removeListener(_onShowDisabledMenuChanged);
     _devToolsOpen.dispose();
     PdfAnnotationSnapshotClipboard.instance
         .removeListener(_onLocalAnnotationCopy);
@@ -8955,8 +8958,7 @@ class _EditorScreenState extends State<EditorScreen>
     final titles = {for (final (id, title, _) in _allMenuAreas()) id: title};
     final items = <ToolItem>[
       for (final e in _commandEntries())
-        if (titles.containsKey(e.area) &&
-            (e.command.enabled || e.command.disabledReason == null))
+        if (titles.containsKey(e.area) && _menuShows(e.command))
           ToolItem(
             id: e.command.id.replaceFirst('menu-', ''),
             icon: e.command.icon,
@@ -9032,6 +9034,17 @@ class _EditorScreenState extends State<EditorScreen>
   /// Dopo Commento la barra in basso cambia (Commento, Evidenzia, Sottolinea,
   /// Barra, Disegna, Altri strumenti); la freccia in alto la riporta com'era.
   bool _tesoneComment = false;
+
+  void _onShowDisabledMenuChanged() {
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  /// Se una voce del menu compare: quelle usabili sempre; quelle che ora non
+  /// si possono usare solo se nelle Impostazioni si e' scelto di vederle (in
+  /// grigio chiaro). Nella ricerca restano comunque tutte.
+  bool _menuShows(AppCommand command) =>
+      command.enabled || ShowDisabledMenuSetting.instance.value;
 
   void _onTesoneBarChanged() {
     if (!mounted) return;
@@ -9359,12 +9372,13 @@ class _EditorScreenState extends State<EditorScreen>
   Future<void> _showAppMenu(DocumentTab? tab, {String? openGroup}) async {
     final l = appL10n(context);
     final menuTimer = Stopwatch()..start();
-    // Nel menu non compaiono le voci che non valgono ora (niente documento
-    // aperto, sola lettura): restano nella ricerca, spente e con il motivo. Una
-    // voce momentaneamente non usabile (senza motivo) resta, spenta.
+    // Nel menu le voci che ora non si possono usare (niente documento aperto,
+    // sola lettura) compaiono, in grigio chiaro, solo se nelle Impostazioni si
+    // e' scelto di vederle; restano sempre nella ricerca, spente e con il
+    // motivo.
     final entries = [
       for (final e in _commandEntries())
-        if (e.command.enabled || e.command.disabledReason == null) e,
+        if (_menuShows(e.command)) e,
     ];
     final groups = <AppMenuGroup>[];
     for (final (id, title, icon) in _orderedMenuAreas()) {

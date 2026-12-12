@@ -169,6 +169,19 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
   // would let a later edit change the print job while the cached preview
   // still showed the revision that was open when this dialog appeared.
   late PdfDocument _document = _snapshotPrintSource(widget.document);
+
+  PdfDocument? _layersChecked;
+  bool _hasLayersCached = false;
+
+  /// Se il documento da stampare ha dei livelli (la scelta revisione o
+  /// documento integrale conta solo allora).
+  bool get _hasLayers {
+    if (!identical(_layersChecked, _document)) {
+      _layersChecked = _document;
+      _hasLayersCached = PdfLayers.of(_document).isNotEmpty;
+    }
+    return _hasLayersCached;
+  }
   late final int _currentPage = widget.currentPage.clamp(0, _pageCount - 1);
   late PrintSettings _settings = PrintSettings(pages: _pages);
   final _rangeInput = TextEditingController();
@@ -1315,6 +1328,24 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
                 PrintContent.markupsOnly: l10n.printOptionsMarkupsOnly,
               },
               (value) => _change(_settings.copyWith(content: value))),
+          if (_hasLayers)
+            _dropdown(
+                'version',
+                Localizations.localeOf(context).languageCode == 'it'
+                    ? 'Versione da stampare'
+                    : 'Version to print',
+                _settings.version,
+                {
+                  PrintVersion.revision:
+                      Localizations.localeOf(context).languageCode == 'it'
+                          ? 'Revisione (i livelli mostrati)'
+                          : 'Revision (the layers shown)',
+                  PrintVersion.fullDocument:
+                      Localizations.localeOf(context).languageCode == 'it'
+                          ? 'Documento integrale (tutti i livelli)'
+                          : 'Full document (all layers)',
+                },
+                (value) => _change(_settings.copyWith(version: value))),
           _check('dim-page', l10n.printOptionsDimPage, _settings.dimPageContent,
               (value) => _change(_settings.copyWith(dimPageContent: value)),
               enabled: _settings.content != PrintContent.markupsOnly),

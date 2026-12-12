@@ -173,6 +173,42 @@ class TesoneBarSetting extends ValueNotifier<bool> {
   }
 }
 
+/// La scelta dei menu: mostrare anche le voci che ora non si possono usare
+/// (in grigio chiaro) oppure solo quelle usabili. Spenta di base (solo le
+/// usabili). Salvata sul dispositivo, vale per tutte le finestre.
+class ShowDisabledMenuSetting extends ValueNotifier<bool> {
+  ShowDisabledMenuSetting() : super(false);
+
+  static final ShowDisabledMenuSetting instance = ShowDisabledMenuSetting();
+
+  static const _key = 'dart_pdf_editor_app.show_disabled_menu';
+
+  Future<void>? _loading;
+  bool _chosen = false;
+
+  Future<void> load() => _loading ??= _read();
+
+  Future<void> _read() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!_chosen) value = prefs.getBool(_key) ?? false;
+    } catch (error) {
+      debugPrint('Show disabled menu setting unreadable: $error');
+    }
+  }
+
+  Future<void> save(bool on) async {
+    _chosen = true;
+    value = on;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_key, on);
+    } catch (error) {
+      debugPrint('Show disabled menu setting not saved: $error');
+    }
+  }
+}
+
 /// La scelta "Vista griglia" della Home: i file in una griglia di miniature
 /// invece che in un elenco. Spenta di base, salvata sul dispositivo.
 class HomeGridSetting extends ValueNotifier<bool> {
