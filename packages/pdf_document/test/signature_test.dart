@@ -196,6 +196,26 @@ void main() {
       expect(shown, contains('Location: Melbourne'));
     });
 
+    test('the box is counter-rotated on a rotated page', () {
+      final rotated = PdfDocument.open(
+          (PdfEditor(PdfDocument.open(buildMultiPagePdf(1)))..rotatePage(0, 90))
+              .save());
+      final signed = PdfEditor(rotated).saveSigned(
+        privateKey: key,
+        certificates: [cert],
+        signingTime: signedAt,
+        appearance: const PdfSignatureAppearance(
+          rect: PdfRect(72, 600, 172, 848),
+        ),
+      );
+      final doc = PdfDocument.open(signed);
+      final signature = PdfSignature.of(doc).single;
+      expect(signature.validate().intact, isTrue);
+      // 100x248 box: laid out 248x100, then turned about its centre
+      final turned = RegExp(r'0 1 -1 0 174(\.0+)? 74(\.0+)? cm');
+      expect(turned.hasMatch(appearanceContent(doc, signature.field)!), isTrue);
+    });
+
     test('placing on a later page attaches the widget to that page', () {
       final editor = PdfEditor(PdfDocument.open(buildMultiPagePdf(3)));
       final signed = editor.saveSigned(

@@ -576,8 +576,14 @@ extension PdfSigning on PdfEditor {
         final widget = existing.widgets.first;
         final rect = pdfRectFrom(cos, widget['Rect']);
         if (rect != null && rect.width > 1 && rect.height > 1) {
+          final index = existing.widgetPageIndex(0);
           _installSignatureAppearance(
-              widget, rect, appearance ?? const PdfSignatureAppearance(), text);
+              widget,
+              rect,
+              appearance ?? const PdfSignatureAppearance(),
+              text,
+              _declaredWidgetRotation(widget) ??
+                  (index < 0 ? 0 : document.page(index).rotation));
           if (!identical(widget, existing.dict) &&
               cos.referenceTo(widget) != null) {
             _updater.markChanged(widget);
@@ -618,8 +624,8 @@ extension PdfSigning on PdfEditor {
     });
     CosReference? formRef;
     if (visible != null) {
-      formRef =
-          _installSignatureAppearance(fieldDict, visible, appearance!, text);
+      formRef = _installSignatureAppearance(
+          fieldDict, visible, appearance!, text, page.rotation);
     }
     final fieldRef = _updater.addObject(fieldDict);
 
@@ -630,7 +636,7 @@ extension PdfSigning on PdfEditor {
     // appearance copies sharing the one appearance stream (all covered by
     // this same signed revision).
     if (visible != null && formRef != null) {
-      _repeatSignatureBox(visible, formRef, appearance!.repeatPages, pageIndex);
+      _repeatSignatureBox(visible, formRef, appearance!, text, pageIndex);
     }
 
     // AcroForm /Fields
@@ -669,13 +675,18 @@ extension PdfSigning on PdfEditor {
   }
 
   /// Draws a static copy of the signature box (sharing [formRef], the one
-  /// appearance stream) at [rect] on each of [pages] except [primaryPage] and
+  /// appearance stream) at [rect] on each of the appearance's repeat pages
+  /// except [primaryPage] and
   /// out-of-range indices - the "apply to pages" visuals. They are plain,
   /// locked /Stamp annotations, not extra signature widgets, so the signature
   /// stays a single field; they ride the same signed revision.
-  void _repeatSignatureBox(
-      PdfRect rect, CosReference formRef, List<int> pages, int primaryPage) {
+  /// Pages rotated differently from the primary one get their own upright
+  /// appearance, shared by all pages with the same rotation.
+  void _repeatSignatureBox(PdfRect rect, CosReference formRef,
+      PdfSignatureAppearance config, _SignatureText? text, int primaryPage) {
     final cos = document.cos;
+    final pages = config.repeatPages;
+    final forms = {document.page(primaryPage).rotation: formRef};
     final seen = <int>{primaryPage};
     for (final p in pages) {
       if (!seen.add(p) || p < 0 || p >= document.pageCount) continue;
@@ -690,9 +701,16 @@ extension PdfSigning on PdfEditor {
           CosReal(rect.top),
         ]),
         'F': const CosInteger(132), // print + locked
-        'AP': CosDictionary({'N': formRef}),
         if (pageRef != null) 'P': pageRef,
       });
+      final rotation = document.page(p).rotation;
+      final shared = forms[rotation];
+      if (shared != null) {
+        annot['AP'] = CosDictionary({'N': shared});
+      } else {
+        forms[rotation] =
+            _installSignatureAppearance(annot, rect, config, text, rotation);
+      }
       _PdfPageAnnotationList(this, p).append(_updater.addObject(annot));
     }
   }
@@ -736,8 +754,11 @@ extension PdfSigning on PdfEditor {
   /// Returns the appearance stream's reference so it can be reused when the
   /// same box is repeated on other pages.
   CosReference _installSignatureAppearance(CosDictionary widget, PdfRect rect,
-      PdfSignatureAppearance config, _SignatureText? text) {
-    final w = rect.width, h = rect.height;
+      PdfSignatureAppearance config, _SignatureText? text, int rotation) {
+    // lay the box out as the reader sees it, then counter-rotate it
+    final visual = PdfFormFilling._orientedWidgetRect(
+        rect.width, rect.height, rotation);
+    final w = visual.width, h = visual.height;
     final info = text ?? const _SignatureText();
     final writer = ContentWriter();
     final fonts = CosDictionary({});
@@ -750,6 +771,12 @@ extension PdfSigning on PdfEditor {
     // still overflows. Never spend more than a tenth of the smaller side on
     // margin, so the padding shrinks with the box instead of crowding it out.
     final pad = math.min(4.0, math.min(w, h) * 0.1);
+
+    PdfFormFilling._beginWidgetOrientation(
+        writer, rect.width, rect.height, rotation);
+    if (rotation != 0) {
+      writer.concatMatrix(1, 0, 0, 1, visual.left, visual.bottom);
+    }
 
     if (config.backgroundColor != null) {
       writer
@@ -877,7 +904,9 @@ extension PdfSigning on PdfEditor {
       if (xObjects.entries.isNotEmpty) 'XObject': xObjects,
       if (extGStates.entries.isNotEmpty) 'ExtGState': extGStates,
     });
-    final form = _widgetForm(w, h, writer, resources: resources);
+    PdfFormFilling._endWidgetOrientation(writer, rotation);
+    final form =
+        _widgetForm(rect.width, rect.height, writer, resources: resources);
     return _setNormalAppearance(widget, form);
   }
 

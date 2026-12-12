@@ -4980,24 +4980,37 @@ class PdfEditingController extends ChangeNotifier {
       {double width = PdfInkSignature.referenceWidth}) {
     final signature = preferences.signature;
     if (signature == null) return null;
-    final box = _page(pageIndex).cropBox;
+    final page = _page(pageIndex);
+    final box = page.cropBox;
+    final turn = page.rotation;
+    // width and height of the page as the reader sees it, after /Rotate
+    final sideways = turn == 90 || turn == 270;
+    final shownWidth = sideways ? box.height : box.width;
+    final shownHeight = sideways ? box.width : box.height;
     final aspect = signature.aspect > 0 ? signature.aspect : 2.0;
-    var w = width.clamp(8.0, box.width * 0.9);
+    var w = width.clamp(8.0, shownWidth * 0.9);
     var h = w / aspect;
-    if (h > box.height * 0.9) {
-      h = box.height * 0.9;
+    if (h > shownHeight * 0.9) {
+      h = shownHeight * 0.9;
       w = h * aspect;
     }
-    // the tap is authoritative: a signature dropped at the edge hangs off
-    // the page rather than jumping back onto it
-    final left = x - w / 2, top = y + h / 2;
+    // Normalized pad space (y down) to page space (y up), upright for the
+    // reader. The tap is authoritative: a signature dropped at the edge hangs
+    // off the page rather than jumping back onto it.
+    (double, double) toPage(double nx, double ny) {
+      final u = (nx - 0.5) * w, v = (ny - 0.5) * h;
+      return switch (turn) {
+        90 => (x + v, y + u),
+        180 => (x - u, y + v),
+        270 => (x - v, y - u),
+        _ => (x + u, y - v),
+      };
+    }
+
     return (
       strokes: [
         for (final stroke in signature.strokes)
-          [
-            // normalized pad space is y-down; page space is y-up
-            for (final (nx, ny) in stroke) (left + nx * w, top - ny * h),
-          ],
+          [for (final (nx, ny) in stroke) toPage(nx, ny)],
       ],
       pressures: signature.pressures,
       // follow the selected toolbar colour, like every other tool

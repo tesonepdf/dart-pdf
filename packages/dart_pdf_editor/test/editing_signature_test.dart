@@ -228,6 +228,25 @@ void main() {
       expect(ink.rect.width, lessThan(120));
     });
 
+    test('stays upright for the reader on rotated pages', () {
+      // the drawing goes top-left to bottom-right, 100x50 around (300, 400)
+      const expected = {
+        0: [(250.0, 425.0), (350.0, 375.0)],
+        90: [(275.0, 350.0), (325.0, 450.0)],
+        180: [(350.0, 375.0), (250.0, 425.0)],
+        270: [(325.0, 450.0), (275.0, 350.0)],
+      };
+      for (final MapEntry(key: turn, value: points) in expected.entries) {
+        final editing = PdfEditingController(buildMultiPagePdf(1))
+          ..preferences.signature = signature();
+        addTearDown(editing.dispose);
+        if (turn != 0) editing.rotatePages([0], turn);
+        final placement =
+            editing.signaturePlacement(0, 300, 400, width: 100)!;
+        expect(placement.strokes.single, points, reason: '$turn');
+      }
+    });
+
     test('a signature dropped at the corner hangs off the page', () {
       final editing = PdfEditingController(buildMultiPagePdf(1))
         ..preferences.signature = signature();
