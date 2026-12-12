@@ -58,6 +58,9 @@ enum PdfPageFilterKind {
 
   /// Pagine scelte nelle miniature.
   selected,
+
+  /// Pagine dove la ricerca ha trovato la parola o la frase.
+  searchHits,
 }
 
 /// Un filtro delle pagine: il [kind] sceglie un gruppo di pagine, e
@@ -143,6 +146,7 @@ Set<int>? pdfPagesMatching(
   PdfPageFilterKind kind, {
   String rangeText = '',
   Set<int> selected = const <int>{},
+  Set<int> searchPages = const <int>{},
 }) {
   final count = document.pageCount;
   Set<int> where(bool Function(int index, PdfPage page) test) => {
@@ -208,6 +212,11 @@ Set<int>? pdfPagesMatching(
         for (final i in selected)
           if (i >= 0 && i < count) i,
       };
+    case PdfPageFilterKind.searchHits:
+      return {
+        for (final i in searchPages)
+          if (i >= 0 && i < count) i,
+      };
   }
 }
 
@@ -218,10 +227,13 @@ Set<int>? pdfHiddenPagesFor(
   PdfDocument document,
   PdfPageFilter filter, {
   Set<int> selected = const <int>{},
+  Set<int> searchPages = const <int>{},
 }) {
   if (filter.kind == PdfPageFilterKind.all) return const <int>{};
   final matching = pdfPagesMatching(document, filter.kind,
-      rangeText: filter.rangeText, selected: selected);
+      rangeText: filter.rangeText,
+      selected: selected,
+      searchPages: searchPages);
   if (matching == null) return null;
   final count = document.pageCount;
   return filter.showMatching

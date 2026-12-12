@@ -35,31 +35,56 @@ String pdfPageFilterKindLabel(PdfPageFilterKind kind, {required bool it}) =>
         it ? 'Con un segnalibro' : 'With a bookmark',
       PdfPageFilterKind.selected =>
         it ? 'Pagine scelte nelle miniature' : 'Pages selected in thumbnails',
+      PdfPageFilterKind.searchHits =>
+        it ? 'Pagine trovate dalla ricerca' : 'Pages found by the search',
     };
 
 /// Fa scegliere quali pagine mostrare nel visore e nelle miniature. Il filtro
 /// e' solo a schermo: il PDF non cambia, e stampa e condivisione restano
 /// com'erano. Si toglie scegliendo "Tutte le pagine" o con "Togli filtro".
+///
+/// [searchPages] sono le pagine dove la ricerca attuale ha trovato qualcosa
+/// (vuoto se non c'e' una ricerca) e [searchQuery] il testo cercato: servono
+/// al criterio "Pagine trovate dalla ricerca", che vale per i risultati di
+/// quando si preme Applica.
 Future<void> showPdfPageFilterDialog(
   BuildContext context,
-  PdfEditingController controller,
-) =>
+  PdfEditingController controller, {
+  Set<int> searchPages = const <int>{},
+  String searchQuery = '',
+  PdfPageFilterKind? initialKind,
+}) =>
     pdfPresentDialog<void>(
       context,
-      builder: (context) => _PdfPageFilterDialog(controller: controller),
+      builder: (context) => _PdfPageFilterDialog(
+        controller: controller,
+        searchPages: searchPages,
+        searchQuery: searchQuery,
+        initialKind: initialKind,
+      ),
     );
 
 class _PdfPageFilterDialog extends StatefulWidget {
-  const _PdfPageFilterDialog({required this.controller});
+  const _PdfPageFilterDialog({
+    required this.controller,
+    required this.searchPages,
+    required this.searchQuery,
+    this.initialKind,
+  });
 
   final PdfEditingController controller;
+  final Set<int> searchPages;
+  final String searchQuery;
+  final PdfPageFilterKind? initialKind;
 
   @override
   State<_PdfPageFilterDialog> createState() => _PdfPageFilterDialogState();
 }
 
 class _PdfPageFilterDialogState extends State<_PdfPageFilterDialog> {
-  late PdfPageFilter _filter = widget.controller.lastPageFilter;
+  late PdfPageFilter _filter = widget.initialKind == null
+      ? widget.controller.lastPageFilter
+      : widget.controller.lastPageFilter.copyWith(kind: widget.initialKind);
   late final TextEditingController _range =
       TextEditingController(text: _filter.rangeText);
 
@@ -76,6 +101,7 @@ class _PdfPageFilterDialogState extends State<_PdfPageFilterDialog> {
         widget.controller.document,
         _filter,
         selected: _selected,
+        searchPages: widget.searchPages,
       );
 
   void _apply() {
@@ -191,6 +217,20 @@ class _PdfPageFilterDialogState extends State<_PdfPageFilterDialog> {
                 Text(it
                     ? 'Nelle miniature non c\'e\' nessuna pagina scelta.'
                     : 'No page is selected in the thumbnails.'),
+              ],
+              if (_filter.kind == PdfPageFilterKind.searchHits) ...[
+                const SizedBox(height: 8),
+                Text(widget.searchPages.isEmpty
+                    ? (it
+                        ? 'Non c\'e\' una ricerca con risultati: cerca prima '
+                            'una parola o una frase.'
+                        : 'There is no search with results: search for a '
+                            'word or phrase first.')
+                    : (it
+                        ? 'Ricerca "${widget.searchQuery}": trovata in '
+                            '${widget.searchPages.length} pagine.'
+                        : 'Search "${widget.searchQuery}": found on '
+                            '${widget.searchPages.length} pages.')),
               ],
               const SizedBox(height: 12),
               Text(summary, key: const ValueKey('pdf-page-filter-summary')),

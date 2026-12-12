@@ -53,6 +53,19 @@ void main() {
       expect(pdfPagesMatching(document, PdfPageFilterKind.landscape), isEmpty);
     });
 
+    test('le pagine trovate dalla ricerca', () {
+      expect(
+          pdfPagesMatching(document, PdfPageFilterKind.searchHits,
+              searchPages: {0, 3, 42}),
+          {0, 3});
+      final hidden = pdfHiddenPagesFor(
+        document,
+        const PdfPageFilter(kind: PdfPageFilterKind.searchHits),
+        searchPages: {0, 3},
+      );
+      expect(hidden, {1, 2, 4, 5});
+    });
+
     test('le pagine scelte nelle miniature', () {
       expect(
           pdfPagesMatching(document, PdfPageFilterKind.selected,

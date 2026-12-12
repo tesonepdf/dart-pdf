@@ -6026,6 +6026,13 @@ class _EditorScreenState extends State<EditorScreen>
     }
   }
 
+  /// Le pagine (da 0) dove la ricerca attuale ha trovato qualcosa.
+  Set<int> _searchHitPages(DocumentTab? tab) => {
+        for (final result in tab?.viewer?.searchResults ??
+            const <PdfSearchResult>[])
+          result.pageIndex,
+      };
+
   /// Apre in una scheda nuova una copia del PDF senza password. Il documento e'
   /// gia' aperto con la sua password; la copia e' in chiaro, quindi si puo'
   /// condividere e salvare da li' senza password. L'originale non cambia.
@@ -7502,7 +7509,47 @@ class _EditorScreenState extends State<EditorScreen>
               'note',
               'vuote'
             ],
-            run: () => unawaited(showPdfPageFilterDialog(context, session)),
+            run: () => unawaited(showPdfPageFilterDialog(
+              context,
+              session,
+              searchPages: _searchHitPages(tab),
+              searchQuery: tab?.viewer?.query ?? '',
+            )),
+          ),
+          'view',
+          section: 'Pagine',
+        );
+        // Una ricerca fatta: si vedono solo le pagine dove la parola c'e'.
+        add(
+          AppCommand(
+            id: 'menu-page-filter-search',
+            label: 'Mostra solo le pagine trovate dalla ricerca',
+            icon: Icons.manage_search,
+            source: l.paletteSourceMenu,
+            searchTerms: const [
+              'filtro',
+              'filtra',
+              'ricerca',
+              'cerca',
+              'trovate',
+              'parola',
+              'pagine',
+              'mostra'
+            ],
+            run: () {
+              final pages = _searchHitPages(tab);
+              if (pages.isEmpty) {
+                _toast('Nessuna pagina trovata: cerca prima una parola.');
+                return;
+              }
+              final count = session.document.pageCount;
+              session.setHiddenPages({
+                for (var i = 0; i < count; i++)
+                  if (!pages.contains(i)) i,
+              }, pageCount: count);
+              _toast('Si vedono le ${pages.length} pagine trovate. '
+                  'Togli il filtro da "Filtra pagine…".');
+            },
           ),
           'view',
           section: 'Pagine',
