@@ -2013,6 +2013,42 @@ class _EditorScreenState extends State<EditorScreen>
     return true;
   }
 
+  /// Costruisce la scheda del documento [bytes]. Se il PDF e' protetto chiede
+  /// la password, e la richiede finche' e' giusta. Se si annulla chiude la
+  /// scheda [loading] e restituisce null.
+  Future<DocumentTab?> _documentAskingPassword(
+    DocumentTab loading, {
+    required String title,
+    required Uint8List bytes,
+    String? originPath,
+    String? originBookmark,
+    String? cachePath,
+  }) async {
+    var password = '';
+    while (true) {
+      try {
+        return DocumentTab.document(
+          title: title,
+          bytes: bytes,
+          preferences: _prefs,
+          originPath: originPath,
+          originBookmark: originBookmark,
+          cachePath: cachePath,
+          password: password,
+        );
+      } on CosPasswordException {
+        if (!mounted) return null;
+        final typed = await askPdfPassword(context,
+            name: pdfDisplayName(title), wrong: password.isNotEmpty);
+        if (typed == null) {
+          if (mounted) await _closeTabs([loading]);
+          return null;
+        }
+        password = typed;
+      }
+    }
+  }
+
   Future<void> _openLoadedBytes(
     Future<Uint8List> bytesFuture, {
     required String title,
@@ -2076,13 +2112,15 @@ class _EditorScreenState extends State<EditorScreen>
               originPath: originPath,
               originBookmark: originBookmark,
             )
-          : DocumentTab.document(
+          : await _documentAskingPassword(
+              loading,
               title: title,
               bytes: bytes,
-              preferences: _prefs,
               originPath: originPath,
               originBookmark: originBookmark,
             );
+      // Password annullata: la scheda e' gia' chiusa.
+      if (tab == null) return;
       if (isPhoto) {
         tab.sourcePhoto = rawBytes;
         // La foto si ricorda: dopo un riavvio "Misura della foto" resta.
@@ -2622,33 +2660,13 @@ class _EditorScreenState extends State<EditorScreen>
           await _readOriginFully(path: path, bookmark: bookmark, token: token);
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
-      // Un PDF protetto chiede la password: si riprova finche' e' giusta o si
-      // annulla (e la scheda si chiude).
-      var password = '';
-      DocumentTab? tab;
-      while (tab == null) {
-        try {
-          tab = DocumentTab.document(
-            title: title,
-            bytes: whole,
-            preferences: _prefs,
-            originPath: path,
-            originBookmark: bookmark,
-            cachePath: cachePath,
-            password: password,
-          );
-        } on CosPasswordException {
-          if (!mounted) return;
-          final typed = await askPdfPassword(context,
-              name: pdfDisplayName(title), wrong: password.isNotEmpty);
-          if (typed == null) {
-            if (mounted) await _closeTabs([loading]);
-            return;
-          }
-          password = typed;
-        }
-      }
-      final built = tab;
+      final built = await _documentAskingPassword(loading,
+          title: title,
+          bytes: whole,
+          originPath: path,
+          originBookmark: bookmark,
+          cachePath: cachePath);
+      if (built == null) return;
       final opened = _replaceLoadingTab(loading, built);
       if (opened) {
         // With a reusable file origin (desktop) record the recent directly;
