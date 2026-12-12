@@ -672,12 +672,17 @@ class StripChoice {
     required this.strip,
     required this.gap,
     this.horizontal = false,
+    this.lineOnly = false,
   });
 
   final int page;
   final Rect strip;
   final double gap;
   final bool horizontal;
+
+  /// Vero quando il vuoto si toglie solo sulla riga del rettangolo, non su
+  /// tutta la colonna o la riga della pagina.
+  final bool lineOnly;
 }
 
 /// Fa scegliere una striscia di una pagina di [document], verticale o
@@ -764,6 +769,10 @@ class _CropPickerScreenState extends State<_CropPickerScreen> {
   /// Solo in modalita' striscia: vero se la striscia e' orizzontale (conta
   /// l'altezza del rettangolo), falso se e' verticale (conta la larghezza).
   bool _horizontal = false;
+
+  /// Solo in modalita' striscia: vero se il vuoto si toglie solo sulla riga
+  /// del rettangolo.
+  bool _lineOnly = false;
 
   /// Ingrandimento e spostamento dalla posizione centrata, in pixel.
   double _zoom = 1;
@@ -1089,7 +1098,8 @@ class _CropPickerScreenState extends State<_CropPickerScreen> {
       page: _page,
       strip: sel,
       gap: _gapNow,
-      horizontal: _horizontal,
+      horizontal: _horizontal && !_lineOnly,
+      lineOnly: _lineOnly,
     ));
   }
 
@@ -1103,7 +1113,11 @@ class _CropPickerScreenState extends State<_CropPickerScreen> {
         : now > before + 0.5
             ? 'espandi'
             : 'invariato';
-    final kind = _horizontal ? 'orizzontale' : 'verticale';
+    final kind = _lineOnly
+        ? 'solo riga'
+        : _horizontal
+            ? 'orizzontale'
+            : 'verticale';
     return [
       Text(
         ok
@@ -1112,13 +1126,34 @@ class _CropPickerScreenState extends State<_CropPickerScreen> {
             : 'Fascia $kind. Disegna il rettangolo sulla parte vuota.',
         textAlign: TextAlign.center,
       ),
-      Center(
-        child: TextButton.icon(
-          key: const ValueKey('strip-rotate'),
-          onPressed: _png == null ? null : _rotateStrip,
-          icon: const Icon(Icons.rotate_90_degrees_cw_outlined),
-          label: const Text('Gira'),
-        ),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          TextButton.icon(
+            key: const ValueKey('strip-rotate'),
+            onPressed: _png == null || _lineOnly ? null : _rotateStrip,
+            icon: const Icon(Icons.rotate_90_degrees_cw_outlined),
+            label: const Text('Gira'),
+          ),
+          const SizedBox(width: 12),
+          FilterChip(
+            key: const ValueKey('strip-line-only'),
+            label: const Text('Solo riga'),
+            selected: _lineOnly,
+            onSelected: _png == null
+                ? null
+                : (v) => setState(() {
+                      _lineOnly = v;
+                      if (v && _horizontal) {
+                        _horizontal = false;
+                        final sel = _sel;
+                        if (sel != null) {
+                          _sel = rotateStripSelection(sel, _aspect);
+                        }
+                      }
+                    }),
+          ),
+        ],
       ),
       Row(
         children: [
@@ -1218,6 +1253,7 @@ class _CropPickerScreenState extends State<_CropPickerScreen> {
   Rect _stripBand(Rect sel) {
     final page = _toViewport(const Rect.fromLTWH(0, 0, 1, 1));
     final r = _toViewport(sel);
+    if (_lineOnly) return r;
     return _horizontal
         ? Rect.fromLTRB(page.left, r.top, page.right, r.bottom)
         : Rect.fromLTRB(r.left, page.top, r.right, page.bottom);
@@ -1240,7 +1276,8 @@ class _CropPickerScreenState extends State<_CropPickerScreen> {
                   ? 'Disegna un rettangolo sulla parte vuota. Trascina i '
                       'quadratini su angoli e lati per sistemarlo, con due dita '
                       'ingrandisci. Con Gira la fascia diventa orizzontale (o '
-                      'torna verticale). Poi scegli quanto spazio lasciare.'
+                      'torna verticale); con Solo riga il vuoto si toglie '
+                      'solo sulla riga del rettangolo. Poi scegli quanto spazio lasciare.'
                   : widget.pickOnce
                       ? 'Trascina per scegliere la zona da portare in Excel. Con '
                           'due dita ingrandisci; trascina i bordi per correggerla.'

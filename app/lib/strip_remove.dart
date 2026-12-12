@@ -82,7 +82,11 @@ Uint8List removePageStrip({
   required Rect strip,
   required double gap,
   bool horizontal = false,
+  bool lineOnly = false,
 }) {
+  if (lineOnly) {
+    return _removeLineGap(source: source, page: page, strip: strip, gap: gap);
+  }
   if (horizontal) {
     return _removeHorizontalStrip(
         source: source, page: page, strip: strip, gap: gap);
@@ -171,6 +175,72 @@ Uint8List _removeHorizontalStrip({
   }
   if (topHeight >= kStripMinPart) {
     place(Rect.fromLTRB(0, 0, 1, from), bottomHeight + spacing);
+  }
+  return editor.save();
+}
+
+/// Solo la riga: il rettangolo [strip] e' l'altezza della riga e il vuoto da
+/// togliere. Sopra e sotto la pagina resta com'e'; sulla riga la parte a
+/// destra si sposta a sinistra, in modo che il vuoto diventi [gap] punti.
+/// L'altezza non cambia; la larghezza resta quella di prima (a destra della
+/// riga rimane bianco), e cresce solo se [gap] allarga la riga oltre.
+Uint8List _removeLineGap({
+  required PdfDocument source,
+  required int page,
+  required Rect strip,
+  required double gap,
+}) {
+  final pdfPage = source.page(page);
+  final box = pdfPage.cropBox;
+  final rotation = pdfPage.rotation;
+  final size = pdfRegionDisplaySize(box, rotation);
+  final left = strip.left.clamp(0.0, 1.0).toDouble();
+  final right = strip.right.clamp(left, 1.0).toDouble();
+  final top = strip.top.clamp(0.0, 1.0).toDouble();
+  final bottom = strip.bottom.clamp(top, 1.0).toDouble();
+  final spacing = math.max(0.0, gap);
+  final leftWidth = size.width * left;
+  final rightWidth = size.width * (1 - right);
+  final topHeight = size.height * top;
+  final lineHeight = size.height * (bottom - top);
+  final bottomHeight = size.height * (1 - bottom);
+  final width = math.max(size.width, leftWidth + spacing + rightWidth);
+  if (width < 1 || size.height < 1) {
+    throw const FormatException('della pagina non resterebbe niente');
+  }
+  final doc = PdfDocument.open(PdfBlankDocument.create(
+    pageSize: PdfPageSize(width, size.height),
+    pageCount: 1,
+  ));
+  final editor = PdfEditor(doc);
+  final imports = PdfSheetImports();
+  // L'origine di (x, y) e' in basso a sinistra, come nel PDF.
+  void place(Rect part, double x, double y) {
+    editor.placePageRegion(
+      imports,
+      sheet: 0,
+      source: source,
+      sourcePage: page,
+      region: regionFromSelection(part, box, rotation),
+      x: x,
+      y: y,
+    );
+  }
+
+  if (bottomHeight >= kStripMinPart) {
+    place(Rect.fromLTRB(0, bottom, 1, 1), 0, 0);
+  }
+  if (topHeight >= kStripMinPart) {
+    place(Rect.fromLTRB(0, 0, 1, top), 0, bottomHeight + lineHeight);
+  }
+  if (lineHeight >= kStripMinPart) {
+    if (leftWidth >= kStripMinPart) {
+      place(Rect.fromLTRB(0, top, left, bottom), 0, bottomHeight);
+    }
+    if (rightWidth >= kStripMinPart) {
+      place(Rect.fromLTRB(right, top, 1, bottom), leftWidth + spacing,
+          bottomHeight);
+    }
   }
   return editor.save();
 }

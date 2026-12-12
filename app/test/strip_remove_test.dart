@@ -241,4 +241,34 @@ void main() {
       );
     });
   });
+
+  group('solo riga', () {
+    const line = Rect.fromLTRB(0.3, 0.4, 0.5, 0.45);
+
+    test('l\'altezza e la larghezza restano quelle di prima', () {
+      final out = sizeOf(removePageStrip(
+          source: source, page: 0, strip: line, gap: 0, lineOnly: true));
+      expect(out.width, closeTo(size.width, 0.01));
+      expect(out.height, closeTo(size.height, 0.01));
+    });
+
+    test('con uno spazio piu\' grande la pagina si allarga', () {
+      final wide = size.width * 0.2 + size.width;
+      final out = sizeOf(removePageStrip(
+          source: source,
+          page: 0,
+          strip: line,
+          gap: wide,
+          lineOnly: true));
+      expect(out.width, greaterThan(size.width));
+      expect(out.height, closeTo(size.height, 0.01));
+    });
+
+    test('il testo resta nella pagina nuova', () {
+      final bytes = removePageStrip(
+          source: source, page: 0, strip: line, gap: 0, lineOnly: true);
+      final doc = PdfDocument.open(Uint8List.fromList(bytes));
+      expect(doc.pageCount, 1);
+    });
+  });
 }

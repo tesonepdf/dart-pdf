@@ -5946,6 +5946,7 @@ class _EditorScreenState extends State<EditorScreen>
         strip: choice.strip,
         gap: choice.gap,
         horizontal: choice.horizontal,
+        lineOnly: choice.lineOnly,
       );
       if (!mounted) return;
       _readOnly = false;
