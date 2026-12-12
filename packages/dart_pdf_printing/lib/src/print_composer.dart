@@ -721,7 +721,8 @@ class _PrintComposer {
     for (final group in groups(config['OFF'])) {
       states[group] = false;
     }
-    final applications = cos.resolve(config['AS']);
+    final applications =
+        settings.useLayerPrintUsage ? cos.resolve(config['AS']) : null;
     if (applications is CosArray) {
       for (final application in applications.items) {
         final setting = cos.resolve(application);

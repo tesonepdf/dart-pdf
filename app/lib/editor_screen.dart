@@ -7400,6 +7400,28 @@ class _EditorScreenState extends State<EditorScreen>
         'view',
         section: 'Ricerca',
       );
+      // I livelli del PDF: si mostrano o si nascondono, e la stampa e la copia
+      // del testo prendono solo quelli mostrati.
+      if (session != null && !_readOnly && session.layers.isNotEmpty) {
+        add(
+          AppCommand(
+            id: 'menu-layers',
+            label: 'Livelli…',
+            icon: Icons.layers_outlined,
+            source: l.paletteSourceMenu,
+            searchTerms: const [
+              'layer',
+              'strati',
+              'visibilita',
+              'mostra',
+              'nascondi'
+            ],
+            run: () => unawaited(showPdfLayersDialog(context, session)),
+          ),
+          'view',
+          section: 'Livelli',
+        );
+      }
       add(
         AppCommand(
           id: 'menu-tesone-bar',

@@ -13191,6 +13191,22 @@ class PdfEditingController extends ChangeNotifier {
   /// Appiattisce le pagine selezionate nella striscia ([flattenPages]).
   bool flattenSelectedPages() => flattenPages(selectedPages);
 
+  /// I livelli del documento ([PdfLayers.of]) con lo stato di adesso; vuota
+  /// se il documento non ne ha. Lo stato e' quello che usano il disegno, la
+  /// selezione e copia del testo e la stampa.
+  List<PdfLayer> get layers => PdfLayers.of(_document);
+
+  /// Mostra o nasconde il livello [layer], con una sola modifica (un solo
+  /// annulla). Falso, senza effetto, se il livello ha gia' quello stato.
+  bool setLayerVisible(PdfLayer layer, bool visible) =>
+      apply((e) => e.setLayersVisible({layer.reference: visible}));
+
+  /// Mostra o nasconde tutti i livelli insieme, con una sola modifica (un
+  /// solo annulla). Falso se erano tutti gia' cosi'.
+  bool setAllLayersVisible(bool visible) => apply((e) => e.setLayersVisible({
+        for (final layer in PdfLayers.of(_document)) layer.reference: visible,
+      }));
+
   /// The field types whose text the form-field style controls restyle:
   /// text fields plus choice fields (dropdowns and list boxes), which share
   /// a text field's /DA font, size and colour and its /Q alignment.

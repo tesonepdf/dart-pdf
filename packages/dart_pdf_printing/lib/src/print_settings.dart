@@ -66,6 +66,7 @@ class PrintSettings {
     this.collate = true,
     this.reverse = false,
     this.pageNumbers = false,
+    this.useLayerPrintUsage = false,
     this.region,
   }) : pages = List.unmodifiable(pages);
 
@@ -96,6 +97,11 @@ class PrintSettings {
   /// printed page, over the page; never written into the document itself.
   final bool pageNumbers;
 
+  /// Se la stampa segue anche le impostazioni "uso in stampa" dei livelli
+  /// (`/AS` con evento Print e `/Usage /Print /PrintState`) oltre a quello che
+  /// e' mostrato. Falso (predefinito): si stampano solo i livelli mostrati.
+  final bool useLayerPrintUsage;
+
   /// Display-space crop: left, top, right, bottom, in rotated page units,
   /// with y growing down. Only valid for a single selected source page.
   /// PdfRect's `bottom` member therefore carries the display-space top.
@@ -123,6 +129,7 @@ class PrintSettings {
     bool? collate,
     bool? reverse,
     bool? pageNumbers,
+    bool? useLayerPrintUsage,
     PdfRect? region,
     bool clearRegion = false,
   }) =>
@@ -149,6 +156,7 @@ class PrintSettings {
         collate: collate ?? this.collate,
         reverse: reverse ?? this.reverse,
         pageNumbers: pageNumbers ?? this.pageNumbers,
+        useLayerPrintUsage: useLayerPrintUsage ?? this.useLayerPrintUsage,
         region: clearRegion ? null : region ?? this.region,
       );
 }

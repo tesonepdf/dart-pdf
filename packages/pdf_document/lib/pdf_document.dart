@@ -35,6 +35,7 @@ export 'src/form_tab_order.dart';
 export 'src/fulcio.dart';
 export 'src/image.dart';
 export 'src/image_pdf.dart';
+export 'src/layers.dart';
 export 'src/import_source.dart';
 export 'src/measure.dart';
 export 'src/office_conversion.dart';

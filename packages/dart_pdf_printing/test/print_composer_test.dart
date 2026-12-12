@@ -364,7 +364,8 @@ void main() {
     for (final printVisible in [true, false]) {
       final source =
           _fixture(hideContent: printVisible, printVisible: printVisible);
-      final output = prepare(source, PrintSettings(pages: [0]));
+      final output = prepare(
+          source, PrintSettings(pages: [0], useLayerPrintUsage: true));
       expect(texts(output).single.contains('Page content'), printVisible);
       final properties =
           output.cos.resolve(output.catalog['OCProperties']) as CosDictionary;
@@ -374,6 +375,18 @@ void main() {
       final group = output.cos.resolve(groups[0]) as CosDictionary;
       expect(group['Usage'], isNull);
     }
+  });
+
+  test('by default only the layers that are shown are printed', () {
+    // Nascosto a schermo ma con "stampa: acceso": non si stampa.
+    final hidden = _fixture(hideContent: true, printVisible: true);
+    expect(
+        texts(prepare(hidden, PrintSettings(pages: [0]))).single,
+        isNot(contains('Page content')));
+    // Mostrato a schermo ma con "stampa: spento": si stampa.
+    final shown = _fixture(hideContent: false, printVisible: false);
+    expect(texts(prepare(shown, PrintSettings(pages: [0]))).single,
+        contains('Page content'));
   });
 
   test('whole-job validation catches margins on a smaller later sheet', () {
