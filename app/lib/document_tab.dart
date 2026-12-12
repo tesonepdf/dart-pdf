@@ -75,10 +75,13 @@ class DocumentTab implements DocumentTabEntry {
 
   static PdfEditingController _initialModeController(
     Uint8List bytes,
-    PdfEditingPreferences preferences,
-  ) {
+    PdfEditingPreferences preferences, [
+    String password = '',
+  ]) {
     final controller = PdfEditingController(bytes,
-        preferences: preferences, formSecretStore: appFormSecretStore);
+        password: password,
+        preferences: preferences,
+        formSecretStore: appFormSecretStore);
     // Angoli = proporzioni bloccate, lati = ridimensionamento libero.
     controller.cornerResizeKeepsAspect = true;
     // Ridimensionando una casella di testo dall'angolo la scritta la segue;
@@ -119,7 +122,8 @@ class DocumentTab implements DocumentTabEntry {
     this.cachePath,
     bool initiallyDirty = false,
     int? savedLength,
-  })  : session = _initialModeController(bytes, preferences),
+    String password = '',
+  })  : session = _initialModeController(bytes, preferences, password),
         viewer = PdfViewerController(),
         // Normally the opened bytes *are* the saved baseline. Crash recovery is
         // the exception: it reopens a document at the revision that was in

@@ -205,5 +205,25 @@ void main() {
       final doc = CosDocument.open(buildEncryptedPdf());
       expect(() => CosCompactor(doc).run(), throwsArgumentError);
     });
+
+    for (final revision in [2, 3, 4, 6]) {
+      test('decrypt: R$revision gives a copy that opens with no password', () {
+        final doc = CosDocument.open(
+            buildEncryptedPdf(revision: revision, userPassword: 'hunter2'),
+            password: 'hunter2');
+        final plain = CosCompactor(doc, decrypt: true).run().bytes;
+        final copy = CosDocument.open(plain);
+        expect(copy.isEncrypted, isFalse);
+        expect(copy.trailer['Encrypt'], isNull);
+        final pages = copy.resolve(copy.catalog['Pages']) as CosDictionary;
+        final kids = copy.resolve(pages['Kids']) as CosArray;
+        final page = copy.resolve(kids[0]) as CosDictionary;
+        final content = copy.resolve(page['Contents']) as CosStream;
+        expect(String.fromCharCodes(copy.decodeStreamData(content)),
+            'BT /F1 24 Tf 72 720 Td (Hello, world!) Tj ET');
+        final info = copy.resolve(copy.trailer['Info']) as CosDictionary;
+        expect((copy.resolve(info['Title']) as CosString).text, 'Secret Title');
+      });
+    }
   });
 }

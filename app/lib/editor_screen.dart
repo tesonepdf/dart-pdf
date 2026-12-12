@@ -18,7 +18,9 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart' show ImagePicker;
+import 'package:pdf_cos/pdf_cos.dart' show CosPasswordException;
 import 'package:pdf_document/pdf_document.dart';
+import 'password_prompt.dart';
 import 'package:pdf_graphics/pdf_graphics.dart' show pdfDocumentLooksScanned;
 import 'package:url_launcher/url_launcher.dart';
 
@@ -2620,14 +2622,33 @@ class _EditorScreenState extends State<EditorScreen>
           await _readOriginFully(path: path, bookmark: bookmark, token: token);
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
-      final built = DocumentTab.document(
-        title: title,
-        bytes: whole,
-        preferences: _prefs,
-        originPath: path,
-        originBookmark: bookmark,
-        cachePath: cachePath,
-      );
+      // Un PDF protetto chiede la password: si riprova finche' e' giusta o si
+      // annulla (e la scheda si chiude).
+      var password = '';
+      DocumentTab? tab;
+      while (tab == null) {
+        try {
+          tab = DocumentTab.document(
+            title: title,
+            bytes: whole,
+            preferences: _prefs,
+            originPath: path,
+            originBookmark: bookmark,
+            cachePath: cachePath,
+            password: password,
+          );
+        } on CosPasswordException {
+          if (!mounted) return;
+          final typed = await askPdfPassword(context,
+              name: pdfDisplayName(title), wrong: password.isNotEmpty);
+          if (typed == null) {
+            if (mounted) await _closeTabs([loading]);
+            return;
+          }
+          password = typed;
+        }
+      }
+      final built = tab;
       final opened = _replaceLoadingTab(loading, built);
       if (opened) {
         // With a reusable file origin (desktop) record the recent directly;
@@ -6005,6 +6026,35 @@ class _EditorScreenState extends State<EditorScreen>
     }
   }
 
+  /// Apre in una scheda nuova una copia del PDF senza password. Il documento e'
+  /// gia' aperto con la sua password; la copia e' in chiaro, quindi si puo'
+  /// condividere e salvare da li' senza password. L'originale non cambia.
+  Future<void> _removePassword(DocumentTab tab) async {
+    final session = tab.session;
+    if (session == null) return;
+    try {
+      session.finishInk();
+      if (!session.document.cos.isEncrypted) {
+        _toast('Il PDF non ha una password.');
+        return;
+      }
+      final plain = session.document.decryptedCopy();
+      _readOnly = false;
+      _addTab(DocumentTab.document(
+        title: decryptedTabTitle(tab.title),
+        bytes: plain,
+        preferences: _prefs,
+        initiallyDirty: true,
+      ));
+      _toast('Copia senza password aperta in una scheda nuova: '
+          'da lì puoi condividerla o salvarla.');
+    } catch (e) {
+      AppDevTools.instance.addLog('remove password failed: ${tab.title} - $e',
+          level: DevLogLevel.error);
+      if (mounted) _toast('Password non tolta: ${openErrorSummary(e)}');
+    }
+  }
+
   /// Rende compilabile il documento: cerca le righe su cui scrivere e le
   /// caselline, e ci mette sopra campi di modulo veri. Si sceglie dove (tutto,
   /// la pagina, alcune pagine o una zona). Il risultato e' una copia in una
@@ -6779,6 +6829,28 @@ class _EditorScreenState extends State<EditorScreen>
         },
       ),
       _MenuAction(
+        id: 'remove-password',
+        requiresDocument: true,
+        unavailableReason: _active?.session?.document.cos.isEncrypted == true
+            ? null
+            : 'Il PDF non ha una password',
+        icon: Icons.lock_open,
+        title: 'Togli la password…',
+        searchTerms: const [
+          'password',
+          'protetto',
+          'protezione',
+          'cifrato',
+          'sblocca',
+          'togli',
+          'condividi'
+        ],
+        run: () {
+          final tab = _active;
+          if (tab != null) unawaited(_removePassword(tab));
+        },
+      ),
+      _MenuAction(
         id: 'make-fillable',
         requiresDocument: true,
         icon: Icons.edit_note,
@@ -6964,7 +7036,12 @@ class _EditorScreenState extends State<EditorScreen>
       'scanner-import' ||
       'compose-sheet' =>
         'create',
-      'open' || 'save' || 'save-as' || 'reduce-file-size' => 'file',
+      'open' ||
+      'save' ||
+      'save-as' ||
+      'reduce-file-size' ||
+      'remove-password' =>
+        'file',
       'read-aloud' => 'view',
       'insert-document' ||
       'insert-scan' ||
@@ -7002,7 +7079,8 @@ class _EditorScreenState extends State<EditorScreen>
           'Da foto',
         'open-comic' || 'open-epub' || 'open-markdown' => 'Da altri formati',
         'open' => 'Aprire',
-        'save' || 'save-as' || 'reduce-file-size' => 'Salvare',
+        'save' || 'save-as' || 'reduce-file-size' || 'remove-password' =>
+          'Salvare',
         'read-aloud' => 'Ascolto',
         'insert-document' || 'insert-scan' => 'Aggiungere pagine',
         'number-pages' ||
@@ -8940,6 +9018,7 @@ class _EditorScreenState extends State<EditorScreen>
     'save': 'Salva le modifiche',
     'save-as': 'Salva una copia con un altro nome',
     'reduce-file-size': 'Riduci il peso del file',
+    'remove-password': 'Apri una copia del PDF senza password',
     'read-aloud': 'Ascolta il testo del documento',
     'insert-document': 'Aggiungi un altro PDF al documento',
     'insert-scan': 'Aggiungi pagine da una scansione',

@@ -20,6 +20,18 @@ class PdfDocument {
   // the correctness-first full leaf walk below.
   final int? _sourcePageCountHint;
 
+  /// Una copia di tutto il documento senza password: i contenuti sono
+  /// decifrati e il file nuovo non ha /Encrypt. Il documento deve essere gia'
+  /// aperto con la sua password e completo. Se non e' cifrato restituisce i
+  /// suoi byte. La copia non conserva le revisioni precedenti ne' le firme
+  /// digitali, che con la cifratura tolta non sarebbero piu' valide.
+  Uint8List decryptedCopy({int deflateLevel = 6}) {
+    if (!cos.isEncrypted) return cos.bytes;
+    return CosCompactor(cos, decrypt: true, deflateLevel: deflateLevel)
+        .run()
+        .bytes;
+  }
+
   /// Opens a document. For encrypted files [password] is tried first as
   /// the user and then as the owner password (the empty default is what
   /// most owner-locked business documents expect); a wrong password

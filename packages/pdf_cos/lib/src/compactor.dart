@@ -63,9 +63,16 @@ class CosCompactionResult {
 /// caller is told to decrypt first.
 class CosCompactor {
   CosCompactor(this.document,
-      {this.deflateLevel = 9, this.recompressStreams = true});
+      {this.deflateLevel = 9,
+      this.recompressStreams = true,
+      this.decrypt = false});
 
   final CosDocument document;
+
+  /// Con [decrypt] vero un documento cifrato (gia' aperto con la sua
+  /// password) viene riscritto in chiaro: i contenuti si decifrano e il file
+  /// nuovo non ha piu' /Encrypt. Senza, un documento cifrato e' rifiutato.
+  final bool decrypt;
 
   /// zlib level (0-9) for the object streams, xref stream, and re-deflated
   /// payloads. 9 favours size over speed, which suits an explicit "reduce
@@ -78,7 +85,7 @@ class CosCompactor {
 
   CosCompactionResult run() {
     RangeError.checkValueInInterval(deflateLevel, 0, 9, 'deflateLevel');
-    if (document.isEncrypted) {
+    if (document.isEncrypted && !decrypt) {
       throw ArgumentError(
           'cannot compact an encrypted document; decrypt it first');
     }
@@ -93,7 +100,8 @@ class CosCompactor {
 
     final builder = CosDocumentBuilder();
     final copier =
-        _GraphCopier(document, builder, deflateLevel, recompressStreams);
+        _GraphCopier(document, builder, deflateLevel, recompressStreams,
+            decrypt: decrypt);
 
     final rootDest = copier.copyValue(rootRef) as CosReference;
     CosReference? infoDest;
@@ -131,7 +139,10 @@ class CosCompactor {
 /// followed - so a dead object simply never gets visited and is dropped.
 class _GraphCopier {
   _GraphCopier(this.document, this._builder, this._deflateLevel,
-      this._recompressStreams);
+      this._recompressStreams,
+      {this.decrypt = false});
+
+  final bool decrypt;
 
   final CosDocument document;
   final CosDocumentBuilder _builder;
@@ -197,6 +208,14 @@ class _GraphCopier {
   CosObject _copyStream(CosReference? ref, CosStream stream) {
     final srcDict = stream.dictionary;
     var payload = stream.rawBytes;
+    final handler = decrypt ? document.encryption : null;
+    final owner = ref ?? stream.sourceRef;
+    if (handler != null &&
+        owner != null &&
+        handler.streamPayloadIsEncrypted(stream, document.resolve)) {
+      payload = handler.decryptStream(
+          payload, owner.objectNumber, owner.generation);
+    }
     var addFlate = false;
     if (_recompressStreams && _isUnfiltered(srcDict)) {
       final deflated = Uint8List.fromList(
