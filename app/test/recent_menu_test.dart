@@ -118,6 +118,9 @@ void main() {
     final viewAll = find.byKey(const ValueKey('view-all-recent-files'));
     expect(viewAll, findsOneWidget);
     expect(tester.widget<ListTile>(viewAll).enabled, isFalse);
-    expect(find.text('Clear recent files'), findsNothing);
+    // "Clear recent files" segue la stessa regola: compare, ma spenta.
+    final clear = find.byKey(const ValueKey('menu-clear-recent-files'));
+    expect(clear, findsOneWidget);
+    expect(tester.widget<ListTile>(clear).enabled, isFalse);
   });
 }
