@@ -1071,7 +1071,9 @@ class PageTable {
 /// fila con almeno due celle ciascuna, dove le colonne sono coerenti (non più
 /// intervalli delle celle della riga più larga, più uno) e il testo delle
 /// celle è breve (in media al massimo 40 caratteri: due colonne di prosa non
-/// sono una tabella). Le righe con una cella sola chiudono il gruppo.
+/// sono una tabella). Le righe con una cella sola chiudono il gruppo, tranne
+/// una sola riga tra due righe della tabella (un subtotale, un titolo di
+/// sezione): quella resta dentro e non spezza la tabella in due.
 List<PageTable> findPageTables(Iterable<PdfExtractedRun> runs) {
   final all = runs.toList();
   final tables = <PageTable>[];
@@ -1084,8 +1086,15 @@ List<PageTable> findPageTables(Iterable<PdfExtractedRun> runs) {
     group = <List<PageCell>>[];
   }
 
-  for (final row in pageCellRows(all)) {
+  final rows = pageCellRows(all).toList();
+  for (var i = 0; i < rows.length; i++) {
+    final row = rows[i];
     if (row.length >= 2) {
+      group.add(row);
+    } else if (group.isNotEmpty &&
+        i + 1 < rows.length &&
+        rows[i + 1].length >= 2) {
+      // una cella sola tra due righe di tabella: resta nella tabella
       group.add(row);
     } else {
       flush();
@@ -1097,8 +1106,14 @@ List<PageTable> findPageTables(Iterable<PdfExtractedRun> runs) {
 
 PageTable? _tableOf(List<PdfExtractedRun> runs, List<List<PageCell>> rows) {
   final cells = [for (final r in rows) ...r];
-  final widest = rows.fold<int>(0, (m, r) => math.max(m, r.length));
-  if (columnSpans(rows).length > widest + 1) return null;
+  // Le colonne si giudicano dalle righe con almeno due celle: una riga con una
+  // cella sola (subtotale, titolo) non decide quante colonne ci sono.
+  final multi = [
+    for (final r in rows)
+      if (r.length >= 2) r,
+  ];
+  final widest = multi.fold<int>(0, (m, r) => math.max(m, r.length));
+  if (columnSpans(multi).length > widest + 1) return null;
   final characters = cells.fold<int>(0, (sum, c) => sum + c.text.length);
   if (characters / cells.length > 40) return null;
   final zone = PdfRect(

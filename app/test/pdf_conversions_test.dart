@@ -468,6 +468,41 @@ void main() {
       expect(zone.contains(70, 645), isFalse);
     });
 
+    test('findPageTables: una riga con una cella sola dentro la tabella non la spezza',
+        () {
+      final runs = [
+        run('Nome', 50, 90, 700),
+        run('Qta', 150, 180, 700),
+        run('Prezzo', 250, 300, 700),
+        run('Mela', 50, 90, 685),
+        run('3', 170, 180, 685),
+        run('1,50', 270, 300, 685),
+        run('Subtotale', 50, 110, 670),
+        run('Pera', 50, 90, 655),
+        run('5', 170, 180, 655),
+        run('2,00', 270, 300, 655),
+      ];
+      final tables = findPageTables(runs);
+      expect(tables, hasLength(1));
+      expect(tables.single.grid, hasLength(4));
+      expect(tables.single.grid[2].first, 'Subtotale');
+      expect(tables.single.grid.last, ['Pera', '5', '2,00']);
+    });
+
+    test('findPageTables: due righe sole di fila chiudono la tabella', () {
+      final runs = [
+        run('Nome', 50, 90, 700),
+        run('Qta', 150, 180, 700),
+        run('Mela', 50, 90, 685),
+        run('3', 170, 180, 685),
+        run('Uno', 50, 80, 670),
+        run('Due', 50, 80, 655),
+        run('Pera', 50, 90, 640),
+        run('5', 170, 180, 640),
+      ];
+      expect(findPageTables(runs), hasLength(1));
+    });
+
     test('findPageTables: una riga sola o testo lungo non sono tabelle', () {
       expect(
           findPageTables([
