@@ -686,9 +686,13 @@ class PdfViewerController extends ChangeNotifier {
   /// Pages the current selection touches, in document order; empty
   /// without a selection.
   List<int> get selectionPages {
-    final range = _state?._selRange;
-    if (range == null) return const [];
-    return [for (var i = range.$1.$1; i <= range.$2.$1; i++) i];
+    final ranges = _state?._selRanges;
+    if (ranges == null) return const [];
+    return {
+      for (final range in ranges)
+        for (var i = range.$1.$1; i <= range.$2.$1; i++) i,
+    }.toList()
+      ..sort();
   }
 
   /// The selection's rectangles on [pageIndex], in PDF page coordinates -
@@ -2487,6 +2491,17 @@ class _PdfViewerState extends State<PdfViewer>
   // text selection: (pageIndex, offset into that page's text)
   (int, int)? _selAnchor;
   (int, int)? _selFocus;
+
+  /// Pieces kept besides the current selection ([_selAnchor]/[_selFocus]):
+  /// words added with Ctrl/Cmd + double-click, or with the chip's Add.
+  final List<((int, int), (int, int))> _extraRanges = [];
+
+  /// Touch: the chip's Add is on, so each tap adds or removes a word.
+  bool _addingWords = false;
+
+  /// The pointer that last pressed the selection chip, so that pressing it
+  /// is not read as a tap on the word underneath.
+  int? _chipPointer;
   MouseCursor _hoverCursor = MouseCursor.defer;
 
   /// Ctrl/Cmd held: wheel events bypass the list's scrolling and zoom the
@@ -5774,6 +5789,7 @@ class _PdfViewerState extends State<PdfViewer>
     // text and annotations don't share a selection: ⌘C copies one or the
     // other
     widget.editing?.clearAnnotationSelection();
+    _dropExtraRanges();
     if (_wordDrag) {
       // double-click-and-drag extends by whole words, as in the reader
       final anchor = _wordRangeAt(local);
@@ -5811,7 +5827,7 @@ class _PdfViewerState extends State<PdfViewer>
   /// A select-tool click: drops the text selection unless the same click
   /// just made it (the second click of a double-click word select).
   void _clearToolTextSelection() {
-    if (_suppressTap) return;
+    if (_suppressTap || _addingWords) return;
     _clearSelection();
   }
 
@@ -6243,6 +6259,14 @@ class _PdfViewerState extends State<PdfViewer>
       _suppressTap = false;
       return;
     }
+    if (_addingWords) return;
+    // Ctrl/Cmd + a click on a word is the first half of the double-click
+    // that adds it: keep what is selected
+    if (_addModifierDown &&
+        _controller.hasSelection &&
+        _wordRangeAt(details.localPosition) != null) {
+      return;
+    }
     final hadTextSelection = _controller.hasSelection;
     _clearSelection();
     final tapHit = widget.onAnnotationTap == null
@@ -6472,8 +6496,10 @@ class _PdfViewerState extends State<PdfViewer>
         widget.textMenuEntries == null) {
       return;
     }
-    final canEdit =
-        editing != null && widget.textSelectionEditing && hasSelection;
+    final canEdit = editing != null &&
+        widget.textSelectionEditing &&
+        hasSelection &&
+        _extraRanges.isEmpty;
     final canMarkup =
         editing != null && widget.textSelectionMarkup && hasSelection;
     final l10n = pdfL10n(context);
@@ -6609,6 +6635,7 @@ class _PdfViewerState extends State<PdfViewer>
     final range = _selRange;
     final selected = _controller.selectedText;
     if (editing == null || range == null || selected.isEmpty) return;
+    if (_extraRanges.isNotEmpty) return;
     if (range.$1.$1 != range.$2.$1) {
       _textSelectionToast(pdfL10n(context).viewerEditNeedsSinglePage);
       return;
@@ -6703,6 +6730,7 @@ class _PdfViewerState extends State<PdfViewer>
   Future<void> _addLinkToTextSelection() async {
     final editing = widget.editing;
     if (editing == null || _selRange == null) return;
+    if (_extraRanges.isNotEmpty) return;
     final quadsByPage = {
       for (final page in _controller.selectionPages)
         page: _selectionRectsOn(page),
@@ -6759,10 +6787,8 @@ class _PdfViewerState extends State<PdfViewer>
   /// Whether [position] (page, char index) falls inside the current text
   /// selection [start, end).
   bool _selectionContains((int, int) position) {
-    final range = _selRange;
-    if (range == null) return false;
-    final (start, end) = range;
-    return !_isBefore(position, start) && _isBefore(position, end);
+    return _selRanges.any((range) =>
+        !_isBefore(position, range.$1) && _isBefore(position, range.$2));
   }
 
   /// The selection action chip's "more" button and the editing
@@ -7280,6 +7306,12 @@ class _PdfViewerState extends State<PdfViewer>
     final range = _selRange;
     final selected = _controller.selectedText;
     if (range == null || selected.isEmpty) return;
+    if (_extraRanges.isNotEmpty) {
+      if (format == PdfTextFormatting.underline) {
+        _markupTextSelection(PdfMarkupKind.underline);
+      }
+      return;
+    }
     if (range.$1.$1 != range.$2.$1) {
       _textSelectionToast(pdfL10n(context).viewerEditNeedsSinglePage);
       return;
@@ -7390,6 +7422,7 @@ class _PdfViewerState extends State<PdfViewer>
     final length = _pageText(page).text.length;
     if (length == 0) return false;
     _wordAnchor = null;
+    _dropExtraRanges();
     setState(() {
       _selAnchor = (page, 0);
       _selFocus = (page, length);
@@ -7516,6 +7549,7 @@ class _PdfViewerState extends State<PdfViewer>
       _primaryDoubleClick = false;
       return;
     }
+    _addingWords = false; // Add is for fingers; the mouse has Ctrl/Cmd
     final lastStamp = _lastMouseDownStamp;
     final lastLocal = _lastMouseDownLocal;
     _wordDrag = lastStamp != null &&
@@ -7551,6 +7585,10 @@ class _PdfViewerState extends State<PdfViewer>
     // Hand mode keeps this: a double-click still selects a word, even
     // though a plain drag grabs the document
     if (event.kind != PointerDeviceKind.mouse) {
+      if (_addingWords) {
+        _addTappedWord(event);
+        return;
+      }
       _markWordOnDoubleTap(event);
       return;
     }
@@ -7567,7 +7605,12 @@ class _PdfViewerState extends State<PdfViewer>
     // the viewer's own tap recognizer fires after this raw event and
     // would immediately clear the selection made here
     _suppressTap = true;
-    _selectWordAt(event.localPosition);
+    if (_primaryDoubleClick && _addModifierDown) {
+      final word = _wordRangeAt(event.localPosition);
+      if (word != null) _toggleWord(word);
+    } else {
+      _selectWordAt(event.localPosition);
+    }
     _applyArmedMarkup();
   }
 
@@ -7680,6 +7723,7 @@ class _PdfViewerState extends State<PdfViewer>
         return;
       }
     }
+    _dropExtraRanges();
     if (_wordDrag) {
       // double-click-and-drag: anchor on the word under the original
       // press (the drag start has already moved past the touch slop)
@@ -8055,6 +8099,7 @@ class _PdfViewerState extends State<PdfViewer>
   }
 
   void _onLongPressStart(LongPressStartDetails details) {
+    if (_addingWords) return; // the lift adds the word, like a tap
     final range = _wordRangeAt(details.localPosition);
     if (range == null) {
       // Select tool on empty page area: the held finger rubber-bands a
@@ -8069,6 +8114,7 @@ class _PdfViewerState extends State<PdfViewer>
       return;
     }
     HapticFeedback.selectionClick();
+    _dropExtraRanges();
     _wordAnchor = range;
     setState(() {
       _touchSelecting = true;
@@ -8325,14 +8371,18 @@ class _PdfViewerState extends State<PdfViewer>
     if (!_touchSelectionChrome) return null;
     final range = _selRange;
     if (range == null) return null;
-    final isStart = index == range.$1.$1;
+    // with several pieces there are no handles, and the chip sits on the
+    // one added last
+    final multi = _extraRanges.isNotEmpty;
+    final isStart = !multi && index == range.$1.$1;
     final isEnd = index == range.$2.$1;
     if (!isStart && !isEnd) return null;
     // mid-long-press the live selection wash is the only feedback;
     // handles and chip appear when the finger lifts
     if (_touchSelecting) return null;
     final quads = _selectionQuadsOn(index);
-    final rawQuads = _rawSelectionQuadsOn(index);
+    final rawQuads =
+        multi ? _rangeQuadsOn(range, index) : _rawSelectionQuadsOn(index);
     if (quads.isEmpty || rawQuads.isEmpty) return null;
     final first = rawQuads.first;
     final last = rawQuads.last;
@@ -8349,16 +8399,20 @@ class _PdfViewerState extends State<PdfViewer>
       onDragUpdate: _onHandleDragUpdate,
       onDragEnd: _onHandleDragEnd,
       onCopy: _copyAndDismiss,
+      handles: !multi,
+      adding: _addingWords,
+      onAddWord: () => setState(() => _addingWords = !_addingWords),
+      onPointerDown: (pointer) => _chipPointer = pointer,
       onReadAloud: widget.onReadAloud == null ? null : _readAloudSelection,
       readAloudLabel: widget.readAloudLabel ?? 'Read aloud',
       onSelectAll: () => _selectAllTextOn(index),
-      onEdit: widget.editing != null && widget.textSelectionEditing
+      onEdit: !multi && widget.editing != null && widget.textSelectionEditing
           ? _editTextSelection
           : null,
       onMarkup: widget.editing != null && widget.textSelectionMarkup
           ? _markupTextSelection
           : null,
-      onAddLink: widget.editing != null && widget.textSelectionMarkup
+      onAddLink: !multi && widget.editing != null && widget.textSelectionMarkup
           ? _addLinkToTextSelection
           : null,
       onRedact: widget.editing != null && widget.textSelectionMarkup
@@ -8505,6 +8559,7 @@ class _PdfViewerState extends State<PdfViewer>
   }
 
   void _clearSelection() {
+    _dropExtraRanges();
     _wordAnchor = null;
     _selectionQuadCacheRange = null;
     _selectionQuadCache.clear();
@@ -8529,18 +8584,36 @@ class _PdfViewerState extends State<PdfViewer>
     return reversed ? (f, a) : (a, f);
   }
 
+  /// Every selected piece, in document order.
+  List<((int, int), (int, int))> get _selRanges {
+    final current = _selRange;
+    return [..._extraRanges, if (current != null) current]
+      ..sort((a, b) => _isBefore(a.$1, b.$1)
+          ? -1
+          : _isBefore(b.$1, a.$1)
+              ? 1
+              : 0);
+  }
+
+  /// The selected text. Separate pieces are joined with a space on the same
+  /// page and a new line across pages.
   String _selectedText() {
-    final range = _selRange;
-    if (range == null) return '';
-    final (start, end) = range;
-    final parts = <String>[];
-    for (var i = start.$1; i <= end.$1; i++) {
-      final text = _pageText(i).text;
-      final from = (i == start.$1 ? start.$2 : 0).clamp(0, text.length);
-      final to = (i == end.$1 ? end.$2 : text.length).clamp(0, text.length);
-      if (from < to) parts.add(text.substring(from, to));
+    final out = StringBuffer();
+    int? lastPage;
+    for (final (start, end) in _selRanges) {
+      final parts = <String>[];
+      for (var i = start.$1; i <= end.$1; i++) {
+        final text = _pageText(i).text;
+        final from = (i == start.$1 ? start.$2 : 0).clamp(0, text.length);
+        final to = (i == end.$1 ? end.$2 : text.length).clamp(0, text.length);
+        if (from < to) parts.add(text.substring(from, to));
+      }
+      if (parts.isEmpty) continue;
+      if (lastPage != null) out.write(start.$1 == lastPage ? ' ' : '\n');
+      out.write(parts.join('\n'));
+      lastPage = end.$1;
     }
-    return parts.join('\n');
+    return out.toString();
   }
 
   List<PdfRect> _selectionRectsOn(int pageIndex) =>
@@ -8562,8 +8635,16 @@ class _PdfViewerState extends State<PdfViewer>
     _ensureSelectionQuadCacheRange();
     final cached = _selectionQuadCache[pageIndex];
     if (cached != null) return cached;
-    return _selectionQuadCache[pageIndex] =
-        normalizeTextSelectionQuads(_rawSelectionQuadsOn(pageIndex));
+    return _selectionQuadCache[pageIndex] = [
+      for (final range in _selRanges)
+        ...normalizeTextSelectionQuads(_rangeQuadsOn(range, pageIndex)),
+    ];
+  }
+
+  void _resetSelectionQuads() {
+    _selectionQuadCacheRange = null;
+    _selectionQuadCache.clear();
+    _rawSelectionQuadCache.clear();
   }
 
   void _ensureSelectionQuadCacheRange() {
@@ -8577,19 +8658,22 @@ class _PdfViewerState extends State<PdfViewer>
 
   List<PdfTextQuad> _rawSelectionQuadsOn(int pageIndex) {
     _ensureSelectionQuadCacheRange();
-    final range = _selRange;
-    if (range == null) return const [];
     final cached = _rawSelectionQuadCache[pageIndex];
     if (cached != null) return cached;
+    return _rawSelectionQuadCache[pageIndex] = [
+      for (final range in _selRanges) ..._rangeQuadsOn(range, pageIndex),
+    ];
+  }
+
+  List<PdfTextQuad> _rangeQuadsOn(
+      ((int, int), (int, int)) range, int pageIndex) {
     final (start, end) = range;
-    if (pageIndex < start.$1 || pageIndex > end.$1) {
-      return _rawSelectionQuadCache[pageIndex] = const [];
-    }
+    if (pageIndex < start.$1 || pageIndex > end.$1) return const [];
     final text = _pageText(pageIndex);
     final from = pageIndex == start.$1 ? start.$2 : 0;
     final to = pageIndex == end.$1 ? end.$2 : text.text.length;
-    if (from >= to) return _rawSelectionQuadCache[pageIndex] = const [];
-    return _rawSelectionQuadCache[pageIndex] = text.quadsFor(from, to);
+    if (from >= to) return const [];
+    return text.quadsFor(from, to);
   }
 
   void _showMatch(PdfTextMatch match) {
@@ -8681,11 +8765,73 @@ class _PdfViewerState extends State<PdfViewer>
       return;
     }
     _focusNode.requestFocus();
+    _dropExtraRanges();
     setState(() {
       _selAnchor = range.$1;
       _selFocus = range.$2;
     });
     _controller._setSelection(_selectedText());
+  }
+
+  /// Forgets the added pieces and leaves the chip's Add mode.
+  void _dropExtraRanges() {
+    if (_extraRanges.isEmpty && !_addingWords) return;
+    setState(() {
+      _extraRanges.clear();
+      _addingWords = false;
+      _resetSelectionQuads();
+    });
+  }
+
+  /// Ctrl (Cmd on a Mac) held: a double-click adds to the selection.
+  bool get _addModifierDown =>
+      HardwareKeyboard.instance.isControlPressed ||
+      HardwareKeyboard.instance.isMetaPressed;
+
+  /// Adds [word] to the selection, or removes the piece it is already in.
+  void _toggleWord(((int, int), (int, int)) word) {
+    final ranges = _selRanges;
+    final kept = [
+      for (final range in ranges)
+        if (!(_isBefore(range.$1, word.$2) && _isBefore(word.$1, range.$2)))
+          range,
+    ];
+    if (kept.length == ranges.length) kept.add(word);
+    if (kept.isEmpty) {
+      _clearSelection();
+      return;
+    }
+    _focusNode.requestFocus();
+    _wordAnchor = null;
+    // the last piece becomes the current one: the chip sits on it
+    final current = kept.removeLast();
+    setState(() {
+      _extraRanges
+        ..clear()
+        ..addAll(kept);
+      _selAnchor = current.$1;
+      _selFocus = current.$2;
+      _resetSelectionQuads();
+    });
+    _controller._setSelection(_selectedText());
+  }
+
+  /// A finger or stylus lifted while the chip's Add is on.
+  void _addTappedWord(PointerUpEvent event) {
+    // the chip itself, or the end of a long press that just selected
+    if (event.pointer == _chipPointer || _touchSelecting) return;
+    final down = _lastPointerLocal;
+    if (down == null || (event.localPosition - down).distance >= kTouchSlop) {
+      return; // a scroll
+    }
+    final word = _wordRangeAt(event.localPosition);
+    if (word == null) {
+      _clearSelection(); // a tap away from any text ends it, as always
+      return;
+    }
+    // the viewer's and the overlay's tap recognizers fire after this
+    _suppressTap = true;
+    _toggleWord(word);
   }
 
   /// Touch double-tap: toggle zoom. Mice never reach this - the
@@ -9767,20 +9913,23 @@ class _PdfViewerState extends State<PdfViewer>
               // mice would hold every click in the gesture arena for the
               // disambiguation timeout and steal the second of two rapid
               // clicks - links and overlay buttons would feel dead
-              DoubleTapGestureRecognizer: GestureRecognizerFactoryWithHandlers<
-                  DoubleTapGestureRecognizer>(
-                () => DoubleTapGestureRecognizer(
-                  debugOwner: this,
-                  supportedDevices: const {
-                    PointerDeviceKind.touch,
-                    PointerDeviceKind.stylus,
-                  },
+              if (!_addingWords)
+                DoubleTapGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<
+                        DoubleTapGestureRecognizer>(
+                  () => DoubleTapGestureRecognizer(
+                    debugOwner: this,
+                    supportedDevices: const {
+                      PointerDeviceKind.touch,
+                      PointerDeviceKind.stylus,
+                    },
+                  ),
+                  (recognizer) => recognizer
+                    ..gestureSettings = gestureSettings
+                    ..onDoubleTapDown =
+                        ((details) => _doubleTapDetails = details)
+                    ..onDoubleTap = _onDoubleTap,
                 ),
-                (recognizer) => recognizer
-                  ..gestureSettings = gestureSettings
-                  ..onDoubleTapDown = ((details) => _doubleTapDetails = details)
-                  ..onDoubleTap = _onDoubleTap,
-              ),
             },
             child: ColoredBox(
               // the canvas color behind the page: visible as margins when
@@ -11902,6 +12051,10 @@ class _PageTextSelection {
     required this.onDragUpdate,
     required this.onDragEnd,
     required this.onCopy,
+    required this.handles,
+    required this.adding,
+    required this.onAddWord,
+    required this.onPointerDown,
     required this.onReadAloud,
     required this.readAloudLabel,
     required this.onSelectAll,
@@ -11933,6 +12086,14 @@ class _PageTextSelection {
   final void Function(Offset globalPosition) onDragUpdate;
   final VoidCallback onDragEnd;
   final VoidCallback onCopy;
+
+  /// Whether the drag handles show (one continuous selection only).
+  final bool handles;
+
+  /// Whether Add is on.
+  final bool adding;
+  final VoidCallback onAddWord;
+  final ValueChanged<int> onPointerDown;
 
   /// Reads the selection aloud, or null when the host gave no reader.
   final VoidCallback? onReadAloud;
@@ -11973,7 +12134,7 @@ class _TextSelectionChrome extends StatelessWidget {
     final startRect = selection.startRect;
     final endRect = selection.endRect;
     return Stack(children: [
-      if (startRect != null)
+      if (selection.handles && startRect != null)
         _SelectionHandle(
           rect: geometry.toViewRect(startRect),
           isStart: true,
@@ -11984,7 +12145,7 @@ class _TextSelectionChrome extends StatelessWidget {
           onDragUpdate: selection.onDragUpdate,
           onDragEnd: selection.onDragEnd,
         ),
-      if (endRect != null)
+      if (selection.handles && endRect != null)
         _SelectionHandle(
           rect: geometry.toViewRect(endRect),
           isStart: false,
@@ -12015,109 +12176,140 @@ class _TextSelectionChrome extends StatelessWidget {
         child: Transform.scale(
           scale: s,
           alignment: above ? Alignment.bottomCenter : Alignment.topCenter,
-          child: _actionBar(
-            context,
-            material: Material(
-              key: const ValueKey('pdf-text-selection-chip'),
-              elevation: 3,
-              borderRadius: BorderRadius.circular(22),
-              clipBehavior: Clip.antiAlias,
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (selection.onEdit != null) ...[
-                  IconButton(
-                    key: const ValueKey('pdf-text-selection-chip-edit'),
-                    tooltip: pdfL10n(context).viewerEditTextStyle,
-                    icon: const Icon(Icons.edit, size: 20),
-                    onPressed: selection.onEdit,
-                  ),
-                  const SizedBox(height: 24, child: VerticalDivider(width: 1)),
-                ],
-                TextButton(
-                  key: const ValueKey('pdf-text-selection-chip-copy'),
-                  onPressed: selection.onCopy,
-                  child: Text(pdfL10n(context).copy),
-                ),
-                if (selection.onMarkup != null) ...[
-                  const SizedBox(height: 24, child: VerticalDivider(width: 1)),
-                  PopupMenuButton<PdfMarkupKind>(
-                    key: const ValueKey('pdf-text-selection-chip-markup'),
-                    tooltip: pdfL10n(context).viewerMarkup,
-                    icon: const Icon(Icons.edit_note, size: 20),
-                    onSelected: selection.onMarkup,
-                    itemBuilder: (context) => [
-                      PopupMenuItem(
-                        key: const ValueKey('pdf-text-selection-highlight'),
-                        value: PdfMarkupKind.highlight,
-                        child: ListTile(
-                          dense: true,
-                          leading: const Icon(Icons.border_color),
-                          title: Text(pdfL10n(context).viewerMarkupHighlight),
-                        ),
+          child: Listener(
+            onPointerDown: (event) => selection.onPointerDown(event.pointer),
+            child: _actionBar(
+              context,
+              material: Material(
+                key: const ValueKey('pdf-text-selection-chip'),
+                elevation: 3,
+                borderRadius: BorderRadius.circular(22),
+                clipBehavior: Clip.antiAlias,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (selection.onEdit != null) ...[
+                      IconButton(
+                        key: const ValueKey('pdf-text-selection-chip-edit'),
+                        tooltip: pdfL10n(context).viewerEditTextStyle,
+                        icon: const Icon(Icons.edit, size: 20),
+                        onPressed: selection.onEdit,
                       ),
-                      PopupMenuItem(
-                        key: const ValueKey('pdf-text-selection-underline'),
-                        value: PdfMarkupKind.underline,
-                        child: ListTile(
-                          dense: true,
-                          leading: const Icon(Icons.format_underlined),
-                          title: Text(pdfL10n(context).viewerMarkupUnderline),
-                        ),
-                      ),
-                      PopupMenuItem(
-                        key: const ValueKey('pdf-text-selection-strikeout'),
-                        value: PdfMarkupKind.strikeOut,
-                        child: ListTile(
-                          dense: true,
-                          leading: const Icon(Icons.format_strikethrough),
-                          title: Text(pdfL10n(context).viewerMarkupStrikeOut),
-                        ),
-                      ),
-                      PopupMenuItem(
-                        key: const ValueKey('pdf-text-selection-squiggly'),
-                        value: PdfMarkupKind.squiggly,
-                        child: ListTile(
-                          dense: true,
-                          leading: const Icon(Icons.gesture),
-                          title: Text(pdfL10n(context).viewerMarkupSquiggly),
-                        ),
+                      const SizedBox(
+                          height: 24, child: VerticalDivider(width: 1)),
+                    ],
+                    TextButton(
+                      key: const ValueKey('pdf-text-selection-chip-copy'),
+                      onPressed: selection.onCopy,
+                      child: Text(pdfL10n(context).copy),
+                    ),
+                    const SizedBox(
+                        height: 24, child: VerticalDivider(width: 1)),
+                    TextButton(
+                      key: const ValueKey('pdf-text-selection-chip-add-word'),
+                      style: selection.adding
+                          ? TextButton.styleFrom(
+                              backgroundColor: Theme.of(context)
+                                  .colorScheme
+                                  .secondaryContainer,
+                            )
+                          : null,
+                      onPressed: selection.onAddWord,
+                      child: Text(pdfL10n(context).add),
+                    ),
+                    if (selection.onMarkup != null) ...[
+                      const SizedBox(
+                          height: 24, child: VerticalDivider(width: 1)),
+                      PopupMenuButton<PdfMarkupKind>(
+                        key: const ValueKey('pdf-text-selection-chip-markup'),
+                        tooltip: pdfL10n(context).viewerMarkup,
+                        icon: const Icon(Icons.edit_note, size: 20),
+                        onSelected: selection.onMarkup,
+                        itemBuilder: (context) => [
+                          PopupMenuItem(
+                            key: const ValueKey('pdf-text-selection-highlight'),
+                            value: PdfMarkupKind.highlight,
+                            child: ListTile(
+                              dense: true,
+                              leading: const Icon(Icons.border_color),
+                              title:
+                                  Text(pdfL10n(context).viewerMarkupHighlight),
+                            ),
+                          ),
+                          PopupMenuItem(
+                            key: const ValueKey('pdf-text-selection-underline'),
+                            value: PdfMarkupKind.underline,
+                            child: ListTile(
+                              dense: true,
+                              leading: const Icon(Icons.format_underlined),
+                              title:
+                                  Text(pdfL10n(context).viewerMarkupUnderline),
+                            ),
+                          ),
+                          PopupMenuItem(
+                            key: const ValueKey('pdf-text-selection-strikeout'),
+                            value: PdfMarkupKind.strikeOut,
+                            child: ListTile(
+                              dense: true,
+                              leading: const Icon(Icons.format_strikethrough),
+                              title:
+                                  Text(pdfL10n(context).viewerMarkupStrikeOut),
+                            ),
+                          ),
+                          PopupMenuItem(
+                            key: const ValueKey('pdf-text-selection-squiggly'),
+                            value: PdfMarkupKind.squiggly,
+                            child: ListTile(
+                              dense: true,
+                              leading: const Icon(Icons.gesture),
+                              title:
+                                  Text(pdfL10n(context).viewerMarkupSquiggly),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
-                  ),
-                ],
-                if (selection.onAddLink != null) ...[
-                  const SizedBox(height: 24, child: VerticalDivider(width: 1)),
-                  IconButton(
-                    key: const ValueKey('pdf-text-selection-chip-link'),
-                    tooltip: pdfL10n(context).linkDialogTitle,
-                    icon: const Icon(Icons.link, size: 20),
-                    onPressed: selection.onAddLink,
-                  ),
-                ],
-                if (selection.onRedact != null) ...[
-                  const SizedBox(height: 24, child: VerticalDivider(width: 1)),
-                  IconButton(
-                    key: const ValueKey('pdf-text-selection-chip-redact'),
-                    tooltip: pdfL10n(context).tbToolRedact,
-                    icon: const Icon(Icons.gradient, size: 20),
-                    onPressed: selection.onRedact,
-                  ),
-                ],
-                if (selection.onReadAloud != null) ...[
-                  const SizedBox(height: 24, child: VerticalDivider(width: 1)),
-                  IconButton(
-                    key: const ValueKey('pdf-text-selection-chip-read-aloud'),
-                    tooltip: selection.readAloudLabel,
-                    icon: const Icon(Icons.volume_up, size: 20),
-                    onPressed: selection.onReadAloud,
-                  ),
-                ],
-                const SizedBox(height: 24, child: VerticalDivider(width: 1)),
-                TextButton(
-                  key: const ValueKey('pdf-text-selection-chip-select-all'),
-                  onPressed: selection.onSelectAll,
-                  child: Text(pdfL10n(context).viewerSelectAll),
+                    if (selection.onAddLink != null) ...[
+                      const SizedBox(
+                          height: 24, child: VerticalDivider(width: 1)),
+                      IconButton(
+                        key: const ValueKey('pdf-text-selection-chip-link'),
+                        tooltip: pdfL10n(context).linkDialogTitle,
+                        icon: const Icon(Icons.link, size: 20),
+                        onPressed: selection.onAddLink,
+                      ),
+                    ],
+                    if (selection.onRedact != null) ...[
+                      const SizedBox(
+                          height: 24, child: VerticalDivider(width: 1)),
+                      IconButton(
+                        key: const ValueKey('pdf-text-selection-chip-redact'),
+                        tooltip: pdfL10n(context).tbToolRedact,
+                        icon: const Icon(Icons.gradient, size: 20),
+                        onPressed: selection.onRedact,
+                      ),
+                    ],
+                    if (selection.onReadAloud != null) ...[
+                      const SizedBox(
+                          height: 24, child: VerticalDivider(width: 1)),
+                      IconButton(
+                        key: const ValueKey(
+                            'pdf-text-selection-chip-read-aloud'),
+                        tooltip: selection.readAloudLabel,
+                        icon: const Icon(Icons.volume_up, size: 20),
+                        onPressed: selection.onReadAloud,
+                      ),
+                    ],
+                    const SizedBox(
+                        height: 24, child: VerticalDivider(width: 1)),
+                    TextButton(
+                      key: const ValueKey('pdf-text-selection-chip-select-all'),
+                      onPressed: selection.onSelectAll,
+                      child: Text(pdfL10n(context).viewerSelectAll),
+                    ),
+                  ]),
                 ),
-              ]),
+              ),
             ),
           ),
         ),
