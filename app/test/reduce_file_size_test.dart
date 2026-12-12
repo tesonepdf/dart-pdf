@@ -519,7 +519,7 @@ void main() {
     expect(session.isEditingText, isFalse);
   });
 
-  testWidgets('encrypted documents are refused before the worker is invoked',
+  testWidgets('encrypted documents are unlocked, so they can be optimized',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = PdfEditingPreferences();
@@ -538,9 +538,8 @@ void main() {
     await openAppMenu(tester);
     await _tap(tester, 'menu-reduce-file-size');
     await tester.pumpAndSettle();
-    expect(find.text('Encrypted PDFs cannot be optimized.'), findsOneWidget);
     expect(requests, 0);
-    expect(find.byKey(const ValueKey('reduce-size-dialog')), findsNothing);
+    expect(find.byKey(const ValueKey('reduce-size-dialog')), findsOneWidget);
   });
 
   testWidgets('reduce-file-size menu is absent without a document',

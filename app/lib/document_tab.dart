@@ -2,6 +2,7 @@ import 'package:dart_pdf_editor/dart_pdf_editor.dart';
 import 'package:dart_pdf_tabs/dart_pdf_tabs.dart';
 import 'package:flutter/foundation.dart';
 
+import 'app_log.dart';
 import 'form_secrets.dart';
 import 'signature_trust.dart';
 
@@ -73,15 +74,34 @@ class DocumentTab implements DocumentTabEntry {
       defaultTargetPlatform == TargetPlatform.android ||
       defaultTargetPlatform == TargetPlatform.iOS;
 
+  /// Le sessioni a cui e' stata tolta la protezione all'apertura.
+  static final _unlocked = Expando<bool>();
+
   static PdfEditingController _initialModeController(
     Uint8List bytes,
     PdfEditingPreferences preferences, [
     String password = '',
   ]) {
-    final controller = PdfEditingController(bytes,
+    var controller = PdfEditingController(bytes,
         password: password,
         preferences: preferences,
         formSecretStore: appFormSecretStore);
+    // Un PDF protetto (password o divieti di stampa e copia) si lavora, si
+    // salva e si condivide senza protezione.
+    final cos = controller.document.cos;
+    if (cos.isEncrypted && cos.populatedRanges == null) {
+      try {
+        final unlocked = PdfEditingController(
+            controller.document.decryptedCopy(),
+            preferences: preferences,
+            formSecretStore: appFormSecretStore);
+        controller.dispose();
+        controller = unlocked;
+        _unlocked[controller] = true;
+      } catch (e, stack) {
+        AppLog.instance.error('Protezione non tolta', e, stack);
+      }
+    }
     // Angoli = proporzioni bloccate, lati = ridimensionamento libero.
     controller.cornerResizeKeepsAspect = true;
     // Ridimensionando una casella di testo dall'angolo la scritta la segue;
@@ -136,6 +156,8 @@ class DocumentTab implements DocumentTabEntry {
         isLoading = false {
     final session = this.session;
     if (session != null) {
+      // Il file sul disco e' ancora protetto: Salva lo riscrive senza.
+      if (_unlocked[session] ?? false) this.savedLength = -1;
       _seenLength = session.bytes.length;
       session.addListener(_onSessionChanged);
     }
