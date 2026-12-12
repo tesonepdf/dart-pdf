@@ -337,7 +337,7 @@ jobs:
 
       # Se il test non passa la release si ferma: le patch sbagliate non si pubblicano.
       - name: Prova dello strumento delle patch
-        run: cd tool && python3 -m unittest test_apk_patch test_storico_build
+        run: cd tool && python3 -m unittest test_apk_patch test_storico_build test_log_errori_ci
 
       - name: Pubblica la Release
         env:

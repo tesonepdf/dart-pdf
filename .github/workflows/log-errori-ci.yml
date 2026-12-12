@@ -1,0 +1,44 @@
+# Quando CI, Secret scan o una build finiscono in rosso, il log dell'errore
+# viene scritto in automatico in note1977/note, cartella dart-pdf/log/errori
+# (la stessa dove l'app manda gli errori del telefono). Cosi' tutti gli errori
+# si leggono in un posto solo.
+#
+# Serve il segreto NOTE_LOG_TOKEN (Settings > Secrets and variables > Actions):
+# un token che puo' scrivere in note1977/note. Senza, questo flusso va in rosso
+# e lo dice, invece di non fare niente in silenzio.
+name: Log errori CI
+run-name: Log errori ${{ github.event.workflow_run.display_title }}
+
+on:
+  workflow_run:
+    workflows:
+      - CI
+      - Secret scan
+      - Build APK UFFICIALE (main)
+      - Build APK PROVA (ramo prova-sviluppatore)
+      - Build Windows UFFICIALE (main)
+      - Build Web (main)
+      - Vercel controllo (sola lettura)
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  invia:
+    if: ${{ github.event.workflow_run.conclusion == 'failure' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Manda il log di errore a note1977/note
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTE_LOG_TOKEN: ${{ secrets.NOTE_LOG_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          TITLE: ${{ github.event.workflow_run.display_title }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: python3 tool/log_errori_ci.py
