@@ -96,6 +96,8 @@ export 'package:pdf_cos/pdf_cos.dart'
         PdfSourceProgress;
 export 'src/http_byte_source.dart';
 export 'src/layers_dialog.dart';
+export 'src/page_filter.dart';
+export 'src/page_filter_dialog.dart';
 export 'src/note_popup.dart';
 export 'l10n/dart_pdf_editor_localizations.dart';
 export 'src/l10n/editor_localizations.dart';

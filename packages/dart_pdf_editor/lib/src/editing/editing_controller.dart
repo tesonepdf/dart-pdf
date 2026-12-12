@@ -12,6 +12,7 @@ import 'package:pdf_document/pdf_document.dart';
 import 'package:pdf_graphics/pdf_graphics.dart'
     show PdfLineField, PdfLineFieldDetector, PdfTextMatch;
 
+import '../page_filter.dart';
 import '../page_geometry.dart';
 import '../renderer.dart';
 import '../text_selection_geometry.dart';
@@ -541,6 +542,34 @@ class PdfWorkerRevisionDelta {
 /// )
 /// ```
 class PdfEditingController extends ChangeNotifier {
+  /// Le pagine nascoste dal filtro del visore (indici da 0). Il filtro e' solo
+  /// a schermo: il PDF non cambia. Visore e miniature ascoltano questo valore.
+  /// Una modifica che cambia il numero o l'ordine delle pagine lo azzera.
+  final ValueNotifier<Set<int>> hiddenPages =
+      ValueNotifier<Set<int>>(const <int>{});
+
+  /// Nasconde le pagine [pages]; un insieme vuoto toglie il filtro. Non si
+  /// possono nascondere tutte le pagine: in quel caso il filtro si toglie.
+  void setHiddenPages(Set<int> pages, {required int pageCount}) {
+    final next = <int>{
+      for (final p in pages)
+        if (p >= 0 && p < pageCount) p,
+    };
+    final value = next.length >= pageCount ? const <int>{} : next;
+    final now = hiddenPages.value;
+    if (value.length == now.length && now.containsAll(value)) return;
+    hiddenPages.value = Set<int>.unmodifiable(value);
+  }
+
+  /// L'ultima scelta fatta nel dialogo del filtro, per riproporla.
+  PdfPageFilter lastPageFilter = const PdfPageFilter();
+
+  /// Toglie il filtro delle pagine.
+  void clearPageFilter() {
+    if (hiddenPages.value.isEmpty) return;
+    hiddenPages.value = const <int>{};
+  }
+
   /// Con `true`, trascinare una maniglia d'angolo della selezione la
   /// ridimensiona mantenendo le proporzioni; le maniglie dei lati restano
   /// libere. Con `false` (predefinito) le proporzioni si bloccano solo
@@ -977,6 +1006,7 @@ class PdfEditingController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _notificationPending = false;
+    hiddenPages.dispose();
     _settlePick(null);
     _inkTimer?.cancel();
     _flashTimer?.cancel();

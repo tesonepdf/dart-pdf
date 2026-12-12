@@ -2620,6 +2620,8 @@ class _PdfViewerState extends State<PdfViewer>
     // it notifies, instead of leaning on the host to rebuild with a matching
     // document (the old unchecked invariant).
     _revisionController?.addListener(_onRevisionControllerChanged);
+    _hiddenSource = widget.editing?.hiddenPages
+      ?..addListener(_onHiddenPagesChanged);
     _syncDefaultWorker();
     _zoomAnimator = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 200))
@@ -3910,6 +3912,11 @@ class _PdfViewerState extends State<PdfViewer>
       oldRevisionController?.removeListener(_onRevisionControllerChanged);
       newRevisionController?.addListener(_onRevisionControllerChanged);
     }
+    final newHidden = widget.editing?.hiddenPages;
+    if (!identical(_hiddenSource, newHidden)) {
+      _hiddenSource?.removeListener(_onHiddenPagesChanged);
+      _hiddenSource = newHidden?..addListener(_onHiddenPagesChanged);
+    }
     // a document swap is a new document object under the viewer, whether the
     // host rebuilt with a fresh document/controller or the controller advanced
     // a revision (handled directly in _onRevisionControllerChanged)
@@ -4067,6 +4074,16 @@ class _PdfViewerState extends State<PdfViewer>
         : _controller.currentPage.clamp(0, previous.length - 1);
 
     if (change.documentChanged) {
+      // Se cambiano il numero o l'ordine delle pagine, gli indici del filtro
+      // non valgono piu': si toglie (dopo il frame, fuori dalla costruzione).
+      final editing = widget.editing;
+      if (editing != null &&
+          editing.hiddenPages.value.isNotEmpty &&
+          (change.mode != PdfPageReconciliationMode.incremental ||
+              previous.length != next.length)) {
+        WidgetsBinding.instance
+            .addPostFrameCallback((_) => editing.clearPageFilter());
+      }
       if (!change.sameLineage) _openNotes.clear();
       // Marking text (an annotation change) leaves the page text untouched,
       // so the search matches stay valid; only a content change drops them.
@@ -4403,6 +4420,7 @@ class _PdfViewerState extends State<PdfViewer>
     WidgetsBinding.instance.removeObserver(this);
     _defaultWorkerHost?.dispose();
     _revisionController?.removeListener(_onRevisionControllerChanged);
+    _hiddenSource?.removeListener(_onHiddenPagesChanged);
     widget.performance?.removeListener(_onPerformanceChanged);
     if (widget.performance != null) {
       SchedulerBinding.instance.removeTimingsCallback(_onPerformanceTimings);
@@ -4480,8 +4498,11 @@ class _PdfViewerState extends State<PdfViewer>
   /// cross = width, main = height. Horizontal swaps them.
   double _crossPointOf(int index) =>
       _horizontal ? _aspects[index] * _pointWidths[index] : _pointWidths[index];
-  double _mainPointOf(int index) =>
-      _horizontal ? _pointWidths[index] : _aspects[index] * _pointWidths[index];
+  double _mainPointOf(int index) => _isHidden(index)
+      ? 0.0
+      : _horizontal
+          ? _pointWidths[index]
+          : _aspects[index] * _pointWidths[index];
 
   /// The largest cross-axis point size - the fit reference (widest page for
   /// vertical, tallest for horizontal). A vertical facing layout fits a whole
@@ -4561,6 +4582,48 @@ class _PdfViewerState extends State<PdfViewer>
   bool get _facing => widget.pageLayout.facing;
   bool get _coverPage => widget.pageLayout.coverPage;
 
+  // --- filtro delle pagine ---
+  //
+  // Le pagine nascoste restano nel documento e mantengono il loro indice: nel
+  // visore occupano altezza zero (e nessuna spaziatura), cosi' selezione,
+  // ricerca, annotazioni e miniature continuano a ragionare per indice.
+
+  ValueNotifier<Set<int>>? _hiddenSource;
+
+  Set<int> get _hiddenPages => _hiddenSource?.value ?? const <int>{};
+
+  bool _isHidden(int page) => _hiddenPages.contains(page);
+
+  /// Vero quando tutte le pagine dello slot [slot] sono nascoste.
+  bool _slotHidden(int slot) {
+    final hidden = _hiddenPages;
+    if (hidden.isEmpty) return false;
+    for (var i = _slotFirstPage(slot); i <= _slotLastPage(slot); i++) {
+      if (!hidden.contains(i)) return false;
+    }
+    return true;
+  }
+
+  /// La pagina visibile piu' vicina a [page]: lei stessa, la prossima o, se
+  /// dopo non ce ne sono, la precedente.
+  int _visiblePageNear(int page) {
+    if (!_isHidden(page)) return page;
+    for (var i = page + 1; i < _pages.length; i++) {
+      if (!_isHidden(i)) return i;
+    }
+    for (var i = page - 1; i >= 0; i--) {
+      if (!_isHidden(i)) return i;
+    }
+    return page;
+  }
+
+  void _onHiddenPagesChanged() {
+    if (!mounted) return;
+    setState(() {});
+    _controller._setCurrentPage(_visiblePageNear(
+        _controller.currentPage.clamp(0, math.max(0, _pages.length - 1))));
+  }
+
   /// The number of scroll slots (list items).
   int get _slotCount {
     final n = _pages.length;
@@ -4594,6 +4657,9 @@ class _PdfViewerState extends State<PdfViewer>
   /// one by default), without the spacing before it. A vertical spread is as
   /// tall as its taller page; a horizontal one is its pages end to end.
   double _slotMain(int slot, [double? zoom]) {
+    // Una slot tutta nascosta pesa zero nella lista: la sua spaziatura (che
+    // le altre misure aggiungono) si compensa con una misura negativa.
+    if (_slotHidden(slot)) return slot == 0 ? 0.0 : -widget.pageSpacing;
     final z = zoom ?? _layoutZoom;
     final first = _slotFirstPage(slot), last = _slotLastPage(slot);
     var points = _mainPointOf(first);
@@ -4891,6 +4957,7 @@ class _PdfViewerState extends State<PdfViewer>
       // nothing after it can be visible either.
       if (found && offset - widget.pageSpacing >= viewEnd) break;
     }
+    current = _visiblePageNear(current);
     final pageChanged = current != _controller.currentPage;
     _controller._setCurrentPage(current);
     // A viewport that fell entirely inside the gap between two pages overlaps
@@ -9557,7 +9624,12 @@ class _PdfViewerState extends State<PdfViewer>
             predictStrokes: widget.predictStrokes,
             onRasterStateChanged: _setPageRasterReady,
           );
-      Widget continuous(int index) => KeyedSubtree(
+      Widget continuous(int index) => _isHidden(index)
+          ? KeyedSubtree(
+              key: _PdfViewerPageKey(_tileCacheNamespace, pageIdentity(index)),
+              child: const SizedBox.shrink(),
+            )
+          : KeyedSubtree(
             // Stable indirect page identity is the reconciliation key. A pure
             // reorder can therefore move the already-rastered State with its
             // page. Insert/remove/import full fallbacks replace the namespace,
@@ -9602,6 +9674,12 @@ class _PdfViewerState extends State<PdfViewer>
       // and the unclipped Stack spans the slot, as Center does above.
       Widget spread(int slot) {
         final first = _slotFirstPage(slot), last = _slotLastPage(slot);
+        if (_slotHidden(slot)) {
+          return KeyedSubtree(
+            key: _PdfViewerPageKey(_tileCacheNamespace, pageIdentity(first)),
+            child: const SizedBox.shrink(),
+          );
+        }
         return KeyedSubtree(
           key: _PdfViewerPageKey(_tileCacheNamespace, pageIdentity(first)),
           child: Padding(
@@ -9612,7 +9690,8 @@ class _PdfViewerState extends State<PdfViewer>
               clipBehavior: Clip.none,
               children: [
                 for (var i = first; i <= last; i++)
-                  Positioned(
+                  if (!_isHidden(i))
+                    Positioned(
                     key:
                         _PdfViewerPageKey(_tileCacheNamespace, pageIdentity(i)),
                     left: _horizontal ? _mainInSlot(i) : _crossInsetOf(i),
@@ -12555,6 +12634,7 @@ class _PdfViewerBackgroundHost implements PdfBackgroundHost {
     final starts = _s._pageMainStarts();
     final spacing = _s.widget.pageSpacing;
     return (i) {
+      if (_s._isHidden(i)) return false;
       final height = _s._pageMain(i) + spacing;
       final top = i < starts.length ? starts[i] : 0.0;
       return top + height >= nearTop && top <= nearBottom;

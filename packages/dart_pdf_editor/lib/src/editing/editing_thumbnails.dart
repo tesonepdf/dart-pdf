@@ -860,7 +860,12 @@ class _PdfThumbnailSidebarState extends State<PdfThumbnailSidebar> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<Set<int>>(
+        valueListenable: widget.controller.hiddenPages,
+        builder: (context, _, __) => _buildSidebar(context),
+      );
+
+  Widget _buildSidebar(BuildContext context) {
     return PdfSidebarPanelFrame(
       width: widget.width,
       minWidth: widget.minWidth,
@@ -1171,6 +1176,11 @@ class _PdfThumbnailSidebarState extends State<PdfThumbnailSidebar> {
                           controller.movePage(from, to);
                         },
                         itemBuilder: (context, index) {
+                          // pagina nascosta dal filtro: nessuna miniatura
+                          if (controller.hiddenPages.value.contains(index)) {
+                            return SizedBox.shrink(
+                                key: ValueKey('pdf-thumbnail-hidden-$index'));
+                          }
                           Widget tile = _PageTile(
                             key: _tileKeys[index] ??= GlobalKey(),
                             controller: controller,
@@ -1403,6 +1413,11 @@ class _PdfThumbnailSidebarState extends State<PdfThumbnailSidebar> {
     final cellWidth = tileWidth + 21;
     Widget cell(int index) {
       final mark = _spreadMark;
+      if (controller.hiddenPages.value.contains(index)) {
+        return SizedBox(
+            key: ValueKey('pdf-thumbnail-spread-hidden-$index'),
+            width: cellWidth);
+      }
       return SizedBox(
         key: ValueKey('pdf-thumbnail-spread-cell-$index'),
         width: cellWidth,
@@ -1453,6 +1468,11 @@ class _PdfThumbnailSidebarState extends State<PdfThumbnailSidebar> {
       itemCount: spreads.length,
       itemBuilder: (context, slot) {
         final (first, last) = spreads[slot];
+        final hiddenPages = controller.hiddenPages.value;
+        if (hiddenPages.contains(first) && hiddenPages.contains(last)) {
+          return SizedBox.shrink(
+              key: ValueKey('pdf-thumbnail-spread-hidden-slot-$slot'));
+        }
         final left = _isLeftSpreadPage(first, layout.coverPage) ? first : null;
         final right = last != first ? last : (left == null ? first : null);
         return Row(
@@ -2556,7 +2576,12 @@ class _PdfThumbnailViewState extends State<PdfThumbnailView>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<Set<int>>(
+        valueListenable: widget.controller.hiddenPages,
+        builder: (context, _, __) => _buildGrid(context),
+      );
+
+  Widget _buildGrid(BuildContext context) {
     final controller = widget.controller;
     final tileWidth = _tileWidth;
     // persist thumbnails to disk (bound to this document) so a re-opened grid
@@ -2683,6 +2708,8 @@ class _PdfThumbnailViewState extends State<PdfThumbnailView>
                                     for (var i = 0;
                                         i < controller.document.pageCount;
                                         i++)
+                                      if (!controller.hiddenPages.value
+                                          .contains(i))
                                       KeyedSubtree(
                                         key: _tileKeys[i] ??= GlobalKey(),
                                         // always present (offset zero at

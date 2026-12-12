@@ -7404,6 +7404,32 @@ class _EditorScreenState extends State<EditorScreen>
         'view',
         section: 'Ricerca',
       );
+      // Filtro delle pagine: solo a schermo, per il visore e le miniature.
+      if (session != null) {
+        add(
+          AppCommand(
+            id: 'menu-page-filter',
+            label: 'Filtra pagine…',
+            icon: Icons.filter_alt_outlined,
+            source: l.paletteSourceMenu,
+            searchTerms: const [
+              'filtro',
+              'filtra',
+              'pagine',
+              'nascondi',
+              'mostra',
+              'pari',
+              'dispari',
+              'annotazioni',
+              'note',
+              'vuote'
+            ],
+            run: () => unawaited(showPdfPageFilterDialog(context, session)),
+          ),
+          'view',
+          section: 'Pagine',
+        );
+      }
       // I livelli del PDF: si mostrano o si nascondono, e la stampa e la copia
       // del testo prendono solo quelli mostrati.
       if (session != null && !_readOnly && session.layers.isNotEmpty) {
