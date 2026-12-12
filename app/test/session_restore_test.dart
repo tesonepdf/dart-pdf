@@ -430,7 +430,14 @@ void main() {
       matching: find.byKey(const ValueKey('mobile-tab-preview-image')),
     );
     expect(image, findsOneWidget);
-    expect(tester.widget<RawImage>(image).image, isNotNull);
+    // La scheda non si apre all'avvio: l'anteprima e' quella salvata (Image);
+    // se invece si e' gia' aperta, e' la pagina disegnata (RawImage).
+    final shown = tester.widget(image);
+    if (shown is RawImage) {
+      expect(shown.image, isNotNull);
+    } else {
+      expect(shown, isA<Image>());
+    }
     // No generic "PDF" placeholder for the unopened tab.
     expect(find.descendant(of: tile, matching: find.text('PDF')), findsNothing);
   });

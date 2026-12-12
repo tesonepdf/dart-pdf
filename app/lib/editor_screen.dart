@@ -498,6 +498,75 @@ class _EditorScreenState extends State<EditorScreen>
       _lastPages = pages;
       unawaited(_session.savePages(pages));
     }
+    unawaited(_autoSaveQuiet());
+  }
+
+  /// Ultima lunghezza vista per scheda: il salvataggio automatico parte solo
+  /// quando il documento resta fermo per due giri del timer (circa 4 secondi).
+  final Map<DocumentTab, int> _autoSaveSeen = {};
+
+  /// Lunghezza per cui il salvataggio automatico e' fallito: non si riprova
+  /// finche' il documento non cambia.
+  final Map<DocumentTab, int> _autoSaveFailed = {};
+
+  /// Salvataggio automatico: scrive in silenzio sul file di origine (o sul
+  /// file scelto su Android) ogni documento modificato che resta fermo, OCR
+  /// compreso. Il file riaperto e' quindi gia' com'era, senza "non salvati"
+  /// da ripristinare. Annulla e ripeti restano (vedi [EditHistoryKeeper]):
+  /// annullando si arriva fino all'originale e il salvataggio successivo lo
+  /// riscrive com'era.
+  Future<void> _autoSaveQuiet() async {
+    for (final tab in List.of(_tabs)) {
+      final session = tab.session;
+      if (session == null || !tab.isDirty || tab.isUnsaved) {
+        _autoSaveSeen.remove(tab);
+        continue;
+      }
+      final length = session.bytes.length;
+      if (_autoSaveSeen[tab] != length ||
+          session.hasPendingInk ||
+          _savingTabs.contains(tab) ||
+          tab.autoOcrRunning ||
+          _autoSaveFailed[tab] == length) {
+        _autoSaveSeen[tab] = length;
+        continue;
+      }
+      final path = tab.originPath;
+      final inPlace = path != null && path.isNotEmpty && supportsInPlaceSave;
+      final inPlaceUri =
+          !inPlace && tab.originUri != null && supportsMobileInPlaceSave;
+      if (!inPlace && !inPlaceUri) continue;
+      if (!_savingTabs.add(tab)) continue;
+      try {
+        final bytes =
+            _withBakedPageColor(session.bytes, source: session.document);
+        final saveToPath = widget.saveDocumentToPath ?? saveBytesToPath;
+        final result = inPlace
+            ? await saveToPath(bytes, path!, bookmark: tab.originBookmark)
+            : await saveBytesToMobileUri(bytes, tab.originUri!,
+                name: tab.title);
+        if (!mounted) return;
+        if (result.succeeded) {
+          setState(() => tab.markSaved(revisionLength: length));
+          _autoSaveSeen.remove(tab);
+          unawaited(_autosave.noteSaved(tab));
+          if (_tabThumbnailEntry(tab) case final entry?) {
+            unawaited(_recentThumbnails.invalidate(entry));
+          }
+          AppLog.instance
+              .ok('Salvataggio automatico', 'Salvato \"${tab.title}\"');
+        } else {
+          _autoSaveFailed[tab] = length;
+          AppLog.instance.error('Salvataggio automatico',
+              'Non riuscito su \"${tab.title}\": ${result.message}');
+        }
+      } catch (error) {
+        _autoSaveFailed[tab] = length;
+        AppLog.instance.error('Salvataggio automatico', '$error');
+      } finally {
+        _savingTabs.remove(tab);
+      }
+    }
   }
 
   /// Dopo il ripristino, riporta ogni scheda sull'ultima pagina in vista.
