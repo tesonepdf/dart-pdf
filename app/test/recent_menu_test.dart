@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:dart_pdf_editor_app/bottom_bar_setting.dart';
 import 'package:dart_pdf_editor_app/editor_screen.dart';
 
 import 'test_finders.dart';
@@ -94,8 +95,22 @@ void main() {
         findsNothing);
   });
 
+  testWidgets('by default the menu hides entries that cannot be used now',
+      (tester) async {
+    await ShowDisabledMenuSetting.instance.save(false);
+    await pumpApp(tester);
+
+    await openAppMenu(tester);
+
+    expect(find.byKey(const ValueKey('view-all-recent-files')), findsNothing);
+  });
+
   testWidgets('with no recent files "View all" stays but cannot be used',
       (tester) async {
+    // Le voci non usabili compaiono, in grigio chiaro, solo se nelle
+    // Impostazioni si e' scelto di vederle.
+    await ShowDisabledMenuSetting.instance.save(true);
+    addTearDown(() => ShowDisabledMenuSetting.instance.save(false));
     await pumpApp(tester);
 
     await openAppMenu(tester);
