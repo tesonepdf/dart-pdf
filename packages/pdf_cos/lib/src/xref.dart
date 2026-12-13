@@ -140,13 +140,16 @@ class CosXrefReader {
       }
       if (!visited.add(offset)) continue;
       final section = parseSection(offset);
-      for (final entry in section.entries.entries) {
-        entries.putIfAbsent(entry.key, () => entry.value);
-      }
-      // The first section reached is the newest; its trailer wins.
+      // The first section reached is the newest: its trailer wins, and its
+      // entries go in whole; older sections only fill the gaps.
       if (!parsedSection) {
+        entries.addAll(section.entries);
         trailer = section.trailer;
         parsedSection = true;
+      } else {
+        for (final entry in section.entries.entries) {
+          entries[entry.key] ??= entry.value;
+        }
       }
       final hybrid = section.trailer['XRefStm'];
       if (hybrid is CosInteger) pending.add(hybrid.value + shift);
@@ -182,10 +185,9 @@ class CosXrefReader {
         final kind = parser.nextToken();
         final objectNumber = start + i;
         if (kind.isKeyword('n')) {
-          entries.putIfAbsent(
-              objectNumber, () => CosXrefEntry.inUse(first, second));
+          entries[objectNumber] ??= CosXrefEntry.inUse(first, second);
         } else if (kind.isKeyword('f')) {
-          entries.putIfAbsent(objectNumber, () => const CosXrefEntry.free());
+          entries[objectNumber] ??= const CosXrefEntry.free();
         } else {
           throw CosParseException('invalid xref entry type', kind.offset);
         }
@@ -233,7 +235,21 @@ class CosXrefReader {
 
     final entries = <int, CosXrefEntry>{};
     final rowLength = widths.fold(0, (a, b) => a + b);
+    // /W holds at least three widths (checked above); more are skipped.
+    final typeWidth = widths[0];
+    final secondWidth = widths[1];
+    final thirdWidth = widths[2];
+    final extra = rowLength - typeWidth - secondWidth - thirdWidth;
     var pos = 0;
+    // Multiplies rather than shifts: on the web a shift stops at 32 bits.
+    int read(int width) {
+      var value = 0;
+      for (var k = 0; k < width; k++) {
+        value = value * 256 + data[pos++];
+      }
+      return value;
+    }
+
     for (var r = 0; r + 1 < ranges.length; r += 2) {
       final start = ranges[r];
       final count = ranges[r + 1];
@@ -242,26 +258,20 @@ class CosXrefReader {
       // Si salta l'intervallo (come fa PDF.js).
       if (rowLength == 0) continue;
       for (var i = 0; i < count && pos + rowLength <= data.length; i++) {
-        final fields = <int>[];
-        for (final width in widths) {
-          var value = 0;
-          for (var k = 0; k < width; k++) {
-            value = (value << 8) | data[pos++];
-          }
-          fields.add(value);
-        }
+        final first = read(typeWidth);
+        final second = read(secondWidth);
+        final third = read(thirdWidth);
+        pos += extra;
         // a zero-width type field defaults to "in use" (§7.5.8.3)
-        final type = widths[0] == 0 ? 1 : fields[0];
+        final type = typeWidth == 0 ? 1 : first;
         final objectNumber = start + i;
         switch (type) {
           case 0:
-            entries.putIfAbsent(objectNumber, () => const CosXrefEntry.free());
+            entries[objectNumber] ??= const CosXrefEntry.free();
           case 1:
-            entries.putIfAbsent(objectNumber,
-                () => CosXrefEntry.inUse(fields[1], fields[2]));
+            entries[objectNumber] ??= CosXrefEntry.inUse(second, third);
           case 2:
-            entries.putIfAbsent(objectNumber,
-                () => CosXrefEntry.compressed(fields[1], fields[2]));
+            entries[objectNumber] ??= CosXrefEntry.compressed(second, third);
         }
       }
     }

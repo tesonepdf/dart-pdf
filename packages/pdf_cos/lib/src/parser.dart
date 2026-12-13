@@ -17,7 +17,15 @@ class CosParser {
 
   final CosLexer _lexer;
   final CosResolver? _resolver;
-  final List<CosToken> _lookahead = [];
+  /// Lookahead tokens in a fixed ring, so reading one shifts nothing. Four
+  /// slots are enough: the deepest look is `peekToken(2)`.
+  final List<CosToken?> _ahead = List<CosToken?>.filled(4, null);
+  int _aheadHead = 0;
+  int _aheadCount = 0;
+
+  /// Shared objects for -1..256, the integers a PDF repeats most.
+  static final List<CosInteger> _smallInts =
+      List<CosInteger>.generate(258, (i) => CosInteger(i - 1));
 
   /// Massima profondita' di array e dizionari annidati accettata da
   /// [parseObject]. Ogni livello e' una chiamata ricorsiva: un file ostile
@@ -30,18 +38,28 @@ class CosParser {
   Uint8List get bytes => _lexer.bytes;
 
   CosToken peekToken([int n = 0]) {
-    while (_lookahead.length <= n) {
-      _lookahead.add(_lexer.nextToken());
+    RangeError.checkValueInInterval(n, 0, 3, 'n');
+    while (_aheadCount <= n) {
+      _ahead[(_aheadHead + _aheadCount) & 3] = _lexer.nextToken();
+      _aheadCount++;
     }
-    return _lookahead[n];
+    return _ahead[(_aheadHead + n) & 3]!;
   }
 
-  CosToken nextToken() =>
-      _lookahead.isNotEmpty ? _lookahead.removeAt(0) : _lexer.nextToken();
+  CosToken nextToken() {
+    if (_aheadCount == 0) return _lexer.nextToken();
+    final token = _ahead[_aheadHead]!;
+    _ahead[_aheadHead] = null;
+    _aheadHead = (_aheadHead + 1) & 3;
+    _aheadCount--;
+    return token;
+  }
 
   /// Discards lookahead and continues lexing from [position].
   void seek(int position) {
-    _lookahead.clear();
+    _ahead.fillRange(0, 4, null);
+    _aheadHead = 0;
+    _aheadCount = 0;
     _lexer.position = position;
   }
 
@@ -75,7 +93,10 @@ class CosParser {
           return CosReference(number, generation);
         }
         nextToken();
-        return CosInteger(t.intValue);
+        final value = t.intValue;
+        return value >= -1 && value <= 256
+            ? _smallInts[value + 1]
+            : CosInteger(value);
       case CosTokenType.real:
         nextToken();
         return CosReal(t.realValue);
