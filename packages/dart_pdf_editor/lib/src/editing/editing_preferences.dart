@@ -735,6 +735,17 @@ class PdfEditingPreferences extends ChangeNotifier
     unawaited(store.setString(_viewportsKey, jsonEncode(list)));
   }
 
+  /// Acceso dall'app: il foglio si apre tutto intero al centro dello schermo,
+  /// e zoom e posizione di prima della chiusura non si rimettono.
+  static bool openWholeSheetCentered = false;
+
+  final Set<String> _viewportsThisRun = {};
+
+  /// Vero se la posizione di [documentKey] e' stata presa in questa apertura
+  /// dell'app.
+  bool viewportSetThisRun(String documentKey) =>
+      _viewportsThisRun.contains(documentKey);
+
   /// The saved viewport for the document keyed by [documentKey] (see
   /// `pdfDocumentKey`), or null when none has been stored - what a host
   /// passes to `PdfViewer.initialViewport` so reopening a document lands
@@ -748,6 +759,7 @@ class PdfEditingPreferences extends ChangeNotifier
   /// listeners.
   void setViewport(String documentKey, PdfViewport? viewport) {
     if (documentKey.isEmpty) return;
+    _viewportsThisRun.add(documentKey);
     if (viewport == null) {
       if (_viewports.remove(documentKey) == null) return;
     } else {

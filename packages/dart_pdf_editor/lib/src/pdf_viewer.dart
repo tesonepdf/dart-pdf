@@ -20,6 +20,7 @@ import 'annotation_tap.dart';
 import 'debug_overlays.dart';
 import 'live_raster_budget.dart';
 import 'note_popup.dart';
+import 'editing/editing_preferences.dart';
 import 'editing/editing_controller.dart';
 import 'editing/editing_fonts.dart';
 import 'editing/editing_form_layer.dart';
@@ -9098,6 +9099,13 @@ class _PdfViewerState extends State<PdfViewer>
     return (lo, hi);
   }
 
+  /// Mette al centro dello spazio libero un documento che sta tutto a video.
+  void _centerSheet() {
+    if (!mounted || !_subFit || !_subFitFitsMain) return;
+    final (lo, hi) = _subFitMainRange;
+    _subFitOffset.value = _axisOffset((lo + hi) / 2, 0);
+  }
+
   /// Lo spostamento da applicare ora, tenuto dentro i limiti. Zero quando lo
   /// zoom non e' sotto l'adattamento.
   Offset get _subFitShift {
@@ -9684,14 +9692,23 @@ class _PdfViewerState extends State<PdfViewer>
           // narrower. (For a horizontal layout "width"/"page" read as the
           // cross/both axes respectively.)
           final firstMainAtFit = _pages.isNotEmpty ? _slotMain(0, 1) : 0.0;
+          // foglio intero: deve stare nello spazio libero sotto la barra
+          final whole = PdfEditingPreferences.openWholeSheetCentered &&
+              widget.initialFit == PdfViewerFit.page;
+          final pageWindow =
+              whole ? _mainView - _subFitMainInset - _leadMain - 1 : _mainView;
           _layoutZoom = widget.initialFit == PdfViewerFit.fill &&
                   firstMainAtFit > 0
               ? ((_mainView - widget.leadingPadding) / firstMainAtFit)
                   .clamp(1.0, widget.maxZoom)
               : widget.initialFit == PdfViewerFit.page && firstMainAtFit > 0
-                  ? (_mainView / firstMainAtFit).clamp(widget.minZoom, 1.0)
+                  ? (pageWindow / firstMainAtFit).clamp(widget.minZoom, 1.0)
                   : 1.0;
           _fitLayoutZoom = _layoutZoom;
+          if (whole) {
+            WidgetsBinding.instance
+                .addPostFrameCallback((_) => _centerSheet());
+          }
         }
         if (_onScreenSpan.first < 0) {
           // A document that opens and is never scrolled or zoomed calls

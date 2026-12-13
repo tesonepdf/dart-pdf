@@ -121,6 +121,9 @@ class OnDeviceOcr {
     }
   }
 
+  /// Vero se l'OCR puo' partire senza chiedere di scaricare il modello.
+  Future<bool> isModelReady() => Future.value(false);
+
   /// Starts OCR over [bytes]. The first run confirms the model download, then
   /// recognition runs entirely in the browser process. [onComplete],
   /// [onRecognized] and [automatic] behave as in the native implementation;

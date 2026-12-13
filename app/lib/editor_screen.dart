@@ -233,6 +233,7 @@ class EditorScreen extends StatefulWidget {
     this.recentThumbnails,
     this.ocr,
     this.autoOcr,
+    this.preloadRestoredTabs = false,
     this.askPagesBeforeSending = false,
   });
 
@@ -265,6 +266,9 @@ class EditorScreen extends StatefulWidget {
   /// L'app vera lo accende; di base e' spento, cosi' i test che condividono o
   /// salvano con nome non trovano una finestra davanti.
   final bool askPagesBeforeSending;
+
+  /// Apre in secondo piano, OCR compreso, le schede ripristinate all'avvio.
+  final bool preloadRestoredTabs;
 
   /// Override for the print action. Tests inject a fake to assert the menu and
   /// shortcut wiring without the native printer's platform channel.
@@ -1355,8 +1359,8 @@ class _EditorScreenState extends State<EditorScreen>
     // paths already open).
     // Letto prima di tutto il resto: e' il documento da rimettere davanti.
     final remembered = await _session.loadActiveDocument();
-    await _recoverUnsavedChanges();
-    if (!mounted) return;
+    // Gli elenchi si leggono prima del recupero: tra il recupero e le schede
+    // non deve passare a video un altro file.
     final stored = await _session.load();
     // La pagina e la posizione non si salvano piu' su disco: dopo la chiusura
     // dell'app la scheda si apre centrata. Si cancella quella vecchia.
@@ -1365,6 +1369,8 @@ class _EditorScreenState extends State<EditorScreen>
     if (_session.pages.isNotEmpty) unawaited(_session.savePages(const {}));
     final sessions = widget.windowSessions;
     final windows = sessions != null ? await sessions.load() : [stored];
+    if (!mounted) return;
+    await _recoverUnsavedChanges();
     final documents = [...?windows.firstOrNull];
     if (mounted && !_hasExplicitLaunchTarget) {
       // Every other window of the last session reopens as its own window, in
@@ -1453,6 +1459,9 @@ class _EditorScreenState extends State<EditorScreen>
     // materialize (see _buildBody / _materializeDeferredPath).
     _restoringSession = true;
     final unavailable = <String>[];
+    // Il documento da guardare si aspetta solo dopo aver messo tutte le
+    // schede: cosi' a video non passa nessun altro file.
+    Future<bool>? eagerRead;
     try {
       for (var i = 0; i < documents.length; i++) {
         final doc = documents[i];
@@ -1462,11 +1471,26 @@ class _EditorScreenState extends State<EditorScreen>
             _tabs.any((t) => t.originPath == key || t.cachePath == key)) {
           continue;
         }
-        if (!await _reopenSessionDocument(doc, eager: i == eager)) {
+        final read = _reopenSessionDocument(doc, eager: i == eager);
+        if (i == eager) {
+          eagerRead = read;
+        } else if (!await read) {
           unavailable.add(doc.title);
         }
         if (!mounted) return;
       }
+      if (eager >= 0 && !_openedFromOutside) {
+        final target = documents[eager];
+        final at = _tabs.indexWhere((t) => _isDocument(t,
+            path: target.path,
+            cachePath: target.cachePath,
+            uri: target.uri));
+        if (at >= 0) setState(() => _activeIndex = at);
+      }
+      if (eagerRead != null && !await eagerRead) {
+        unavailable.add(documents[eager].title);
+      }
+      if (!mounted) return;
     } finally {
       _restoringSession = false;
     }
@@ -1502,6 +1526,99 @@ class _EditorScreenState extends State<EditorScreen>
         'open-trace: background restore now has ${_tabs.length} tabs; '
         '${_tabs.where((tab) => tab.isDeferred || tab.isDeferredPath).length} '
         'need materialization');
+    if (widget.preloadRestoredTabs) await _preloadRestoredTabs();
+  }
+
+  /// La scheda di cui si sta facendo l'OCR in secondo piano: finche' non la si
+  /// guarda, la scansione non mostra niente.
+  DocumentTab? _quietOcrTab;
+
+  /// Apre in secondo piano, una alla volta, le schede ripristinate e ne
+  /// prepara il testo OCR: quando si scelgono sono gia' pronte.
+  Future<void> _preloadRestoredTabs() async {
+    final restored = <DocumentTab>[];
+    for (final tab in List.of(_tabs)) {
+      if (!tab.isDeferred && !tab.isDeferredPath) continue;
+      await _waitForRestore(const Duration(milliseconds: 300));
+      if (!mounted) return;
+      final built = await _buildInBackground(tab);
+      if (!mounted) return;
+      if (built != null) restored.add(built);
+    }
+    for (final tab in restored) {
+      await _preloadOcr(tab);
+      if (!mounted) return;
+    }
+  }
+
+  /// Costruisce la sessione di [tab] senza mostrarla. Null se nel frattempo la
+  /// scheda e' stata scelta o chiusa, o se va aperta a video (PDF protetto o
+  /// non leggibile): allora resta com'e'.
+  Future<DocumentTab?> _buildInBackground(DocumentTab tab) async {
+    bool waiting() => _tabs.contains(tab) && !tab.materializing;
+    if (!waiting()) return null;
+    try {
+      final path = tab.originPath;
+      final bytes = tab.deferredBytes ??
+          (path == null
+              ? null
+              : await readPdfAtPath(path, bookmark: tab.originBookmark));
+      if (bytes == null || !mounted || !waiting()) return null;
+      final built = DocumentTab.document(
+        title: tab.title,
+        bytes: bytes,
+        preferences: _prefs,
+        originPath: tab.originPath,
+        originBookmark: tab.originBookmark,
+        cachePath: tab.cachePath,
+      )..originUri = tab.originUri;
+      // Un PDF protetto si riscrive senza protezione: solo se lo si apre.
+      if (built.isDirty) {
+        built.dispose();
+        return null;
+      }
+      built.lastModified = tab.lastModified;
+      setState(() => _tabSet.replace(tab, built));
+      unawaited(_persistSession());
+      return built;
+    } catch (e) {
+      AppDevTools.instance.addLog(
+          'background open of "${tab.title}" skipped: $e',
+          level: DevLogLevel.error);
+      return null;
+    }
+  }
+
+  Future<void> _preloadOcr(DocumentTab tab) async {
+    final controller = tab.session;
+    if (controller == null || _readOnly || !OnDeviceOcr.isSupported) return;
+    await _autoOcr.load();
+    if (!mounted || !_autoOcr.value) return;
+    while (_ocr.isBusy) {
+      await _waitForRestore(const Duration(milliseconds: 500));
+      if (!mounted) return;
+    }
+    if (!_tabs.contains(tab) ||
+        tab.session != controller ||
+        tab.autoOcrChecked) {
+      return;
+    }
+    tab.autoOcrChecked = true;
+    if (!pdfDocumentLooksScanned(controller.document)) return;
+    if (await _applyCachedOcr(tab, controller) || !mounted) return;
+    // Senza modello scaricato comparirebbe la richiesta: si fa quando si apre.
+    if (!await _ocr.isModelReady() || !mounted || _ocr.isBusy) {
+      tab.autoOcrChecked = false;
+      return;
+    }
+    _quietOcrTab = tab;
+    try {
+      await _runAutoOcr(tab, controller, quiet: true);
+    } finally {
+      _quietOcrTab = null;
+    }
+    if (!mounted) return;
+    if (_active case final active?) _maybeAutoOcr(active);
   }
 
   Future<void> _waitForRestore(Duration duration) {
@@ -4557,8 +4674,8 @@ class _EditorScreenState extends State<EditorScreen>
     task?.cancel();
   }
 
-  Future<void> _runAutoOcr(
-      DocumentTab tab, PdfEditingController controller) async {
+  Future<void> _runAutoOcr(DocumentTab tab, PdfEditingController controller,
+      {bool quiet = false}) async {
     final snapshot = OcrSessionSnapshot.of(controller);
     // A copy: after an undo, the next edit overwrites the session buffer
     // past that revision, and the job reads its snapshot lazily. Il tab la
@@ -4573,7 +4690,7 @@ class _EditorScreenState extends State<EditorScreen>
         title: tab.title,
         automatic: true,
         onToast: (message) {
-          if (mounted) _toast(message);
+          if (mounted && !quiet) _toast(message);
         },
         onRecognized: (spans) {
           if (!mounted || !_tabs.contains(tab) || tab.session != controller) {
@@ -4583,9 +4700,10 @@ class _EditorScreenState extends State<EditorScreen>
           final l10n = appL10n(context);
           final written = applyOcrToSession(controller, snapshot, spans);
           if (written == null) {
-            _toast(l10n.ocrAutoDocumentChanged);
+            if (!quiet) _toast(l10n.ocrAutoDocumentChanged);
           } else if (written > 0) {
             tab.preOcrBytes = original;
+            if (quiet) return;
             if (_autoOcr.offered) {
               _toast(l10n.ocrAutoResult);
             } else {
@@ -8599,7 +8717,8 @@ class _EditorScreenState extends State<EditorScreen>
       // user keeps using the PDF while hundreds of pages are recognized.
       ValueListenableBuilder<OcrJobStatus?>(
         valueListenable: _ocr.status,
-        builder: (context, status, _) => status == null
+        builder: (context, status, _) => status == null ||
+                (_quietOcrTab != null && !identical(_active, _quietOcrTab))
             ? const SizedBox.shrink()
             : OcrStatusChip(status: status, onCancel: _ocr.cancel),
       ),

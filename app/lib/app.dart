@@ -311,6 +311,7 @@ class _DartPdfWindow extends StatelessWidget {
             launchArgs: launchArgs,
             autoCheckUpdates: autoCheckUpdates,
             askPagesBeforeSending: true,
+            preloadRestoredTabs: true,
             onNewWindow: onNewWindow,
             initialHandoff: initialHandoff,
             oidcTokenProvider: oidcTokenProvider,

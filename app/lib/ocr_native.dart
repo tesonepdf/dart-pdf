@@ -220,6 +220,9 @@ class OnDeviceOcr {
     }
   }
 
+  /// Vero se l'OCR puo' partire senza chiedere di scaricare il modello.
+  Future<bool> isModelReady() => _manager.isDownloaded(_model);
+
   /// Starts a resumable OCR job over [bytes] in the open app and returns once it
   /// finishes (so the caller can `unawaited` it). On success [onComplete] is
   /// handed the OCR'd PDF - or, when [onRecognized] is given instead, the

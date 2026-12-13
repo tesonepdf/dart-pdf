@@ -35,6 +35,9 @@ class OnDeviceOcr {
 
   void dispose() => status.dispose();
 
+  /// Vero se l'OCR puo' partire senza chiedere di scaricare il modello.
+  Future<bool> isModelReady() => Future.value(false);
+
   Future<void> start(
     BuildContext context, {
     required Uint8List bytes,

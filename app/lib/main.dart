@@ -53,6 +53,7 @@ Future<void> main(List<String> args) async {
     const Duration(seconds: 8),
     () => syncWorkflowLog(),
   ));
+  PdfEditingPreferences.openWholeSheetCentered = true;
   PdfEditingPreferences.onWriteError = (e, s) => AppLog.instance
       .error('Salvataggio scelte degli strumenti (colore, spessore...)', e, s);
 

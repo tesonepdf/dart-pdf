@@ -963,10 +963,19 @@ class PdfViewportMemory {
   }
 
   Future<void> _restore(String key) async {
+    final whole = PdfEditingPreferences.openWholeSheetCentered;
+    // letto subito: il visualizzatore appena aperto scrive la sua posizione
+    final thisRun = preferences.viewportSetThisRun(key);
     await preferences.ready;
     if (key != _documentKey) return; // document swapped while loading
     final viewport = preferences.viewportFor(key);
-    if (viewport != null) viewer.restoreViewport(viewport);
+    if (viewport == null) return;
+    // foglio intero: torna solo una pagina avanti o un ingrandimento scelto
+    // in questa apertura dell'app
+    if (whole && (!thisRun || (viewport.page == 0 && viewport.zoom <= 1.001))) {
+      return;
+    }
+    viewer.restoreViewport(viewport);
   }
 
   /// Switches to a different document: writes the outgoing one's position,
