@@ -500,7 +500,7 @@ class _EditorScreenState extends State<EditorScreen>
   /// da ripristinare. Annulla e ripeti restano (vedi [EditHistoryKeeper]):
   /// annullando si arriva fino all'originale e il salvataggio successivo lo
   /// riscrive com'era.
-  Future<void> _autoSaveQuiet() async {
+  Future<void> _autoSaveQuiet({bool force = false}) async {
     for (final tab in List.of(_tabs)) {
       final session = tab.session;
       // un documento nuovo mai modificato non si salva
@@ -510,11 +510,11 @@ class _EditorScreenState extends State<EditorScreen>
         continue;
       }
       final length = session.bytes.length;
-      if (_autoSaveSeen[tab] != length ||
+      if ((!force && _autoSaveSeen[tab] != length) ||
           session.hasPendingInk ||
           _savingTabs.contains(tab) ||
           tab.autoOcrRunning ||
-          _autoSaveFailed[tab] == length) {
+          (!force && _autoSaveFailed[tab] == length)) {
         _autoSaveSeen[tab] = length;
         continue;
       }
@@ -1041,12 +1041,21 @@ class _EditorScreenState extends State<EditorScreen>
     ));
   }
 
-  /// Prima di installare un aggiornamento chiede se salvare i documenti con
-  /// modifiche. Salva: salva e dopo l'aggiornamento si riapre con le modifiche.
+  /// Prima di installare un aggiornamento salva da solo i documenti con
+  /// modifiche; chiede solo per quelli che non si sono potuti salvare.
+  /// Salva: salva e dopo l'aggiornamento si riapre con le modifiche.
   /// Non salvare: si riapre com'e' sul disco, senza le modifiche. Il documento
   /// che si stava guardando si riapre comunque (vedi la sessione).
   Future<void> _installUpdateAsking() async {
-    final dirtyTabs = _tabs.where((t) => t.isDirty).toList();
+    // Salvataggio automatico subito, senza aspettare: la domanda sotto
+    // compare solo se qualche documento non si e' potuto salvare.
+    await _autoSaveQuiet(force: true);
+    if (!mounted) return;
+    final dirtyTabs = _tabs
+        .where((t) =>
+            t.isDirty &&
+            !(t.isUnsaved && (t.session?.revisionCount ?? 0) <= 1))
+        .toList();
     if (dirtyTabs.isNotEmpty) {
       final it = Localizations.localeOf(context).languageCode == 'it';
       final choice = await showPdfDialog<int>(
@@ -1510,7 +1519,7 @@ class _EditorScreenState extends State<EditorScreen>
       // whole document again under a fresh id.
       _autosave.track(tab, recovered: record);
       // in fondo, senza prendere il posto dell'ultimo documento guardato
-      _addTab(tab, restored: true, background: true);
+      _addTab(tab, restored: true, background: _tabs.isNotEmpty);
     }
     // Anything nothing adopted (bytes gone, a record we couldn't read) would
     // otherwise be offered back on every launch forever.
