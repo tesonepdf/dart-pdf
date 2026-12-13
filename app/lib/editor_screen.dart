@@ -503,7 +503,9 @@ class _EditorScreenState extends State<EditorScreen>
   Future<void> _autoSaveQuiet() async {
     for (final tab in List.of(_tabs)) {
       final session = tab.session;
-      if (session == null || !tab.isDirty || tab.isUnsaved) {
+      // un documento nuovo mai modificato non si salva
+      final blankNew = tab.isUnsaved && session != null && session.revisionCount <= 1;
+      if (session == null || !tab.isDirty || blankNew) {
         _autoSaveSeen.remove(tab);
         continue;
       }
@@ -520,7 +522,35 @@ class _EditorScreenState extends State<EditorScreen>
       final inPlace = path != null && path.isNotEmpty && supportsInPlaceSave;
       final inPlaceUri =
           !inPlace && tab.originUri != null && supportsMobileInPlaceSave;
-      if (!inPlace && !inPlaceUri) continue;
+      if (!inPlace && !inPlaceUri) {
+        // Senza file di origine (PDF arrivato da un'altra app, documento
+        // nuovo): le modifiche, OCR compreso, vanno nella copia privata
+        // dell'app, che l'avvio successivo riapre cosi' com'e'.
+        if (!_savingTabs.add(tab)) continue;
+        try {
+          final key = await cacheOpenedPdf(session.bytes);
+          if (!mounted) return;
+          if (key != null && _tabs.contains(tab)) {
+            setState(() {
+              tab.cachePath = key;
+              _ownSnapshot.add(tab);
+              tab.markSaved(revisionLength: length);
+            });
+            _autoSaveSeen.remove(tab);
+            unawaited(_autosave.noteSaved(tab));
+            unawaited(_persistSession());
+            _pruneRecentCache();
+          } else {
+            _autoSaveFailed[tab] = length;
+          }
+        } catch (error) {
+          _autoSaveFailed[tab] = length;
+          AppLog.instance.error('Salvataggio automatico', '$error');
+        } finally {
+          _savingTabs.remove(tab);
+        }
+        continue;
+      }
       if (!_savingTabs.add(tab)) continue;
       try {
         final bytes =
@@ -1307,10 +1337,14 @@ class _EditorScreenState extends State<EditorScreen>
       // quello che l'utente vuole vedere.
       if (!_openedFromOutside && wanted >= 0 && wanted < documents.length) {
         final key = documents[wanted].readPath;
-        final at = key == null
+        var at = key == null
             ? -1
             : _tabs
                 .indexWhere((t) => t.originPath == key || t.cachePath == key);
+        if (at < 0) {
+          final title = documents[wanted].title;
+          at = _tabs.indexWhere((t) => t.title == title);
+        }
         if (at >= 0 && mounted) setState(() => _activeIndex = at);
       }
       // Let the tab left active materialize now that restore is done.
@@ -1444,8 +1478,18 @@ class _EditorScreenState extends State<EditorScreen>
     if (!_autosave.enabled) return;
     final recovered = await _autosave.recover();
     if (!mounted) return;
+    var adopted = 0;
     for (final doc in recovered) {
       final record = doc.record;
+      // un documento nuovo rimasto vuoto non si recupera: sarebbe una pagina
+      // bianca a ogni avvio (la copia viene eliminata qui sotto)
+      if (record.savedLength < 0 &&
+          record.originPath.isEmpty &&
+          record.cachePath == null &&
+          doc.bytes.length < 2000) {
+        continue;
+      }
+      adopted++;
       final cachePath = record.cachePath;
       final liveCachePath =
           cachePath == null ? null : await resolveCachedPdfKey(cachePath);
@@ -1465,13 +1509,14 @@ class _EditorScreenState extends State<EditorScreen>
       // open path, so continued editing appends to it instead of mirroring the
       // whole document again under a fresh id.
       _autosave.track(tab, recovered: record);
-      _addTab(tab, restored: true);
+      // in fondo, senza prendere il posto dell'ultimo documento guardato
+      _addTab(tab, restored: true, background: true);
     }
     // Anything nothing adopted (bytes gone, a record we couldn't read) would
     // otherwise be offered back on every launch forever.
     await _autosave.pruneAfterRecovery();
-    if (recovered.isEmpty || !mounted) return;
-    final count = recovered.length;
+    if (adopted == 0 || !mounted) return;
+    final count = adopted;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _toast(appL10n(context).editorRecoveredUnsavedChanges(count));
