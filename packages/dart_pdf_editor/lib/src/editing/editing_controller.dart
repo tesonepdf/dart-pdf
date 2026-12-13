@@ -2462,6 +2462,71 @@ class PdfEditingController extends ChangeNotifier {
     }
   }
 
+  /// Replays [changes] from another device or session as **one** revision:
+  /// one save, one undo checkpoint, one notification.
+  ///
+  /// The page content ends up as if each change went through
+  /// [applyRemoteChange] in order: the same editor operations run, only the
+  /// save happens once. If one of them throws, the batch is dropped and the
+  /// changes are replayed one at a time, so those before the faulty one stay.
+  /// Returns whether the document changed.
+  bool applyRemoteChanges(List<PdfAnnotationChange> changes) {
+    if (changes.isEmpty) return false;
+    if (changes.length == 1) return applyRemoteChange(changes.single);
+
+    final cursor = _cursor;
+    _applyingRemote = true;
+    _committingRemoteRevision = true;
+    try {
+      return apply((editor) {
+        for (final change in changes) {
+          _stageRemoteChange(editor, change);
+        }
+      });
+    } catch (_) {
+      // Already committed: the failure is not in staging, don't apply twice.
+      if (_cursor != cursor) rethrow;
+      // Staging edits the parsed document in place: parse the bytes again.
+      _document = PdfDocument.open(bytes, password: _password);
+      _revisionId++;
+      _invalidateElements();
+      var changed = false;
+      for (final change in changes) {
+        changed = applyRemoteChange(change) || changed;
+      }
+      return changed;
+    } finally {
+      _committingRemoteRevision = false;
+      _applyingRemote = false;
+    }
+  }
+
+  /// One change of a batch, staged on [editor]; same rules as
+  /// [applyRemoteChange].
+  void _stageRemoteChange(PdfEditor editor, PdfAnnotationChange change) {
+    switch (change.kind) {
+      case PdfAnnotationChangeKind.created:
+      case PdfAnnotationChangeKind.modified:
+        final snapshot = change.snapshot;
+        final name = snapshot?.name;
+        if (snapshot == null || name == null) return;
+        if (change.pageIndex < 0 || change.pageIndex >= _document.pageCount) {
+          return;
+        }
+        final existing = findAnnotationByName(name);
+        final touched = {change.pageIndex, if (existing != null) existing.$1};
+        _selected.removeWhere((slot) => touched.contains(slot.$1));
+        editor.upsertAnnotation(change.pageIndex, snapshot);
+      case PdfAnnotationChangeKind.removed:
+        final name = change.name;
+        if (name == null) return;
+        final existing = findAnnotationByName(name);
+        if (existing == null) return;
+        _selected.removeWhere((slot) => slot.$1 == existing.$1);
+        editor.removeAnnotation(existing.$1, existing.$2);
+    }
+  }
+
   /// Stamps a generated /NM on every annotation that lacks one (see
   /// [PdfAnnotationEditing.nameAnnotations]) - run once when opening a
   /// document for sync, before [annotationBaseline]. Returns how many
