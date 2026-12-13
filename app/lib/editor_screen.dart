@@ -468,6 +468,44 @@ class _EditorScreenState extends State<EditorScreen>
     return (key == null || key.isEmpty) ? null : key;
   }
 
+  /// Vero da quando il ripristino all'avvio ha rimesso sullo schermo l'ultimo
+  /// documento: prima, le schede che passano attive non vanno ricordate.
+  bool _activeRestored = false;
+
+  /// Ultimo valore scritto da [_rememberActive].
+  String? _rememberedActive;
+
+  /// Scrive subito quale documento si sta guardando, cosi' resta anche se
+  /// l'app viene chiusa dalle app recenti un attimo dopo.
+  void _rememberActive() {
+    if (!widget.ownsApplicationSession || !_activeRestored) return;
+    final tab = _active;
+    if (tab == null) {
+      if (_tabs.isEmpty && _rememberedActive != null) {
+        _rememberedActive = null;
+        unawaited(_session.saveActiveDocument(null));
+      }
+      return;
+    }
+    if (_sessionKey(tab) == null) return;
+    final doc = SessionDocument(
+        title: tab.title,
+        path: tab.originPath ?? '',
+        cachePath: tab.cachePath,
+        bookmark: tab.originBookmark,
+        uri: tab.originUri);
+    final value = '${doc.toJson()}';
+    if (value == _rememberedActive) return;
+    _rememberedActive = value;
+    unawaited(_session.saveActiveDocument(doc));
+  }
+
+  bool _isDocument(DocumentTab tab,
+          {String? path, String? cachePath, String? uri}) =>
+      (uri != null && tab.originUri == uri) ||
+      (path != null && path.isNotEmpty && tab.originPath == path) ||
+      (cachePath != null && cachePath.isNotEmpty && tab.cachePath == cachePath);
+
   /// Ogni 2 secondi: avvia il tracciamento delle modifiche anche per schede
   /// aperte in modi che non passano da `_persistSession` e salva la scheda
   /// attiva se e' cambiata. La pagina in vista non si salva.
@@ -475,6 +513,7 @@ class _EditorScreenState extends State<EditorScreen>
     if (!mounted || !widget.ownsApplicationSession) return;
     _autosave.syncTracking(_tabs);
     _history.syncTracking(_tabs);
+    _rememberActive();
     if (!_sessionLoaded) return;
     _applyPendingPages();
     final activeTab = _active;
@@ -1314,6 +1353,8 @@ class _EditorScreenState extends State<EditorScreen>
     // Unsaved work comes back first, so a document recovered with its edits
     // wins over the same file restored flat from disk below (the loop skips
     // paths already open).
+    // Letto prima di tutto il resto: e' il documento da rimettere davanti.
+    final remembered = await _session.loadActiveDocument();
     await _recoverUnsavedChanges();
     if (!mounted) return;
     final stored = await _session.load();
@@ -1337,19 +1378,32 @@ class _EditorScreenState extends State<EditorScreen>
           documents.addAll(other);
         }
       }
-      await _reopenSessionDocuments(documents,
-          eagerIndex: _session.activeIndex);
+      var wanted = _session.activeIndex;
+      if (remembered != null) {
+        bool same(SessionDocument d) =>
+            (remembered.uri != null && d.uri == remembered.uri) ||
+            (remembered.path.isNotEmpty && d.path == remembered.path) ||
+            (remembered.cachePath != null &&
+                d.cachePath == remembered.cachePath);
+        var at = documents.indexWhere(same);
+        // Aperto un attimo prima della chiusura e non ancora nell'elenco.
+        if (at < 0 && !windows.any((w) => w.any(same))) {
+          documents.add(remembered);
+          at = documents.length - 1;
+        }
+        if (at >= 0) wanted = at;
+      }
+      await _reopenSessionDocuments(documents, eagerIndex: wanted);
       if (!mounted) return;
       // Torna al documento che si stava guardando.
-      final wanted = _session.activeIndex;
       // ...ma non se nel frattempo è stato aperto un file da un'altra app: è
       // quello che l'utente vuole vedere.
       if (!_openedFromOutside && wanted >= 0 && wanted < documents.length) {
-        final key = documents[wanted].readPath;
-        var at = key == null
-            ? -1
-            : _tabs
-                .indexWhere((t) => t.originPath == key || t.cachePath == key);
+        final target = documents[wanted];
+        var at = _tabs.indexWhere((t) => _isDocument(t,
+            path: target.path,
+            cachePath: target.cachePath,
+            uri: target.uri));
         if (at < 0) {
           final title = documents[wanted].title;
           at = _tabs.indexWhere((t) => t.title == title);
@@ -1365,6 +1419,7 @@ class _EditorScreenState extends State<EditorScreen>
       _sessionLoaded = true;
     }
     sessions?.markLoaded();
+    _activeRestored = true;
     unawaited(_persistSession());
   }
 
@@ -1575,11 +1630,6 @@ class _EditorScreenState extends State<EditorScreen>
         cachePath: doc.cachePath,
       );
       _addTab(tab, restored: true);
-      _recents.add(
-          title: doc.title,
-          path: originPath,
-          cachePath: doc.cachePath,
-          bookmark: doc.bookmark);
       if (eager) _materializeDeferredPath(tab);
       return true;
     }
@@ -1604,7 +1654,9 @@ class _EditorScreenState extends State<EditorScreen>
         // file threw and dropped its placeholder above); defer the parse so a
         // multi-document session doesn't open every file at once on launch. The
         // active tab materializes as soon as it's shown (see _buildBody).
-        final opened = _replaceLoadingTab(
+        // Il ripristino non tocca i recenti: l'ordine resta quello delle
+        // aperture fatte dall'utente.
+        _replaceLoadingTab(
           loading,
           DocumentTab.deferred(
             title: doc.title,
@@ -1614,14 +1666,6 @@ class _EditorScreenState extends State<EditorScreen>
             cachePath: doc.cachePath,
           ),
         );
-        if (opened) {
-          _recents.add(
-              title: doc.title,
-              path: originPath,
-              cachePath: doc.cachePath,
-              bookmark: doc.bookmark,
-              uri: doc.uri);
-        }
         return true;
       } catch (e) {
         // The file is gone (moved/deleted): drop the placeholder and let the
@@ -1688,13 +1732,14 @@ class _EditorScreenState extends State<EditorScreen>
     // session has been read back still deserves its unsaved edits protected.
     _autosave.syncTracking(_tabs);
     _history.syncTracking(_tabs);
+    _rememberActive();
     final slot = _sessionSlot;
     if (!(slot != null || widget.ownsApplicationSession) || !_sessionLoaded) {
       return;
     }
     await _snapshotKeylessTabs();
     final documents = <SessionDocument>[];
-    final seen = <String>{};
+    final seen = <String, int>{};
     var activeInSession = 0;
     final activeTab = _active;
     for (final tab in _tabs) {
@@ -1705,8 +1750,15 @@ class _EditorScreenState extends State<EditorScreen>
       // comparison tab, or a web pick whose snapshot failed) can't be read back
       // and are skipped.
       final key = (path != null && path.isNotEmpty) ? path : cachePath;
-      if (key == null || key.isEmpty || !seen.add(key)) continue;
-      if (identical(tab, activeTab)) activeInSession = documents.length;
+      if (key == null || key.isEmpty) continue;
+      // Un doppione non va nell'elenco, ma se e' quello sullo schermo vale la
+      // posizione del suo gemello.
+      final twin = seen[key];
+      if (identical(tab, activeTab)) {
+        activeInSession = twin ?? documents.length;
+      }
+      if (twin != null) continue;
+      seen[key] = documents.length;
       documents.add(SessionDocument(
           title: tab.title,
           path: path ?? '',
@@ -4075,6 +4127,26 @@ class _EditorScreenState extends State<EditorScreen>
       await _pickAndOpen();
       return;
     }
+    // Gia' aperto: si va alla sua scheda. Con l'indirizzo del file (Android) e
+    // senza modifiche si rilegge il file vero e la scheda vecchia si chiude.
+    final twins = _tabs
+        .where((t) => _isDocument(t,
+            path: entry.path, cachePath: entry.cachePath, uri: entry.uri))
+        .toList();
+    final reread = entry.uri != null && supportsMobileInPlaceSave;
+    if (twins.isNotEmpty && (!reread || twins.any((t) => t.isDirty))) {
+      final keep =
+          twins.firstWhere((t) => t.isDirty, orElse: () => twins.first);
+      setState(() => _activeIndex = _tabs.indexOf(keep));
+      unawaited(_persistSession());
+      await _recents.add(
+          title: entry.title,
+          path: entry.path,
+          cachePath: entry.cachePath,
+          bookmark: entry.bookmark,
+          uri: entry.uri);
+      return;
+    }
     // Desktop reopens by its writable origin; a mobile entry reads back its
     // private snapshot but has no origin, so saves there still go save-as.
     final originPath = entry.path;
@@ -4131,6 +4203,7 @@ class _EditorScreenState extends State<EditorScreen>
       );
       final opened = _replaceLoadingTab(loading, reopened);
       if (opened) {
+        if (twins.isNotEmpty) unawaited(_closeTabs(twins));
         if (fromOriginal) {
           // La copia privata si aggiorna con quello che e' stato appena letto.
           unawaited(_snapshotOpenedDocument(reopened, bytes));
@@ -8146,6 +8219,7 @@ class _EditorScreenState extends State<EditorScreen>
 
   @override
   Widget build(BuildContext context) {
+    _rememberActive();
     final tab = _active;
     // Il tasto Salva sopra la casella di testo usa il salvataggio dell'app.
     if (tab != null) {

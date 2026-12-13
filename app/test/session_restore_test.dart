@@ -543,6 +543,50 @@ void main() {
     await recents.load();
     expect(recents.items.first.path, a);
   });
+
+  testWidgets('torna il documento ricordato anche se non e\' nell\'elenco',
+      (tester) async {
+    final a = seedFile('a.pdf');
+    final b = seedFile('b.pdf');
+    SharedPreferences.setMockInitialValues({
+      'dart_pdf_editor_app.session': jsonEncode([
+        {'t': 'a.pdf', 'p': a}
+      ]),
+      'dart_pdf_editor_app.session_active': 0,
+      'dart_pdf_editor_app.session_active_doc':
+          jsonEncode({'t': 'b.pdf', 'p': b}),
+    });
+
+    await pumpEditor(tester);
+
+    expect(tabTitle('a.pdf'), findsOneWidget);
+    expect(
+        tester.widget<MiddleEllipsisText>(tabTitle('b.pdf')).style?.fontWeight,
+        FontWeight.w600);
+    expect((await SessionStore().loadActiveDocument())?.path, b);
+  });
+
+  testWidgets('il ripristino non cambia l\'ordine dei recenti', (tester) async {
+    final a = seedFile('a.pdf');
+    final b = seedFile('b.pdf');
+    SharedPreferences.setMockInitialValues({
+      'dart_pdf_editor_app.session': jsonEncode([
+        {'t': 'a.pdf', 'p': a},
+        {'t': 'b.pdf', 'p': b},
+      ]),
+      'dart_pdf_editor_app.recents': jsonEncode([
+        {'t': 'b.pdf', 'p': b, 'o': 2},
+        {'t': 'a.pdf', 'p': a, 'o': 1},
+      ]),
+    });
+
+    await pumpEditor(tester);
+
+    final recents = RecentsStore();
+    addTearDown(recents.dispose);
+    await recents.load();
+    expect(recents.items.map((e) => e.path), [b, a]);
+  });
 }
 
 final _onePixelPng = Uint8List.fromList([

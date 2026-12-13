@@ -121,6 +121,40 @@ class SessionStore implements WindowSessionPersistence {
   static const _activeKey = 'dart_pdf_editor_app.session_active';
   static const _pagesKey = 'dart_pdf_editor_app.session_pages';
 
+  /// Il documento sullo schermo, ricordato per identita' (file, indirizzo o
+  /// copia) e non per posizione nell'elenco: si scrive appena cambia.
+  static const _activeDocKey = 'dart_pdf_editor_app.session_active_doc';
+
+  Future<SessionDocument?> loadActiveDocument() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_activeDocKey);
+      if (raw == null) return null;
+      final docs = _decodeDocuments([jsonDecode(raw)]);
+      if (docs == null || docs.isEmpty) return null;
+      return await _rebase(docs.first);
+    } catch (e) {
+      AppDevTools.instance
+          .addLog('active document load failed: $e', level: DevLogLevel.error);
+      return null;
+    }
+  }
+
+  /// Con [doc] nullo (nessuna scheda aperta) si dimentica.
+  Future<void> saveActiveDocument(SessionDocument? doc) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (doc == null) {
+        await prefs.remove(_activeDocKey);
+      } else {
+        await prefs.setString(_activeDocKey, jsonEncode(doc.toJson()));
+      }
+    } catch (e) {
+      AppDevTools.instance
+          .addLog('active document save failed: $e', level: DevLogLevel.error);
+    }
+  }
+
   /// The same documents grouped by window: `{"windows": [[doc, ...], ...]}`.
   static const _windowsKey = 'dart_pdf_editor_app.session.windows';
 
