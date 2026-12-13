@@ -816,13 +816,13 @@ class _EditorScreenState extends State<EditorScreen>
       // have one Dart handler, so letting every window register would make the
       // newest secondary window steal delivery from the primary.
       _incoming.start();
-      _incomingSub = _incoming.files.listen(_openIncomingBatch);
+      _incomingSub = _incoming.files.listen(_onIncoming);
       _incoming.initialFiles().then((files) {
-        if (mounted) _openIncomingBatch(files);
+        if (mounted) _onIncoming(files);
       });
       _openLaunchArgs();
       // PWA file-handler opens (installed web app); no-op off the web.
-      startWebLaunchQueue(_openIncomingBatch);
+      startWebLaunchQueue(_onIncoming);
     }
     final doc = widget.initialDocument;
     if (doc != null) _openBytes(doc.bytes, doc.title);
@@ -3798,7 +3798,56 @@ class _EditorScreenState extends State<EditorScreen>
   /// When that existing tab is one startup restore put back, it moves to the
   /// end: the user opened this file, so it belongs exactly where it would
   /// have landed had the OS beaten restore to it.
+  /// Richiesta in corso di un'altra app e, se ne e' arrivata un'altra nel
+  /// frattempo, la piu' recente.
+  bool _incomingRunning = false;
+  List<IncomingFile>? _incomingNewest;
+
+  /// File che un'altra app chiede di aprire: una richiesta alla volta e vince
+  /// l'ultima. Se mentre se ne apre una ne arriva un'altra, i documenti aperti
+  /// dalla prima (non modificati) si chiudono e resta solo l'ultimo file
+  /// richiesto, in primo piano.
+  Future<void> _onIncoming(List<IncomingFile> files) async {
+    if (files.isEmpty) return;
+    if (_incomingRunning) {
+      _incomingNewest = files;
+      return;
+    }
+    _incomingRunning = true;
+    try {
+      var current = files;
+      while (mounted) {
+        final before = List<DocumentTab>.of(_tabs);
+        await _openIncomingBatch(current);
+        final next = _incomingNewest;
+        _incomingNewest = null;
+        if (next == null || !mounted) break;
+        final superseded = [
+          for (final tab in _tabs)
+            if (!before.contains(tab) && !tab.isDirty) tab,
+        ];
+        if (superseded.isNotEmpty) {
+          AppLog.instance.info('File in arrivo',
+              'Richiesta piu\' recente: chiuso "${superseded.map((t) => t.title).join('", "')}"');
+          _removeTabs(superseded);
+        }
+        current = next;
+      }
+    } finally {
+      _incomingRunning = false;
+    }
+  }
+
   Future<void> _openIncoming(IncomingFile file) async {
+    final received = file.bytes;
+    if (received != null && received.isEmpty) {
+      AppLog.instance.info(
+          'File in arrivo', '"${file.name}" e\' vuoto: non si apre');
+      if (mounted) {
+        _toast('Il file "${file.name}" e\' vuoto o non si puo\' leggere');
+      }
+      return;
+    }
     final incomingBytes = file.bytes;
     if (incomingBytes != null
         ? (isMarkdownFileName(file.name) ||
