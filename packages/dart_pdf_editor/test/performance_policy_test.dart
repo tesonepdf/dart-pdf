@@ -164,6 +164,24 @@ void main() {
         reason: 'a second worker would materialize another 219 MiB source');
   });
 
+  test('the thresholds for heavy documents', () {
+    const auto = PdfPerformanceMode.auto();
+    PdfPerformanceTier tier({int pages = 100, int bytes = 20 << 20}) =>
+        PdfPerformancePolicy.initialTier(env(pages: pages, bytes: bytes));
+    int workers(PdfPerformancePlatform platform, int bytes) =>
+        PdfPerformancePolicy.initialWorkerCount(
+            env(platform: platform, bytes: bytes), auto);
+
+    expect(tier(pages: 149), PdfPerformanceTier.balanced);
+    expect(tier(pages: 150), PdfPerformanceTier.conservative);
+    expect(tier(bytes: (128 << 20) - 1), PdfPerformanceTier.balanced);
+    expect(tier(bytes: 128 << 20), PdfPerformanceTier.conservative);
+    expect(workers(PdfPerformancePlatform.mobile, (96 << 20) - 1), 2);
+    expect(workers(PdfPerformancePlatform.mobile, 96 << 20), 1);
+    expect(workers(PdfPerformancePlatform.desktop, (128 << 20) - 1), 3);
+    expect(workers(PdfPerformancePlatform.desktop, 128 << 20), 2);
+  });
+
   group('pdfDefaultTileStoreDetail (issue #314/#360 rollout)', () {
     tearDown(() => debugDefaultTargetPlatformOverride = null);
 

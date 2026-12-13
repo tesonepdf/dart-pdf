@@ -410,7 +410,7 @@ class PdfPerformancePolicy {
   const PdfPerformancePolicy._();
 
   static PdfPerformanceTier initialTier(PdfPerformanceEnvironment env) =>
-      env.documentBytes >= (192 << 20) || env.pageCount >= 300
+      env.documentBytes >= (128 << 20) || env.pageCount >= 150
           ? PdfPerformanceTier.conservative
           : PdfPerformanceTier.balanced;
 
@@ -432,16 +432,15 @@ class PdfPerformancePolicy {
       PdfPerformancePlatform.other => 2,
     };
     var count = math.min(platformBase, math.min(available, mode.maxWorkers));
-    // Every native worker materializes its own full document image.  Once the
-    // source itself is this large, a second worker adds hundreds of MiB before
-    // first paint and lets two cold records land on the UI thread together.
-    // That startup burst is markedly worse than the extra record throughput
-    // on large local PDFs, so cap their auto pool at two here. This matches the
-    // byte threshold that selects the conservative tier above; the controller
-    // then starts that tier with one worker before first paint.
-    if (env.documentBytes >= (192 << 20)) {
-      count = math.min(
-          count, env.platform == PdfPerformancePlatform.mobile ? 1 : 2);
+    // Every native worker holds its own copy of the document, so on a large
+    // source extra workers cost hundreds of MiB before first paint. Mobile
+    // drops to one from 96 MiB; elsewhere the pool stops at two from 128 MiB,
+    // where the conservative tier then starts it with one.
+    if (env.platform == PdfPerformancePlatform.mobile &&
+        env.documentBytes >= (96 << 20)) {
+      count = 1;
+    } else if (env.documentBytes >= (128 << 20)) {
+      count = math.min(count, 2);
     }
     if (env.documentBytes >= (512 << 20)) count = 1;
     return math.max(1, count);
