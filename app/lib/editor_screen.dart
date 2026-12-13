@@ -469,8 +469,8 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   /// Ogni 2 secondi: avvia il tracciamento delle modifiche anche per schede
-  /// aperte in modi che non passano da `_persistSession`, salva la scheda
-  /// attiva se e' cambiata e la pagina in vista di ogni scheda.
+  /// aperte in modi che non passano da `_persistSession` e salva la scheda
+  /// attiva se e' cambiata. La pagina in vista non si salva.
   void _tickSessionState() {
     if (!mounted || !widget.ownsApplicationSession) return;
     _autosave.syncTracking(_tabs);
@@ -482,21 +482,6 @@ class _EditorScreenState extends State<EditorScreen>
     if (activeKey != _lastActiveKey) {
       _lastActiveKey = activeKey;
       unawaited(_persistSession());
-    }
-    final pages = <String, int>{..._session.pages};
-    for (final tab in _tabs) {
-      final key = _sessionKey(tab);
-      if (key == null || _pendingPages.containsKey(key)) continue;
-      final viewer = tab.viewer;
-      final session = tab.session;
-      if (viewer == null || session == null) continue;
-      try {
-        pages[key] = viewer.currentPage;
-      } catch (_) {}
-    }
-    if (!mapEquals(pages, _lastPages)) {
-      _lastPages = pages;
-      unawaited(_session.savePages(pages));
     }
     unawaited(_autoSaveQuiet());
   }
@@ -1293,8 +1278,11 @@ class _EditorScreenState extends State<EditorScreen>
     await _recoverUnsavedChanges();
     if (!mounted) return;
     final stored = await _session.load();
-    _pendingPages = Map<String, int>.of(_session.pages);
-    _lastPages = Map<String, int>.of(_session.pages);
+    // La pagina e la posizione non si salvano piu' su disco: dopo la chiusura
+    // dell'app la scheda si apre centrata. Si cancella quella vecchia.
+    _pendingPages = {};
+    _lastPages = const {};
+    if (_session.pages.isNotEmpty) unawaited(_session.savePages(const {}));
     final sessions = widget.windowSessions;
     final windows = sessions != null ? await sessions.load() : [stored];
     final documents = [...?windows.firstOrNull];
