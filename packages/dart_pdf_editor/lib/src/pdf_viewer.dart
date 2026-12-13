@@ -2365,6 +2365,12 @@ class _PdfViewerState extends State<PdfViewer>
   /// yet; that needs the viewport size, so it happens on first layout.
   bool _appliedInitialFit = false;
 
+  /// Lo zoom di layout che l'adattamento iniziale ha scelto. Se alla prima
+  /// misura lo schermo cambia (barre che compaiono dopo l'avvio) e nessuno ha
+  /// ancora toccato la vista, l'adattamento si rifa' con la misura vera invece
+  /// di spostare la vista dalla misura provvisoria.
+  double _fitLayoutZoom = 1;
+
   /// A viewport waiting to be scrolled/zoomed to once the viewer has laid
   /// out - the saved position from [PdfViewer.initialViewport] on first
   /// run, or a runtime [PdfViewerController.restoreViewport]. Applied (and
@@ -9627,7 +9633,25 @@ class _PdfViewerState extends State<PdfViewer>
       final newCross =
           _horizontal ? constraints.maxHeight : constraints.maxWidth;
       final oldCross = _horizontal ? _viewHeight : _viewWidth;
-      if (_viewWidth > 0 &&
+      // vista ancora com'era all'apertura: niente scorrimento, niente zoom
+      final untouched = resized &&
+          _appliedInitialFit &&
+          widget.initialViewport == null &&
+          _pendingViewport == null &&
+          _scroll.hasClients &&
+          _scroll.offset.abs() < 1 &&
+          _transform.value.isIdentity() &&
+          (_layoutZoom - _fitLayoutZoom).abs() < 1e-9;
+      if (untouched) {
+        _appliedInitialFit = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _scroll.hasClients && _scroll.offset != 0) {
+            _scroll.jumpTo(0);
+          }
+        });
+      }
+      if (!untouched &&
+          _viewWidth > 0 &&
           _viewHeight > 0 &&
           newCross != oldCross &&
           _pendingViewport == null &&
@@ -9667,6 +9691,7 @@ class _PdfViewerState extends State<PdfViewer>
               : widget.initialFit == PdfViewerFit.page && firstMainAtFit > 0
                   ? (_mainView / firstMainAtFit).clamp(widget.minZoom, 1.0)
                   : 1.0;
+          _fitLayoutZoom = _layoutZoom;
         }
         if (_onScreenSpan.first < 0) {
           // A document that opens and is never scrolled or zoomed calls

@@ -858,6 +858,40 @@ class _UpdatesDialog extends StatelessWidget {
   final UpdateService updates;
   final UpdateInstaller? installer;
 
+  /// "Reinstalla tutto" chiede conferma, per evitare tocchi involontari.
+  Future<void> _confirmReinstallAll(BuildContext context) async {
+    String t(String it, String en) => _OwnUpdatePanel._t(context, it, en);
+    final ok = await showPdfDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('settings-reinstall-confirm'),
+        title: Text(t('Reinstallare tutto?', 'Reinstall everything?')),
+        content: Text(t(
+            'L\'app riparte dall\'installazione base della versione e '
+                'riscarica tutto. Vuoi continuare?',
+            'The app restarts from the release\'s base install and '
+                'downloads everything again. Continue?')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(t('Annulla', 'Cancel')),
+          ),
+          TextButton(
+            key: const ValueKey('settings-reinstall-confirm-yes'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(t('Reinstalla', 'Reinstall')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    await startReinstallAll(
+      context,
+      updates: updates,
+      installer: installer ?? UpdateInstaller(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final Widget body = Column(
@@ -867,6 +901,15 @@ class _UpdatesDialog extends StatelessWidget {
         _OwnUpdatePanel(updates: updates, installer: installer),
         const Divider(height: 24),
         ..._appInformationChildren(context),
+        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+          const Divider(height: 24),
+          TextButton(
+            key: const ValueKey('settings-reinstall-all'),
+            onPressed: () => _confirmReinstallAll(context),
+            child: Text(_OwnUpdatePanel._t(context,
+                'Reinstalla tutto (ripristino)', 'Reinstall everything (recovery)')),
+          ),
+        ],
       ],
     );
     // sul telefono la schermata occupa tutto lo schermo
@@ -921,12 +964,6 @@ class _OwnUpdatePanel extends StatelessWidget {
   final UpdateInstaller? installer;
 
   Future<void> _install(BuildContext context) => startUpdateInstall(
-        context,
-        updates: updates,
-        installer: installer ?? UpdateInstaller(),
-      );
-
-  Future<void> _reinstallAll(BuildContext context) => startReinstallAll(
         context,
         updates: updates,
         installer: installer ?? UpdateInstaller(),
@@ -1007,13 +1044,6 @@ class _OwnUpdatePanel extends StatelessWidget {
                   : Text(_t(context, 'Controlla aggiornamenti ora',
                       'Check for updates now')),
             ),
-            if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-              TextButton(
-                key: const ValueKey('settings-reinstall-all'),
-                onPressed: checking ? null : () => _reinstallAll(context),
-                child: Text(_t(context, 'Reinstalla tutto (ripristino)',
-                    'Reinstall everything (recovery)')),
-              ),
             if (updates.nightlySupported)
               SwitchListTile(
                 key: const ValueKey('settings-nightly-updates'),
