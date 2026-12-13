@@ -1512,6 +1512,26 @@ class PdfEditingController extends ChangeNotifier {
     return true;
   }
 
+  /// Above this size the session buffer stops doubling.
+  static const int _largeBuffer = 8 << 20;
+
+  /// Capacity for a session buffer of [current] bytes that must hold [needed].
+  ///
+  /// Small files double, so appends amortise. A large file gets [needed] plus
+  /// 1 MiB and a sixteenth of its size (at most 9 MiB of slack in all), so the
+  /// first stroke on a huge PDF does not double the memory it takes.
+  static int _grownCapacity(int current, int needed) {
+    if (current == 0) return needed;
+    if (current >= _largeBuffer) {
+      return needed + (1 << 20) + math.min(needed >> 4, _largeBuffer);
+    }
+    var capacity = current;
+    while (capacity < needed) {
+      capacity *= 2;
+    }
+    return capacity;
+  }
+
   /// Commits a revision delivered as the appended tail only, growing the
   /// session buffer in place.
   void _commitSavedTail(
@@ -1521,12 +1541,7 @@ class PdfEditingController extends ChangeNotifier {
   }) {
     final newLength = beforeLength + tail.length;
     if (newLength > _bytes.length) {
-      // Amortised doubling: a realloc every ~log(n) revisions instead of one
-      // whole-file copy per revision.
-      var capacity = _bytes.isEmpty ? newLength : _bytes.length;
-      while (capacity < newLength) {
-        capacity *= 2;
-      }
+      final capacity = _grownCapacity(_bytes.length, newLength);
       final grown = Uint8List(capacity)..setRange(0, beforeLength, _bytes);
       _bytes = grown;
     }
