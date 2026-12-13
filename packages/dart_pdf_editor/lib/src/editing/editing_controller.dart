@@ -1181,7 +1181,23 @@ class PdfEditingController extends ChangeNotifier {
   PdfEditImpact? get lastRevisionImpact => _lastRevisionImpact;
 
   /// The current revision's bytes - what "save to disk" should write.
-  Uint8List get bytes => Uint8List.sublistView(_bytes, 0, _revisions[_cursor]);
+  ///
+  /// Until the revision changes, every read returns the same instance, so a
+  /// host that rebuilds with `controller.bytes` does not reload the document.
+  Uint8List get bytes {
+    final length = _revisions[_cursor];
+    final cached = _bytesView;
+    if (cached != null &&
+        identical(_bytesViewSource, _bytes) &&
+        cached.length == length) {
+      return cached;
+    }
+    _bytesViewSource = _bytes;
+    return _bytesView = Uint8List.sublistView(_bytes, 0, length);
+  }
+
+  Uint8List? _bytesView;
+  Uint8List? _bytesViewSource;
 
   /// Set once a redaction burn replaces the byte buffer: the undo history
   /// is reset to a single revision, so [_cursor] no longer reflects that
@@ -1546,6 +1562,9 @@ class PdfEditingController extends ChangeNotifier {
       _bytes = grown;
     }
     _bytes.setRange(beforeLength, newLength, tail);
+    // Written in place: after an undo the new revision can have the same
+    // length as the one it replaces, with different content.
+    _bytesView = null;
     _used = newLength;
     _finishRevision(
       newLength: newLength,

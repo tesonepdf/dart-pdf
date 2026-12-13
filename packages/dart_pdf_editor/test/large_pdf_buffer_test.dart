@@ -40,4 +40,27 @@ void main() {
         lessThanOrEqualTo(controller.bytes.length + (9 << 20)));
     expect(controller.bytes.buffer.lengthInBytes, lessThan(before * 2));
   });
+
+  test('controller.bytes is the same instance until the revision changes', () {
+    final controller = PdfEditingController(buildMultiPagePdf(1));
+    addTearDown(controller.dispose);
+    void ink(double at) => controller.apply((editor) {
+          editor.addInk(0, [
+            [(at, at), (at + 40, at + 40)],
+          ]);
+        });
+
+    final opened = controller.bytes;
+    expect(identical(controller.bytes, opened), isTrue);
+
+    ink(10);
+    final first = controller.bytes;
+    expect(identical(first, opened), isFalse);
+    expect(identical(controller.bytes, first), isTrue);
+
+    // Undo, then a different edit written over the undone one.
+    controller.undo();
+    ink(11);
+    expect(identical(controller.bytes, first), isFalse);
+  });
 }
