@@ -231,8 +231,13 @@ class AutosaveController {
   UnsavedRecord? _recordFor(DocumentTab tab, _TabMirror mirror) {
     final session = tab.session;
     if (session == null) return null;
-    // un documento nuovo mai modificato non e' lavoro da proteggere
-    if (tab.isUnsaved && session.revisionCount <= 1) return null;
+    // un documento nuovo mai modificato non e' lavoro da proteggere; uno gia'
+    // nel recupero invece si tiene aggiornato (per esempio se si rinomina)
+    if (mirror.written == null &&
+        tab.isUnsaved &&
+        session.revisionCount <= 1) {
+      return null;
+    }
     return UnsavedRecord(
       id: mirror.id,
       title: tab.title,

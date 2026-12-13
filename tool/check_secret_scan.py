@@ -35,8 +35,11 @@ def main():
                        check=True, capture_output=True)
         private_key = key.read_bytes()
         key.unlink()
-        probe = (private_key + b'\napi_key="'
-                 + secrets.token_urlsafe(48).encode() + b'"\n')
+        # Senza vocali: un token a caso che contiene per sbaglio una parola
+        # viene ignorato da gitleaks, e il controllo falliva senza motivo.
+        token = ''.join(secrets.choice('0123456789QXZJKVWqxzjkvw')
+                        for _ in range(48))
+        probe = private_key + b'\napi_key="' + token.encode() + b'"\n'
         target.write_bytes(target.read_bytes() + b'\n' + probe)
         (root / 'unrelated.dart').write_bytes(probe)
         result = subprocess.run(command, cwd=root, capture_output=True)
