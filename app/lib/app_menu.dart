@@ -47,6 +47,9 @@ class AppMenuGroup {
   final bool open;
 }
 
+/// Nome della finestra del menu, per chiuderla quando arriva un file.
+const appMenuRouteName = 'appMenu';
+
 /// Apre il menu e restituisce la voce scelta, da eseguire a menu chiuso (null
 /// se si chiude senza scegliere).
 Future<VoidCallback?> showAppMenu(
@@ -60,6 +63,7 @@ Future<VoidCallback?> showAppMenu(
 }) =>
     showDialog<VoidCallback>(
       context: context,
+      routeSettings: const RouteSettings(name: appMenuRouteName),
       barrierColor: Colors.black.withValues(alpha: 0.32),
       builder: (context) => _AppMenuPanel(
         groups: groups,

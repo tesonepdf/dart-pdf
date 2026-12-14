@@ -776,6 +776,18 @@ class _EditorScreenState extends State<EditorScreen>
   /// volta non deve più portare in primo piano un'altra scheda.
   bool _openedFromOutside = false;
 
+  /// Letture ancora da finire all'avvio (schede di prima e file consegnati dal
+  /// sistema): finche' ce ne sono non si mostra la schermata "Apri file".
+  int _startupPending = 0;
+
+  void _startupStep(Future<void> step) {
+    if (!widget.preloadRestoredTabs) return; // solo nell'app vera
+    _startupPending++;
+    step.whenComplete(() {
+      if (mounted) setState(() => _startupPending--);
+    });
+  }
+
   /// Read-only when the user chose it, or while automatic OCR is still
   /// analysing the shown document: the tools unlock when the text layer lands.
   bool get _readOnly => _readOnlyChoice || (_active?.autoOcrRunning ?? false);
@@ -825,9 +837,9 @@ class _EditorScreenState extends State<EditorScreen>
       // newest secondary window steal delivery from the primary.
       _incoming.start();
       _incomingSub = _incoming.files.listen(_onIncoming);
-      _incoming.initialFiles().then((files) {
-        if (mounted) _onIncoming(files);
-      });
+      _startupStep(_incoming.initialFiles().then((files) async {
+        if (mounted) await _onIncoming(files);
+      }));
       _openLaunchArgs();
       // PWA file-handler opens (installed web app); no-op off the web.
       startWebLaunchQueue(_onIncoming);
@@ -843,7 +855,9 @@ class _EditorScreenState extends State<EditorScreen>
     // anything is restored, so the windows stay in the order they opened.
     _sessionSlot;
     if (widget.ownsApplicationSession) {
-      unawaited(_restoreSession().then((_) {
+      final restore = _restoreSession();
+      _startupStep(restore);
+      unawaited(restore.then((_) {
         if (mounted) _recoverOcr();
       }));
     } else if (widget.sessionSlot case final slot?
@@ -3822,6 +3836,10 @@ class _EditorScreenState extends State<EditorScreen>
   /// richiesto, in primo piano.
   Future<void> _onIncoming(List<IncomingFile> files) async {
     if (files.isEmpty) return;
+    // Il menu o la Home aperti coprirebbero il file appena arrivato.
+    Navigator.of(context, rootNavigator: true).popUntil((route) =>
+        route.settings.name != appMenuRouteName &&
+        route.settings.name != _homeRouteName);
     if (_incomingRunning) {
       _incomingNewest = files;
       return;
@@ -8572,6 +8590,8 @@ class _EditorScreenState extends State<EditorScreen>
         AppDevTools.instance.pageRasterWarmPolicy.value;
     final tileRasterBackend = AppDevTools.instance.tileRasterBackend;
     if (tab == null) {
+      // all'avvio niente lampo di "Apri file" prima del documento
+      if (_startupPending > 0) return const SizedBox.expand();
       final welcome = WelcomeScreen(
         recents: _recents,
         onOpen: _pickAndOpen,
@@ -9745,8 +9765,12 @@ class _EditorScreenState extends State<EditorScreen>
 
   /// La Home: scorciatoie per cominciare e i file recenti, con stella e
   /// "sul dispositivo". Si chiude da sola quando si sceglie qualcosa.
+  static const _homeRouteName = 'appHome';
+
   Future<void> _openHome() => Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => _homeScreen()),
+        MaterialPageRoute(
+            settings: const RouteSettings(name: _homeRouteName),
+            builder: (_) => _homeScreen()),
       );
 
   /// La Home; [embedded] quando e' la schermata iniziale al posto del benvenuto.
