@@ -106,6 +106,22 @@ jobs:
           fi
           exit "$code"
 
+      # Il web non si simula nel test normale (kIsWeb e' fisso): il menu sul
+      # web si prova in Chrome, con lo stesso test degli altri sistemi.
+      - name: flutter test app menu identico sul web (Chrome)
+        working-directory: app
+        run: |
+          set +e
+          flutter test --platform chrome --reporter json test/menu_identico_test.dart > /tmp/test.json 2> /tmp/test.err
+          code=$?
+          mkdir -p /tmp/logs
+          cp /tmp/test.json /tmp/logs/test-app-chrome.json
+          cp /tmp/test.err /tmp/logs/test-app-chrome.err
+          if [ "$code" -ne 0 ]; then
+            python3 "$GITHUB_WORKSPACE/.github/scripts/test_summary.py" /tmp/test.json /tmp/test.err
+          fi
+          exit "$code"
+
       - name: flutter test pdf_document compression and redaction
         working-directory: packages/pdf_document
         run: |
