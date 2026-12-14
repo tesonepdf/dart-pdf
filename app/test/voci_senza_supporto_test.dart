@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:dart_pdf_editor_app/app_log.dart';
 import 'package:dart_pdf_editor_app/editor_screen.dart';
+import 'package:dart_pdf_editor_app/update.dart';
 import 'package:dart_pdf_editor_app/whatsapp_send.dart';
 
 import 'test_finders.dart';
@@ -35,10 +36,12 @@ void main() {
     }
   }
 
-  Future<void> openMenuWithDocument(WidgetTester tester) async {
+  Future<void> openMenuWithDocument(WidgetTester tester,
+      {UpdateService? updateService}) async {
     await tester.pumpWidget(MaterialApp(
       home: EditorScreen(
         prefs: prefs,
+        updateService: updateService,
         initialDocument: (bytes: buildClassicPdf(), title: 'Prova.pdf'),
       ),
     ));
@@ -86,4 +89,54 @@ void main() {
     expect(find.textContaining('si gestisce solo su Android'), findsOneWidget);
     expect(logged('Apri con'), isTrue);
   }));
+
+  testWidgets('Updates where the system cannot update show the notice and log',
+      (tester) => runOnLinux(() async {
+            // Un sistema che si aggiorna da fuori (iPhone: App Store).
+            final updates = UpdateService(
+                currentVersion: '1.2.0', platform: TargetPlatform.iOS);
+            addTearDown(updates.dispose);
+            await openMenuWithDocument(tester, updateService: updates);
+
+            expect(find.byKey(const ValueKey('menu-updates')), findsOneWidget);
+            await tapMenuKey(tester, 'menu-updates');
+            await tester.pumpAndSettle();
+
+            expect(find.textContaining('arrivano da fuori dall'),
+                findsOneWidget);
+            expect(logged('Aggiornamenti'), isTrue);
+          }));
+
+  testWidgets('Scan without a scanner shows the notice and logs the error',
+      (tester) => runOnLinux(() async {
+            await openMenuWithDocument(tester);
+
+            expect(find.byKey(const ValueKey('menu-scan-document')),
+                findsOneWidget);
+            await tapMenuKey(tester, 'menu-scan-document');
+            await tester.pumpAndSettle();
+
+            expect(find.textContaining('scansione con la fotocamera'),
+                findsOneWidget);
+            expect(logged('Scansione'), isTrue);
+          }));
+
+  testWidgets('OCR where the system cannot run it shows the notice and logs',
+      (tester) async {
+    // Fuchsia e' l'unico sistema senza OCR che il test puo' simulare.
+    debugDefaultTargetPlatformOverride = TargetPlatform.fuchsia;
+    try {
+      await openMenuWithDocument(tester);
+
+      expect(find.byKey(const ValueKey('menu-ocr')), findsOneWidget);
+      await tapMenuKey(tester, 'menu-ocr');
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('su questo sistema non è ancora disponibile'),
+          findsOneWidget);
+      expect(logged('OCR'), isTrue);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 }
