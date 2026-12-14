@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:dart_pdf_editor/dart_pdf_editor.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:pdf_test_fixtures/pdf_test_fixtures.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -187,6 +189,61 @@ void main() {
     expect(await store.list(), isEmpty);
   });
 
+  testWidgets(
+      'a recovered new document is saved to a private copy, so it does not '
+      'come back on every launch', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    final root = Directory.systemTemp.createTempSync('dartpdf_recover_test');
+    final originalPathProvider = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = _TempPathProvider(root.path);
+    try {
+      // A document that never had a file: no origin, never saved.
+      final tab = DocumentTab.document(
+        title: 'nuovo.pdf',
+        bytes: Uint8List.fromList(buildClassicPdf()),
+        preferences: prefs,
+        savedLength: -1,
+      );
+      expect(tab.session!.addBookmark('lavoro vero'), isTrue);
+      final bytes = Uint8List.fromList(tab.session!.bytes);
+      tab.dispose();
+      expect(bytes.length, greaterThanOrEqualTo(2000));
+      final store = InMemoryUnsavedChangesStore();
+      await store.write(
+        UnsavedRecord(
+          id: 'new-1',
+          title: 'nuovo.pdf',
+          length: bytes.length,
+          originPath: '',
+          savedLength: -1,
+        ),
+        bytes,
+      );
+
+      await tester.pumpWidget(MaterialApp(
+        home: EditorScreen(prefs: prefs, unsavedChangesStore: store),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tabTitle('nuovo.pdf'), findsOneWidget);
+      expect(await store.list(), isNotEmpty);
+
+      // Il salvataggio automatico gira ogni 2 secondi: dopo qualche giro il
+      // documento e' nella copia privata e il registro del recupero e' vuoto.
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(seconds: 2));
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 200)));
+      }
+
+      expect(await store.list(), isEmpty);
+    } finally {
+      PathProviderPlatform.instance = originalPathProvider;
+      debugDefaultTargetPlatformOverride = null;
+      root.deleteSync(recursive: true);
+    }
+  });
+
   /// The live edit session behind the one open tab.
   PdfEditingController sessionOf(WidgetTester tester) =>
       tester.widget<PdfViewer>(find.byType(PdfViewer).first).editing
@@ -281,4 +338,13 @@ void main() {
     expect(records.single.title, 'live.pdf');
     expect(records.single.length, session.bytes.length);
   });
+}
+
+class _TempPathProvider extends PathProviderPlatform {
+  _TempPathProvider(this.root);
+
+  final String root;
+
+  @override
+  Future<String?> getApplicationSupportPath() async => root;
 }

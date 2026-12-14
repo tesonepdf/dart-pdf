@@ -533,6 +533,11 @@ class _EditorScreenState extends State<EditorScreen>
   /// quando il documento resta fermo per due giri del timer (circa 4 secondi).
   final Map<DocumentTab, int> _autoSaveSeen = {};
 
+  /// Schede tornate dal recupero: hanno una sola revisione ma un lavoro vero
+  /// da proteggere, quindi il salvataggio automatico non le prende per
+  /// "documento nuovo mai modificato" (restavano non salvate a ogni avvio).
+  final Set<DocumentTab> _recoveredTabs = {};
+
   /// Lunghezza per cui il salvataggio automatico e' fallito: non si riprova
   /// finche' il documento non cambia.
   final Map<DocumentTab, int> _autoSaveFailed = {};
@@ -547,7 +552,10 @@ class _EditorScreenState extends State<EditorScreen>
     for (final tab in List.of(_tabs)) {
       final session = tab.session;
       // un documento nuovo mai modificato non si salva
-      final blankNew = tab.isUnsaved && session != null && session.revisionCount <= 1;
+      final blankNew = tab.isUnsaved &&
+          session != null &&
+          session.revisionCount <= 1 &&
+          !_recoveredTabs.contains(tab);
       if (session == null || !tab.isDirty || blankNew) {
         _autoSaveSeen.remove(tab);
         continue;
@@ -1694,6 +1702,7 @@ class _EditorScreenState extends State<EditorScreen>
       // open path, so continued editing appends to it instead of mirroring the
       // whole document again under a fresh id.
       _autosave.track(tab, recovered: record);
+      _recoveredTabs.add(tab);
       // in fondo, senza prendere il posto dell'ultimo documento guardato
       _addTab(tab, restored: true, background: _tabs.isNotEmpty);
     }
