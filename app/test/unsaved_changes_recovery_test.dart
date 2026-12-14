@@ -204,7 +204,8 @@ void main() {
         preferences: prefs,
         savedLength: -1,
       );
-      expect(tab.session!.addBookmark('lavoro vero'), isTrue);
+      // lungo apposta: sotto i 2000 byte un documento nuovo vale come vuoto
+      expect(tab.session!.addBookmark('lavoro vero ' * 200), isTrue);
       final bytes = Uint8List.fromList(tab.session!.bytes);
       tab.dispose();
       expect(bytes.length, greaterThanOrEqualTo(2000));
