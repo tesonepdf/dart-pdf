@@ -8610,8 +8610,6 @@ class _EditorScreenState extends State<EditorScreen>
         AppDevTools.instance.pageRasterWarmPolicy.value;
     final tileRasterBackend = AppDevTools.instance.tileRasterBackend;
     if (tab == null) {
-      // all'avvio niente lampo di "Apri file" prima del documento
-      if (_startupPending > 0) return const SizedBox.expand();
       final welcome = WelcomeScreen(
         recents: _recents,
         onOpen: _pickAndOpen,
@@ -8627,10 +8625,15 @@ class _EditorScreenState extends State<EditorScreen>
       );
       // Con "Home come schermata iniziale" acceso si vede la Home; il
       // benvenuto resta finche' non si e' deciso che non c'e' nessun documento.
-      return ValueListenableBuilder<bool>(
-        valueListenable: StartHomeSetting.instance,
-        builder: (context, home, _) =>
-            home && _sessionLoaded ? _homeScreen(embedded: true) : welcome,
+      // All'avvio resta invisibile (niente lampo di "Apri file" prima del
+      // documento) ma c'e' gia'.
+      return Opacity(
+        opacity: _startupPending > 0 ? 0 : 1,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: StartHomeSetting.instance,
+          builder: (context, home, _) =>
+              home && _sessionLoaded ? _homeScreen(embedded: true) : welcome,
+        ),
       );
     }
     if (tab.isDeferredPath) {

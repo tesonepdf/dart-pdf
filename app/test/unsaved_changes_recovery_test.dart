@@ -231,10 +231,12 @@ void main() {
 
       // Il salvataggio automatico gira ogni 2 secondi: dopo qualche giro il
       // documento e' nella copia privata e il registro del recupero e' vuoto.
-      for (var i = 0; i < 6; i++) {
+      // La scrittura su disco vera va avanti un passo per giro: si aspetta
+      // finche' ha finito.
+      for (var i = 0; i < 40 && (await store.list()).isNotEmpty; i++) {
         await tester.pump(const Duration(seconds: 2));
         await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 200)));
+            () => Future<void>.delayed(const Duration(milliseconds: 50)));
       }
 
       expect(await store.list(), isEmpty);
