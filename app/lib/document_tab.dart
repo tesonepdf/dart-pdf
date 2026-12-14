@@ -63,6 +63,9 @@ class DocumentHandoff {
 /// while the full bytes stream in, an [error] placeholder, or a two-file
 /// [comparison].
 class DocumentTab implements DocumentTabEntry {
+  /// Nulla finche' non si e' deciso se la scheda si apre in sola lettura.
+  bool? readMode;
+
   /// Whether a new document opens in Hand mode rather than Select mode.
   ///
   /// On a phone or tablet (Android/iOS, native or mobile web) a finger on

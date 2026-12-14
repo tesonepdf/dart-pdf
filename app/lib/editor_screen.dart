@@ -234,6 +234,7 @@ class EditorScreen extends StatefulWidget {
     this.ocr,
     this.autoOcr,
     this.preloadRestoredTabs = false,
+    this.openReadOnly = false,
     this.askPagesBeforeSending = false,
   });
 
@@ -266,6 +267,9 @@ class EditorScreen extends StatefulWidget {
   /// L'app vera lo accende; di base e' spento, cosi' i test che condividono o
   /// salvano con nome non trovano una finestra davanti.
   final bool askPagesBeforeSending;
+
+  /// I file si aprono in sola lettura: si scrive solo dopo la matita.
+  final bool openReadOnly;
 
   /// Apre in secondo piano, OCR compreso, le schede ripristinate all'avvio.
   final bool preloadRestoredTabs;
@@ -790,7 +794,20 @@ class _EditorScreenState extends State<EditorScreen>
 
   /// Read-only when the user chose it, or while automatic OCR is still
   /// analysing the shown document: the tools unlock when the text layer lands.
-  bool get _readOnly => _readOnlyChoice || (_active?.autoOcrRunning ?? false);
+  bool get _readOnly =>
+      _readOnlyChoice ||
+      _reading(_active) ||
+      (_active?.autoOcrRunning ?? false);
+
+  /// Con [EditorScreen.openReadOnly] un file aperto si legge soltanto, finche'
+  /// non si preme la matita. Si decide una volta per scheda: un documento
+  /// nuovo nasce con modifiche da salvare e resta modificabile.
+  bool _reading(DocumentTab? tab) {
+    if (!widget.openReadOnly || tab == null || tab.session == null) {
+      return false;
+    }
+    return tab.readMode ??= !tab.isDirty;
+  }
   set _readOnly(bool value) => _readOnlyChoice = value;
   bool _digitallySigning = false;
 
@@ -1613,7 +1630,7 @@ class _EditorScreenState extends State<EditorScreen>
 
   Future<void> _preloadOcr(DocumentTab tab) async {
     final controller = tab.session;
-    if (controller == null || _readOnly || !OnDeviceOcr.isSupported) return;
+    if (controller == null || _readOnlyChoice || !OnDeviceOcr.isSupported) return;
     await _autoOcr.load();
     if (!mounted || !_autoOcr.value) return;
     while (_ocr.isBusy) {
@@ -4610,7 +4627,7 @@ class _EditorScreenState extends State<EditorScreen>
   /// job ends. Read-only mode makes no edits, so it is skipped too.
   void _maybeAutoOcr(DocumentTab tab) {
     final controller = tab.session;
-    if (tab.autoOcrChecked || controller == null || _readOnly) return;
+    if (tab.autoOcrChecked || controller == null || _readOnlyChoice) return;
     if (!OnDeviceOcr.isSupported) return;
     tab.autoOcrChecked = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -7583,7 +7600,10 @@ class _EditorScreenState extends State<EditorScreen>
           icon: Icons.visibility_outlined,
           source: l.paletteSourceMenu,
           selected: _readOnly,
-          run: () => setState(() => _readOnlyChoice = !_readOnlyChoice),
+          run: () => setState(() {
+            _readOnlyChoice = !_readOnly;
+            _active?.readMode = _readOnlyChoice;
+          }),
         ),
         'view',
         section: 'Modalita\'',
@@ -8618,16 +8638,22 @@ class _EditorScreenState extends State<EditorScreen>
       // (after this frame), showing the placeholder meanwhile. Held off while
       // the session is still restoring, so only the finally-active tab opens.
       if (!_restoringSession) _materializeDeferredPath(tab);
-      return _OpeningDocument(title: tab.title);
+      return _startupPending > 0
+          ? const SizedBox.expand()
+          : _OpeningDocument(title: tab.title);
     }
     if (tab.isDeferred) {
       // First time we show a deferred tab: parse it (after this frame) and
       // show the same placeholder a fresh open uses meanwhile.
       _materializeDeferred(tab);
-      return _OpeningDocument(title: tab.title);
+      return _startupPending > 0
+          ? const SizedBox.expand()
+          : _OpeningDocument(title: tab.title);
     }
     if (tab.isLoading) {
-      return _OpeningDocument(title: tab.title);
+      return _startupPending > 0
+          ? const SizedBox.expand()
+          : _OpeningDocument(title: tab.title);
     }
     if (tab.error != null) {
       return _OpenErrorDocument(
@@ -8688,7 +8714,9 @@ class _EditorScreenState extends State<EditorScreen>
         // View mode is for reading the document as it is: the paper colour is
         // an authoring choice, so the View options menu drops "Page color…"
         // here and keeps it in edit mode.
-        features: const PdfReaderFeatures(
+        features: PdfReaderFeatures(
+          // in lettura i campi dei moduli non si compilano
+          fillForms: !widget.openReadOnly,
           pageColorEditable: false,
           pagePill: true,
         ),
@@ -8804,6 +8832,16 @@ class _EditorScreenState extends State<EditorScreen>
             ? const SizedBox.shrink()
             : OcrStatusChip(status: status, onCancel: _ocr.cancel),
       ),
+      if (_reading(tab))
+        IconButton(
+          key: const ValueKey('start-editing'),
+          icon: const Icon(Icons.edit),
+          tooltip: 'Modifica',
+          onPressed: () => setState(() {
+            tab!.readMode = false;
+            _readOnlyChoice = false;
+          }),
+        ),
       if (_showsSelectionCopyAction && tab?.viewer != null)
         ListenableBuilder(
           listenable: tab!.viewer!,

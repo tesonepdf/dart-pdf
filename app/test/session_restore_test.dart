@@ -587,6 +587,27 @@ void main() {
     await recents.load();
     expect(recents.items.map((e) => e.path), [b, a]);
   });
+
+  testWidgets('con openReadOnly si legge soltanto finche\' non si preme la matita',
+      (tester) async {
+    final a = seedFile('a.pdf');
+    seedSession([(title: 'a.pdf', path: a)]);
+
+    await tester.runAsync(() async {
+      await tester.pumpWidget(MaterialApp(
+          home: EditorScreen(prefs: prefs, openReadOnly: true)));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await tester.pump();
+
+    expect(find.byType(PdfReader), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('start-editing')));
+    await tester.pump();
+    expect(find.byType(PdfEditorView), findsOneWidget);
+  });
 }
 
 final _onePixelPng = Uint8List.fromList([
