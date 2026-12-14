@@ -1670,6 +1670,10 @@ class _EditorScreenState extends State<EditorScreen>
           doc.bytes.length < 2000) {
         continue;
       }
+      // Gia' com'e' sul file o nella copia dell'app (il salvataggio automatico
+      // scrive subito): non c'e' niente da recuperare, e non si apre una
+      // scheda per questo. Il registro si elimina qui sotto.
+      if (record.savedLength == doc.bytes.length) continue;
       adopted++;
       final cachePath = record.cachePath;
       final liveCachePath =

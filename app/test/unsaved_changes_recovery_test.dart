@@ -159,6 +159,34 @@ void main() {
     expect(tabTitle('crashed.pdf'), findsNothing);
   });
 
+  testWidgets('a record that is already saved is dropped, not reopened',
+      (tester) async {
+    final bytes = Uint8List.fromList(buildClassicPdf());
+    final store = InMemoryUnsavedChangesStore();
+    await store.write(
+      UnsavedRecord(
+        id: 'saved-1',
+        title: 'saved.pdf',
+        length: bytes.length,
+        originPath: '/docs/saved.pdf',
+        savedLength: bytes.length,
+      ),
+      bytes,
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      home: EditorScreen(prefs: prefs, unsavedChangesStore: store),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // Nothing is unsaved, so nothing opens, nothing is announced, and the
+    // record does not come back on the next launch.
+    expect(tabTitle('saved.pdf'), findsNothing);
+    expect(find.textContaining('Recovered unsaved changes'), findsNothing);
+    expect(await store.list(), isEmpty);
+  });
+
   /// The live edit session behind the one open tab.
   PdfEditingController sessionOf(WidgetTester tester) =>
       tester.widget<PdfViewer>(find.byType(PdfViewer).first).editing
