@@ -8,7 +8,7 @@ import 'package:dart_pdf_editor/dart_pdf_editor.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pdf_test_fixtures/pdf_test_fixtures.dart';
+import 'package:pdf_document/pdf_document.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:dart_pdf_editor_app/bottom_bar_setting.dart';
@@ -110,7 +110,7 @@ void main() {
       key: ValueKey(platform),
       home: EditorScreen(
         prefs: prefs,
-        initialDocument: (bytes: buildClassicPdf(), title: 'Report.pdf'),
+        initialDocument: (bytes: PdfBlankDocument.create(), title: 'Report.pdf'),
       ),
     ));
     await tester.pump();
@@ -145,7 +145,7 @@ void main() {
       key: ValueKey(platform),
       home: EditorScreen(
         prefs: prefs,
-        initialDocument: (bytes: buildClassicPdf(), title: 'Report.pdf'),
+        initialDocument: (bytes: PdfBlankDocument.create(), title: 'Report.pdf'),
       ),
     ));
     await tester.pump();
