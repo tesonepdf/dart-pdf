@@ -19,14 +19,21 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     prefs = PdfEditingPreferences();
-    // Il test gira come Linux: WhatsApp e "Apri con" esistono solo su Android.
-    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
   });
 
-  tearDown(() {
-    debugDefaultTargetPlatformOverride = null;
-    prefs.dispose();
-  });
+  tearDown(() => prefs.dispose());
+
+  // Il test gira come Linux: WhatsApp e "Apri con" esistono solo su Android.
+  // La piattaforma si rimette a posto dentro il test: il controllo del
+  // framework avviene prima dei tearDown.
+  Future<void> runOnLinux(Future<void> Function() body) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    try {
+      await body();
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  }
 
   Future<void> openMenuWithDocument(WidgetTester tester) async {
     await tester.pumpWidget(MaterialApp(
@@ -44,7 +51,7 @@ void main() {
       (e) => e.context == context && e.level == AppLogLevel.errore);
 
   testWidgets('WhatsApp without Android shows the notice and logs the error',
-      (tester) async {
+      (tester) => runOnLinux(() async {
     await openMenuWithDocument(tester);
 
     // La voce c'e' anche dove non funziona.
@@ -54,10 +61,10 @@ void main() {
 
     expect(find.text(WhatsappSend.unsupportedMessage), findsOneWidget);
     expect(logged('Invio WhatsApp'), isTrue);
-  });
+  }));
 
   testWidgets('saved-contact WhatsApp without Android shows the same notice',
-      (tester) async {
+      (tester) => runOnLinux(() async {
     await openMenuWithDocument(tester);
 
     expect(find.byKey(const ValueKey('menu-whatsapp-contact')), findsOneWidget);
@@ -65,10 +72,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(WhatsappSend.unsupportedMessage), findsOneWidget);
-  });
+  }));
 
   testWidgets('Open with ranking without Android shows the notice and logs',
-      (tester) async {
+      (tester) => runOnLinux(() async {
     await openMenuWithDocument(tester);
 
     expect(
@@ -78,5 +85,5 @@ void main() {
 
     expect(find.textContaining('si gestisce solo su Android'), findsOneWidget);
     expect(logged('Apri con'), isTrue);
-  });
+  }));
 }
