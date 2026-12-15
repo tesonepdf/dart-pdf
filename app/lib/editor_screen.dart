@@ -784,11 +784,67 @@ class _EditorScreenState extends State<EditorScreen>
   /// sistema): finche' ce ne sono non si mostra la schermata "Apri file".
   int _startupPending = 0;
 
+  /// Lavori non urgenti (rete, pulizie, OCR): partono solo a documento
+  /// aperto, uno alla volta, per non rallentare l'apertura.
+  final Completer<void> _quiet = Completer<void>();
+  Future<void>? _quietQueue;
+  Timer? _quietTimer;
+  Timer? _quietDeadline;
+  Timer? _resumeTimer;
+
+  void _releaseBackground() {
+    _quietTimer?.cancel();
+    _quietDeadline?.cancel();
+    if (!_quiet.isCompleted) _quiet.complete();
+  }
+
+  /// Dopo l'ultima lettura: un fotogramma per disegnare, poi 250 ms.
+  void _scheduleBackground() {
+    if (_quiet.isCompleted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _startupPending > 0 || _quiet.isCompleted) return;
+      _quietTimer?.cancel();
+      _quietTimer =
+          Timer(const Duration(milliseconds: 250), _releaseBackground);
+    });
+  }
+
+  void _afterDocumentShown(FutureOr<void> Function() work) {
+    if (!widget.preloadRestoredTabs) {
+      work();
+      return;
+    }
+    _quietQueue = (_quietQueue ?? _quiet.future).then((_) async {
+      if (mounted) await work();
+    }).catchError((Object e, StackTrace s) {
+      AppLog.instance.error('Lavoro in background all\'avvio', e, s);
+    });
+  }
+
+  /// Al rientro nell'app: prima l'eventuale file in arrivo, poi il controllo.
+  void _checkUpdatesAfterResume() {
+    if (!widget.preloadRestoredTabs) {
+      unawaited(_updates.checkForUpdates(force: true));
+      return;
+    }
+    _resumeTimer?.cancel();
+    _resumeTimer = Timer(const Duration(milliseconds: 500), () {
+      if (!mounted) return;
+      if (_incomingRunning) {
+        _checkUpdatesAfterResume();
+      } else {
+        unawaited(_updates.checkForUpdates(force: true));
+      }
+    });
+  }
+
   void _startupStep(Future<void> step) {
     if (!widget.preloadRestoredTabs) return; // solo nell'app vera
     _startupPending++;
     step.whenComplete(() {
-      if (mounted) setState(() => _startupPending--);
+      if (!mounted) return;
+      setState(() => _startupPending--);
+      if (_startupPending == 0) _scheduleBackground();
     });
   }
 
@@ -821,7 +877,7 @@ class _EditorScreenState extends State<EditorScreen>
   void initState() {
     unawaited(MenuLayout.load().then((layout) {
       _menuLayout = layout;
-      return _pullMenuLayout();
+      _afterDocumentShown(_pullMenuLayout);
     }));
     super.initState();
     PdfAnnotationSnapshotClipboard.instance.addListener(_onLocalAnnotationCopy);
@@ -845,7 +901,7 @@ class _EditorScreenState extends State<EditorScreen>
       HardwareKeyboard.instance.addHandler(_onGlobalKeyEvent);
     }
     _recents.load().then((_) {
-      if (mounted) _pruneRecentCache();
+      if (mounted) _afterDocumentShown(_pruneRecentCache);
     });
     unawaited(CustomSizesStore.instance.load());
     if (widget.ownsApplicationSession) {
@@ -875,7 +931,7 @@ class _EditorScreenState extends State<EditorScreen>
       final restore = _restoreSession();
       _startupStep(restore);
       unawaited(restore.then((_) {
-        if (mounted) _recoverOcr();
+        if (mounted) _afterDocumentShown(_recoverOcr);
       }));
     } else if (widget.sessionSlot case final slot?
         when slot.documents.isNotEmpty) {
@@ -889,7 +945,12 @@ class _EditorScreenState extends State<EditorScreen>
     }
     if (widget.autoCheckUpdates && _updates.supported) {
       _updates.addListener(_onUpdateStatus);
-      unawaited(_startupUpdateCheck());
+      _afterDocumentShown(_startupUpdateCheck);
+    }
+    if (widget.preloadRestoredTabs) {
+      // Tetto massimo: un file che non si apre non blocca il resto.
+      _quietDeadline = Timer(const Duration(seconds: 5), _releaseBackground);
+      if (_startupPending == 0) _scheduleBackground();
     }
   }
 
@@ -1257,6 +1318,9 @@ class _EditorScreenState extends State<EditorScreen>
       HardwareKeyboard.instance.removeHandler(_onGlobalKeyEvent);
     }
     _incomingSub?.cancel();
+    _quietTimer?.cancel();
+    _quietDeadline?.cancel();
+    _resumeTimer?.cancel();
     _incoming.dispose();
     if (widget.ocr == null) _ocr.dispose();
     // Detaches only - the mirrored records stay, so an editor torn down with
@@ -1331,7 +1395,7 @@ class _EditorScreenState extends State<EditorScreen>
       }
       if (defaultTargetPlatform == TargetPlatform.android &&
           _updates.autoCheckAllowed(resume: true)) {
-        unawaited(_updates.checkForUpdates(force: true));
+        _checkUpdatesAfterResume();
       }
     }
     if (state == AppLifecycleState.inactive ||
@@ -3853,10 +3917,10 @@ class _EditorScreenState extends State<EditorScreen>
   /// richiesto, in primo piano.
   Future<void> _onIncoming(List<IncomingFile> files) async {
     if (files.isEmpty) return;
-    // Il menu o la Home aperti coprirebbero il file appena arrivato.
-    Navigator.of(context, rootNavigator: true).popUntil((route) =>
-        route.settings.name != appMenuRouteName &&
-        route.settings.name != _homeRouteName);
+    // Menu, Home, Impostazioni, Aggiornamenti o un pannello aperto
+    // coprirebbero il file appena arrivato: si torna al documento.
+    Navigator.of(context, rootNavigator: true)
+        .popUntil((route) => route.isFirst);
     if (_incomingRunning) {
       _incomingNewest = files;
       return;
