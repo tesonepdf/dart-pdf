@@ -8787,21 +8787,27 @@ class _PdfViewerState extends State<PdfViewer>
     final box = page.cropBox;
     var target = _mainOffsetOf(match.pageIndex) + _zoomWindowMain;
     if (match.rects.isNotEmpty) {
-      // place the match a third of the way into the screen viewport along
-      // the scroll axis - which, zoomed in, covers 1/s of the list's space
+      // non ingrandito: il risultato sta a un terzo dello schermo lungo
+      // l'asse di scorrimento. Ingrandito (la finestra copre 1/s dello
+      // spazio della lista) il risultato va al CENTRO dello schermo, su
+      // tutti e due gli assi, per quanto i margini del documento lo
+      // permettono
       final scale = _transform.value.getMaxScaleOnAxis();
+      final zoomed = scale > 1.01;
       final rect = match.rects.first;
       // fraction along the main (scroll) axis: down the page for a vertical
       // layout, across it for a horizontal one
       final double fraction;
       if (_horizontal) {
-        fraction = box.width > 0 ? (rect.left - box.left) / box.width : 0;
+        final x = zoomed ? (rect.left + rect.right) / 2 : rect.left;
+        fraction = box.width > 0 ? (x - box.left) / box.width : 0;
       } else {
-        fraction = box.height > 0 ? (box.top - rect.top) / box.height : 0;
+        final y = zoomed ? (rect.top + rect.bottom) / 2 : rect.top;
+        fraction = box.height > 0 ? (box.top - y) / box.height : 0;
       }
       target += fraction * _pageMain(match.pageIndex) -
-          _scroll.position.viewportDimension / (3 * scale);
-      if (scale > 1.01) _panCrossToMatch(match, scale);
+          _scroll.position.viewportDimension / ((zoomed ? 2 : 3) * scale);
+      if (zoomed) _panCrossToMatch(match, scale);
     }
     _scroll.animateTo(
       target.clamp(0.0, _scroll.position.maxScrollExtent),
@@ -8813,7 +8819,8 @@ class _PdfViewerState extends State<PdfViewer>
 
   /// Zoomed in, the scroll only moves along the main axis, so a match off
   /// to the side of the zoom window stays hidden: pan the cross axis to
-  /// centre the match's first rect when any of it lies outside the view.
+  /// centre the match's first rect, ogni volta (anche se e' gia' visibile),
+  /// per quanto i margini della pagina lo permettono.
   void _panCrossToMatch(PdfTextMatch match, double scale) {
     final index = match.pageIndex;
     final box = _pages[index].cropBox;
@@ -8828,11 +8835,9 @@ class _PdfViewerState extends State<PdfViewer>
         .shift(Offset(_pageContentX(index), _pageContentY(index)))
         .inflate(24 / scale);
     final m = _transform.value;
-    final viewCross = -m.storage[_crossTranslate] / scale;
     final crossLength = _crossView / scale;
     final start = _horizontal ? target.top : target.left;
     final end = _horizontal ? target.bottom : target.right;
-    if (start >= viewCross && end <= viewCross + crossLength) return;
     // centred, or leading-edge aligned when it can't fit
     final placed =
         end - start >= crossLength ? start : (start + end - crossLength) / 2;
