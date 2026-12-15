@@ -124,6 +124,16 @@ Uint8List buildHiddenAnnotationSearchPdf() {
   return ascii(buffer.toString());
 }
 
+/// Apre il menu delle opzioni di ricerca: mette a fuoco il campo (compare
+/// l'elenco delle ricerche) e tocca la freccia sotto l'ultima ricerca.
+Future<void> openSearchOptions(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('pdf-search-field')));
+  await tester.pump();
+  await tester.pump();
+  await tester.tap(find.byKey(const ValueKey('pdf-search-options-arrow')));
+  await tester.pump();
+}
+
 void main() {
   setUp(() {
     // the mock store is process-global: start every test from defaults
@@ -623,7 +633,8 @@ void main() {
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(controller.matchCount, 3);
 
-      // the four toggles are present
+      // the four toggles live in the menu under the saved searches
+      await openSearchOptions(tester);
       expect(
           find.byKey(const ValueKey('pdf-search-match-case')), findsOneWidget);
       expect(
@@ -645,8 +656,9 @@ void main() {
       expect(controller.matchCount, 3);
     });
 
-    testWidgets('toggles persist to and seed from preferences', (tester) async {
-      // a stored option seeds the controller once preferences load
+    testWidgets('options start off and a toggle writes to preferences',
+        (tester) async {
+      // a stored option is not restored: every start has all options off
       SharedPreferences.setMockInitialValues(
           {'dart_pdf_editor.editing.searchWholeWord': true});
       final preferences = PdfEditingPreferences();
@@ -657,13 +669,13 @@ void main() {
           above:
               PdfSearchField(controller: controller, preferences: preferences));
 
-      // let the async preference load (and the bar's seeding) run, then
-      // rebuild - the stored whole-word option lands on the controller
       await tester.runAsync(() => preferences.ready);
       await tester.pump();
-      expect(controller.searchOptions.wholeWord, isTrue);
+      expect(controller.searchOptions.wholeWord, isFalse);
+      expect(controller.searchOptions.searchAnnotations, isFalse);
 
       // toggling match case writes through to the preferences immediately
+      await openSearchOptions(tester);
       await tester.tap(find.byKey(const ValueKey('pdf-search-match-case')));
       await tester.pump();
       expect(controller.searchOptions.matchCase, isTrue);
@@ -685,6 +697,7 @@ void main() {
       expect(controller.matchCount, 1);
 
       // tapping it off re-runs the live search with no annotation hits
+      await openSearchOptions(tester);
       await tester.tap(find.byKey(const ValueKey('pdf-search-annotations')));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(controller.searchOptions.searchAnnotations, isFalse);
@@ -696,10 +709,10 @@ void main() {
       expect(controller.matchCount, 1);
     });
 
-    testWidgets('a stored searchAnnotations:false seeds the controller off',
+    testWidgets('a stored searchAnnotations:true is not restored',
         (tester) async {
       SharedPreferences.setMockInitialValues(
-          {'dart_pdf_editor.editing.searchAnnotations': false});
+          {'dart_pdf_editor.editing.searchAnnotations': true});
       final preferences = PdfEditingPreferences();
       addTearDown(preferences.dispose);
       final controller = PdfViewerController();
@@ -708,7 +721,6 @@ void main() {
           above:
               PdfSearchField(controller: controller, preferences: preferences));
 
-      // the stored preference loads and seeds the toggle off (it defaults on)
       await tester.runAsync(() => preferences.ready);
       await tester.pump();
       expect(controller.searchOptions.searchAnnotations, isFalse);

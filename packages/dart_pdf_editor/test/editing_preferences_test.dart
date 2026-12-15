@@ -35,10 +35,6 @@ void main() {
       a.showReflowView = true;
       a.lineStartEnding = PdfLineEnding.circle;
       a.lineEndEnding = PdfLineEnding.closedArrow;
-      a.searchMatchCase = true;
-      a.searchWholeWord = true;
-      a.searchRegex = true;
-      a.searchAnnotations = false; // non-default, so the write is real
       a.stampDateFormat = PdfStampDateFormat.dayMonthYear;
       a.stampTimeFormat = PdfStampTimeFormat.twelveHourSeconds;
       a.locale = const Locale('es');
@@ -70,10 +66,6 @@ void main() {
       expect(b.showReflowView, isTrue);
       expect(b.lineStartEnding, PdfLineEnding.circle);
       expect(b.lineEndEnding, PdfLineEnding.closedArrow);
-      expect(b.searchMatchCase, isTrue);
-      expect(b.searchWholeWord, isTrue);
-      expect(b.searchRegex, isTrue);
-      expect(b.searchAnnotations, isFalse);
       expect(b.stampDateFormat, PdfStampDateFormat.dayMonthYear);
       expect(b.stampTimeFormat, PdfStampTimeFormat.twelveHourSeconds);
       expect(b.locale, const Locale('es'));
@@ -167,7 +159,7 @@ void main() {
       expect(prefs.searchMatchCase, isFalse);
       expect(prefs.searchWholeWord, isFalse);
       expect(prefs.searchRegex, isFalse);
-      expect(prefs.searchAnnotations, isTrue); // on by default
+      expect(prefs.searchAnnotations, isFalse); // tutto spento di default
       expect(prefs.stampDateFormat, PdfStampDateFormat.iso);
       expect(prefs.stampTimeFormat, PdfStampTimeFormat.twentyFourHour);
     });

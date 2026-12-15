@@ -241,7 +241,7 @@ class PdfEditingPreferences extends ChangeNotifier
   bool _searchMatchCase = false;
   bool _searchWholeWord = false;
   bool _searchRegex = false;
-  bool _searchAnnotations = true;
+  bool _searchAnnotations = false;
   bool _searchReplaceExpanded = false;
   bool _searchRedactExpanded = false;
   double? _thumbnailSidebarWidth;
@@ -568,13 +568,8 @@ class PdfEditingPreferences extends ChangeNotifier
       _showSearchResultsPanel =
           store.getBool('${_prefix}showSearchResultsPanel') ??
               _showSearchResultsPanel;
-      _searchMatchCase =
-          store.getBool('${_prefix}searchMatchCase') ?? _searchMatchCase;
-      _searchWholeWord =
-          store.getBool('${_prefix}searchWholeWord') ?? _searchWholeWord;
-      _searchRegex = store.getBool('${_prefix}searchRegex') ?? _searchRegex;
-      _searchAnnotations =
-          store.getBool('${_prefix}searchAnnotations') ?? _searchAnnotations;
+      // le quattro opzioni di ricerca non si ripristinano: a ogni avvio
+      // sono tutte spente
       _searchReplaceExpanded =
           store.getBool('${_prefix}searchReplaceExpanded') ??
               _searchReplaceExpanded;
@@ -2488,7 +2483,6 @@ class PdfEditingPreferences extends ChangeNotifier
   set searchMatchCase(bool value) {
     if (value == _searchMatchCase) return;
     _searchMatchCase = value;
-    _write((s) => s.setBool('${_prefix}searchMatchCase', value));
     notifyListeners();
   }
 
@@ -2525,7 +2519,6 @@ class PdfEditingPreferences extends ChangeNotifier
   set searchWholeWord(bool value) {
     if (value == _searchWholeWord) return;
     _searchWholeWord = value;
-    _write((s) => s.setBool('${_prefix}searchWholeWord', value));
     notifyListeners();
   }
 
@@ -2536,18 +2529,16 @@ class PdfEditingPreferences extends ChangeNotifier
   set searchRegex(bool value) {
     if (value == _searchRegex) return;
     _searchRegex = value;
-    _write((s) => s.setBool('${_prefix}searchRegex', value));
     notifyListeners();
   }
 
   /// Whether document search also scans annotation /Contents (see
-  /// `PdfSearchOptions.searchAnnotations`). On by default. Persisted.
+  /// `PdfSearchOptions.searchAnnotations`). Off by default, not persisted.
   bool get searchAnnotations => _searchAnnotations;
 
   set searchAnnotations(bool value) {
     if (value == _searchAnnotations) return;
     _searchAnnotations = value;
-    _write((s) => s.setBool('${_prefix}searchAnnotations', value));
     notifyListeners();
   }
 }

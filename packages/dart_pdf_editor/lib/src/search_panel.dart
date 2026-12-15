@@ -86,6 +86,10 @@ class _PdfSearchFieldState extends State<PdfSearchField> {
   final LayerLink _link = LayerLink();
   final OverlayPortalController _portal = OverlayPortalController();
 
+  // il menu delle opzioni (Aa, W, .*, note) sta sotto l'ultima ricerca
+  // salvata e si apre con la freccia
+  bool _optionsOpen = false;
+
   // senza preferenze le ricerche salvate vivono solo finche' vive il campo
   final List<String> _localSaved = [];
 
@@ -103,6 +107,21 @@ class _PdfSearchFieldState extends State<PdfSearchField> {
     super.initState();
     _watchedFocus = _focus;
     _watchedFocus.addListener(_onFocusChanged);
+    // le opzioni di ricerca partono dai valori della sessione (di default
+    // tutte spente); le opzioni non stanno piu' accanto al campo, quindi il
+    // controller si allinea qui
+    final prefs = widget.preferences;
+    if (prefs != null && widget.showOptions) {
+      prefs.ready.then((_) {
+        if (!mounted) return;
+        widget.controller.setSearchOptions(PdfSearchOptions(
+          matchCase: prefs.searchMatchCase,
+          wholeWord: prefs.searchWholeWord,
+          regex: prefs.searchRegex,
+          searchAnnotations: prefs.searchAnnotations,
+        ));
+      });
+    }
   }
 
   void _onFocusChanged() {
@@ -177,37 +196,65 @@ class _PdfSearchFieldState extends State<PdfSearchField> {
           elevation: 4,
           borderRadius: BorderRadius.circular(8),
           clipBehavior: Clip.antiAlias,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 240),
-            child: ListView(
-              shrinkWrap: true,
-              padding: EdgeInsets.zero,
-              children: [
-                for (final text in _saved)
-                  InkWell(
-                    key: ValueKey('pdf-saved-search-$text'),
-                    onTap: () => _applySaved(text),
-                    child: Padding(
-                      padding: const EdgeInsetsDirectional.only(start: 12),
-                      child: Row(children: [
-                        const Icon(Icons.history, size: 16),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(text,
-                              maxLines: 1, overflow: TextOverflow.ellipsis),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 240),
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  children: [
+                    for (final text in _saved)
+                      InkWell(
+                        key: ValueKey('pdf-saved-search-$text'),
+                        onTap: () => _applySaved(text),
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.only(start: 12),
+                          child: Row(children: [
+                            const Icon(Icons.history, size: 16),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(text,
+                                  maxLines: 1, overflow: TextOverflow.ellipsis),
+                            ),
+                            IconButton(
+                              key: ValueKey('pdf-saved-search-delete-$text'),
+                              icon: const Icon(Icons.close, size: 18),
+                              tooltip: _it ? 'Elimina' : 'Delete',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => unawaited(_confirmDelete(text)),
+                            ),
+                          ]),
                         ),
-                        IconButton(
-                          key: ValueKey('pdf-saved-search-delete-$text'),
-                          icon: const Icon(Icons.close, size: 18),
-                          tooltip: _it ? 'Elimina' : 'Delete',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () => unawaited(_confirmDelete(text)),
-                        ),
-                      ]),
+                      ),
+                  ],
+                ),
+              ),
+              // la freccia sta sotto l'ultima ricerca salvata e apre sotto
+              // di se' il menu delle opzioni
+              if (widget.showOptions) ...[
+                InkWell(
+                  key: const ValueKey('pdf-search-options-arrow'),
+                  onTap: () => setState(() => _optionsOpen = !_optionsOpen),
+                  child: SizedBox(
+                    height: 32,
+                    width: double.infinity,
+                    child: Icon(
+                      _optionsOpen
+                          ? Icons.keyboard_arrow_up
+                          : Icons.keyboard_arrow_down,
+                      size: 22,
                     ),
                   ),
+                ),
+                if (_optionsOpen)
+                  _SearchOptionsMenu(
+                    controller: widget.controller,
+                    preferences: widget.preferences,
+                  ),
               ],
-            ),
+            ],
           ),
         ),
       ),
@@ -260,11 +307,11 @@ class _PdfSearchFieldState extends State<PdfSearchField> {
         final hasQuery = controller.query.isNotEmpty;
         final typed = _field.text.trim();
         final alreadySaved = _saved.contains(typed);
-        final wantList = _focus.hasFocus && _saved.isNotEmpty;
+        final wantList = _focus.hasFocus;
         if (wantList != _portal.isShowing) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
-            final want = _focus.hasFocus && _saved.isNotEmpty;
+            final want = _focus.hasFocus;
             if (want && !_portal.isShowing) _portal.show();
             if (!want && _portal.isShowing) _portal.hide();
           });
@@ -319,22 +366,6 @@ class _PdfSearchFieldState extends State<PdfSearchField> {
                       )
                     : (hasQuery || typed.isNotEmpty)
                         ? Row(mainAxisSize: MainAxisSize.min, children: [
-                            // il contatore dei risultati sta sempre qui,
-                            // dentro il campo e prima della X: cosi' non
-                            // si sovrappone a niente a nessuna larghezza
-                            if (hasQuery && widget.showCount && widget.showNav)
-                              Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 4),
-                                child: Text(
-                                  key: const ValueKey('pdf-search-count'),
-                                  controller.matchCount == 0
-                                      ? '0/0'
-                                      : '${controller.currentMatch + 1}/'
-                                          '${controller.matchCount}',
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ),
                             IconButton(
                               key: const ValueKey('pdf-search-save'),
                               icon: Icon(
@@ -369,11 +400,19 @@ class _PdfSearchFieldState extends State<PdfSearchField> {
           ),
             ),
           ),
-          if (widget.showOptions)
+          // il numero dei risultati sta accanto al campo, dove prima c'erano
+          // le opzioni Aa, W e .*
+          if (hasQuery && widget.showCount)
             Padding(
-              padding: const EdgeInsetsDirectional.only(start: 4),
-              child: _SearchOptionsBar(
-                  controller: controller, preferences: widget.preferences),
+              padding: const EdgeInsetsDirectional.only(start: 8, end: 4),
+              child: Text(
+                key: const ValueKey('pdf-search-count'),
+                controller.matchCount == 0
+                    ? '0/0'
+                    : '${controller.currentMatch + 1}/'
+                        '${controller.matchCount}',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
             ),
           if (widget.showNav && hasQuery && !controller.isSearching) ...[
             IconButton(
@@ -1423,6 +1462,97 @@ class _SearchOptionsBarState extends State<_SearchOptionsBar> {
   }
 }
 
+/// Il menu delle opzioni di ricerca (maiuscole, parola intera, espressione
+/// regolare, note), che si apre con la freccia sotto l'ultima ricerca
+/// salvata. Stesse chiavi e stessa logica della barra a pulsanti del
+/// pannello dei risultati.
+class _SearchOptionsMenu extends StatelessWidget {
+  const _SearchOptionsMenu({required this.controller, this.preferences});
+
+  final PdfViewerController controller;
+  final PdfEditingPreferences? preferences;
+
+  void _apply(PdfSearchOptions next) {
+    controller.setSearchOptions(next);
+    final prefs = preferences;
+    if (prefs != null) {
+      prefs
+        ..searchMatchCase = next.matchCase
+        ..searchWholeWord = next.wholeWord
+        ..searchRegex = next.regex
+        ..searchAnnotations = next.searchAnnotations;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = pdfL10n(context);
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final options = controller.searchOptions;
+
+        Widget row({
+          required String keyName,
+          required Widget leading,
+          required String label,
+          required bool selected,
+          required PdfSearchOptions next,
+        }) =>
+            InkWell(
+              key: ValueKey(keyName),
+              onTap: () => _apply(next),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                child: Row(children: [
+                  SizedBox(width: 30, child: leading),
+                  Expanded(
+                    child: Text(label,
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
+                  Icon(
+                    selected ? Icons.check_box : Icons.check_box_outline_blank,
+                    size: 20,
+                  ),
+                ]),
+              ),
+            );
+
+        return Column(mainAxisSize: MainAxisSize.min, children: [
+          row(
+            keyName: 'pdf-search-match-case',
+            leading: const Text('Aa'),
+            label: l10n.searchMatchCase,
+            selected: options.matchCase,
+            next: options.copyWith(matchCase: !options.matchCase),
+          ),
+          row(
+            keyName: 'pdf-search-whole-word',
+            leading: const Text('W'),
+            label: l10n.searchWholeWord,
+            selected: options.wholeWord,
+            next: options.copyWith(wholeWord: !options.wholeWord),
+          ),
+          row(
+            keyName: 'pdf-search-regex',
+            leading: const Text('.*'),
+            label: l10n.searchRegex,
+            selected: options.regex,
+            next: options.copyWith(regex: !options.regex),
+          ),
+          row(
+            keyName: 'pdf-search-annotations',
+            leading: const Icon(Icons.comment_outlined, size: 18),
+            label: l10n.searchAnnotations,
+            selected: options.searchAnnotations,
+            next: options.copyWith(searchAnnotations: !options.searchAnnotations),
+          ),
+        ]);
+      },
+    );
+  }
+}
+
 /// One square toggle in the search panel's control row: a compact icon or
 /// short glyph ("Aa", ".*") that lights up when selected.
 ///
@@ -1575,7 +1705,8 @@ class _PdfCollapsibleSearchState extends State<PdfCollapsibleSearch> {
   }
 }
 
-/// Pillola flottante coi risultati della ricerca: ▲ n/m ▼. Sta sulla pagina
+/// Pillola flottante con le frecce della ricerca: ▲ ▼ (il numero n/m sta
+/// accanto al campo di ricerca). Sta sulla pagina
 /// (in basso a destra), al 50% di trasparenza; diventa opaca quando la si
 /// tocca. Compare solo con una ricerca attiva.
 class PdfSearchNavPill extends StatefulWidget {
@@ -1632,11 +1763,6 @@ class _PdfSearchNavPillState extends State<PdfSearchNavPill> {
                   tooltip: pdfL10n(context).searchPreviousMatch,
                   visualDensity: VisualDensity.compact,
                   onPressed: count == 0 ? null : controller.previousMatch,
-                ),
-                Text(
-                  key: const ValueKey('pdf-search-count'),
-                  count == 0 ? '0/0' : '${controller.currentMatch + 1}/$count',
-                  style: Theme.of(context).textTheme.bodyMedium,
                 ),
                 IconButton(
                   key: const ValueKey('pdf-search-next'),
