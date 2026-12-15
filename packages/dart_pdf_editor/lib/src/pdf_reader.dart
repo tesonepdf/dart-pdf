@@ -514,6 +514,17 @@ class _PdfReaderState extends State<PdfReader> {
             showNav: false,
           )
         : null;
+    // il campo non e' sempre visibile: nella barra c'e' la lente e, toccata,
+    // si apre il campo di ricerca
+    final searchToggle = features.search && !reflowActive
+        ? PdfCollapsibleSearch(
+            controller: _viewer,
+            searchController: _searchField,
+            focusNode: _searchFocus,
+            preferences: prefs,
+            showNav: false,
+          )
+        : null;
     final pageNumber = features.pageNumber && !reflowActive && !_showsPagePill(reflowActive)
         ? Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -616,6 +627,7 @@ class _PdfReaderState extends State<PdfReader> {
         pageNumber: pageNumber,
         zoom: zoom,
         search: search,
+        searchToggle: searchToggle,
         viewOptions: viewOptions,
         panelSwitch: panelSwitch,
         barBuilder: (leading, trailing, color) => PdfShellBar(

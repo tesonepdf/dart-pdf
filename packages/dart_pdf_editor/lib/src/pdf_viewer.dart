@@ -8781,6 +8781,23 @@ class _PdfViewerState extends State<PdfViewer>
     return text.quadsFor(from, to);
   }
 
+  /// Quanto del fondo del viewer e' coperto dalla tastiera (o da altro che
+  /// copre lo schermo): il risultato va portato nella parte che si vede, non
+  /// sotto la tastiera. 0 se il viewer e' gia' stato rimpicciolito.
+  double _coveredAtBottom() {
+    if (!mounted) return 0;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return 0;
+    final view = View.of(context);
+    final ratio = view.devicePixelRatio;
+    if (ratio <= 0) return 0;
+    final inset = view.viewInsets.bottom / ratio;
+    if (inset <= 0) return 0;
+    final screenHeight = view.physicalSize.height / ratio;
+    final bottom = box.localToGlobal(Offset(0, box.size.height)).dy;
+    return (bottom - (screenHeight - inset)).clamp(0.0, box.size.height * 0.8);
+  }
+
   void _showMatch(PdfTextMatch match) {
     if (!_scroll.hasClients || _viewWidth <= 0) return;
     final page = _pages[match.pageIndex];
@@ -8805,8 +8822,12 @@ class _PdfViewerState extends State<PdfViewer>
         final y = zoomed ? (rect.top + rect.bottom) / 2 : rect.top;
         fraction = box.height > 0 ? (box.top - y) / box.height : 0;
       }
+      // lo schermo utile e' quello non coperto dalla tastiera (asse
+      // verticale = asse di scorrimento nel layout verticale)
+      final covered = _horizontal ? 0.0 : _coveredAtBottom();
       target += fraction * _pageMain(match.pageIndex) -
-          _scroll.position.viewportDimension / ((zoomed ? 2 : 3) * scale);
+          (_scroll.position.viewportDimension - covered) /
+              ((zoomed ? 2 : 3) * scale);
       if (zoomed) _panCrossToMatch(match, scale);
     }
     _scroll.animateTo(
@@ -8835,7 +8856,10 @@ class _PdfViewerState extends State<PdfViewer>
         .shift(Offset(_pageContentX(index), _pageContentY(index)))
         .inflate(24 / scale);
     final m = _transform.value;
-    final crossLength = _crossView / scale;
+    // layout orizzontale: l'asse trasversale e' quello verticale, dove la
+    // tastiera copre il fondo
+    final crossCovered = _horizontal ? _coveredAtBottom() : 0.0;
+    final crossLength = (_crossView - crossCovered) / scale;
     final start = _horizontal ? target.top : target.left;
     final end = _horizontal ? target.bottom : target.right;
     // centred, or leading-edge aligned when it can't fit
