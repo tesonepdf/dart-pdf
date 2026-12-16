@@ -2006,9 +2006,23 @@ class _EditorScreenState extends State<EditorScreen>
   /// Serializes snapshot writes plus their Recent updates against pruning.
   Future<void> _recentCacheWork = Future<void>.value();
 
+  /// Mette [work] in coda dopo i lavori sulle copie dei recenti. Un lavoro
+  /// che fallisce non deve bloccare quelli dopo: se la catena restava in
+  /// errore, da quel momento nessun documento aperto veniva piu' scritto nei
+  /// recenti (restavano solo quelli vecchi).
+  Future<void> _queueRecentCacheWork(Future<void> Function() work) {
+    final run = _recentCacheWork.then((_) => work());
+    _recentCacheWork = run.catchError((Object error, StackTrace stack) {
+      AppLog.instance.error('Recenti', 'Lavoro sulle copie non riuscito: $error');
+      AppDevTools.instance
+          .addLog('recent cache work failed: $error', level: DevLogLevel.error);
+    });
+    return run;
+  }
+
   /// Prunes unreferenced snapshots/thumbnails and enforces the web byte budget.
   void _pruneRecentCache() {
-    _recentCacheWork = _recentCacheWork.then((_) => _pruneRecentCacheNow());
+    unawaited(_queueRecentCacheWork(_pruneRecentCacheNow).catchError((_) {}));
   }
 
   Future<void> _pruneRecentCacheNow() async {
@@ -2464,7 +2478,7 @@ class _EditorScreenState extends State<EditorScreen>
   /// visible - so a slow disk write never blocks the loading placeholder.
   Future<void> _snapshotOpenedDocument(DocumentTab tab, Uint8List bytes) {
     // A prune must not delete a snapshot between its write and its Recent add.
-    return _recentCacheWork = _recentCacheWork.then((_) async {
+    return _queueRecentCacheWork(() async {
       await _snapshotOpenedDocumentNow(tab, bytes);
       await _pruneRecentCacheNow();
     });
@@ -2473,7 +2487,13 @@ class _EditorScreenState extends State<EditorScreen>
   Future<void> _snapshotOpenedDocumentNow(
       DocumentTab tab, Uint8List bytes) async {
     if (!mounted) return;
-    final cachePath = await cacheOpenedPdf(bytes);
+    String? cachePath;
+    try {
+      cachePath = await cacheOpenedPdf(bytes);
+    } catch (e) {
+      // La copia non si e' scritta: il documento va comunque nei recenti.
+      AppLog.instance.error('Recenti', 'Copia del documento non scritta: $e');
+    }
     if (!mounted) return;
     // Il documento va nei recenti anche se la scheda e' stata chiusa o
     // sostituita (anteprima -> documento, scheda rimandata) mentre la copia si
@@ -4567,6 +4587,15 @@ class _EditorScreenState extends State<EditorScreen>
         path: entry.path,
         cachePath: entry.cachePath,
         bookmark: entry.bookmark);
+  }
+
+  /// "Aperto il 16/12/2026 alle 08:48": l'ultima apertura del file.
+  String _recentOpenedLabel(RecentFile entry) {
+    if (entry.openedAt <= 0) return entry.path ?? '';
+    final d = DateTime.fromMillisecondsSinceEpoch(entry.openedAt);
+    String two(int n) => n.toString().padLeft(2, '0');
+    return 'Aperto il ${two(d.day)}/${two(d.month)}/${d.year} '
+        'alle ${two(d.hour)}:${two(d.minute)}';
   }
 
   List<RecentFile> _recentMenuEntries() {
@@ -8215,7 +8244,7 @@ class _EditorScreenState extends State<EditorScreen>
           label: entry.title.isEmpty ? l.editorUntitled : entry.title,
           icon: Icons.picture_as_pdf_outlined,
           source: l.paletteSourceFile,
-          subtitle: entry.path,
+          subtitle: _recentOpenedLabel(entry),
           run: () => unawaited(_openRecent(entry)),
         ),
         'file',
@@ -9652,6 +9681,34 @@ class _EditorScreenState extends State<EditorScreen>
     final reflow = byId['view-reflow'];
     final searchPart = parts?.searchToggle ?? parts?.search;
     Widget slot(Widget child) => Expanded(child: Center(child: child));
+    final session = tab.session;
+    // Annulla e Ripeti, come nella barra normale
+    final undoRedo = session == null
+        ? null
+        : ListenableBuilder(
+            listenable: session,
+            builder: (context, _) =>
+                Row(mainAxisSize: MainAxisSize.min, children: [
+              IconButton(
+                key: const ValueKey('tesone-undo'),
+                tooltip: 'Annulla',
+                icon: const Icon(Icons.undo),
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 36),
+                onPressed: session.canUndo ? session.undo : null,
+              ),
+              IconButton(
+                key: const ValueKey('tesone-redo'),
+                tooltip: 'Ripeti',
+                icon: const Icon(Icons.redo),
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 36),
+                onPressed: session.canRedo ? session.redo : null,
+              ),
+            ]),
+          );
     final row = ValueListenableBuilder<bool>(
       valueListenable: pdfSearchOpen,
       builder: (context, searching, _) {
@@ -9675,6 +9732,7 @@ class _EditorScreenState extends State<EditorScreen>
               onPressed: () => unawaited(_readPageAloud(tab)),
             )),
             if (searchPart != null) slot(searchPart),
+            if (undoRedo != null) slot(undoRedo),
             slot(IconButton(
               key: const ValueKey('tesone-share'),
               tooltip: 'Condividi',
@@ -9687,12 +9745,7 @@ class _EditorScreenState extends State<EditorScreen>
               icon: const Icon(Icons.swap_horiz),
               onPressed: () => unawaited(TesoneBarSetting.instance.save(false)),
             )),
-            slot(IconButton(
-              key: const ValueKey('tesone-more'),
-              tooltip: 'Altro',
-              icon: const Icon(Icons.more_vert),
-              onPressed: () => unawaited(_showAppMenu(tab)),
-            )),
+            slot(_buildTesoneQuickMenu(tab, byId)),
           ],
         );
       },
@@ -9701,14 +9754,67 @@ class _EditorScreenState extends State<EditorScreen>
       key: const ValueKey('tesone-app-bar'),
       automaticallyImplyLeading: false,
       leadingWidth: 56,
-      leading: IconButton(
-        key: const ValueKey('tesone-back'),
-        tooltip: 'Indietro',
-        icon: const Icon(Icons.arrow_back),
-        onPressed: _tesoneBack,
-      ),
+      // al posto della freccia c'e' l'icona blu che apre il menu; la freccia
+      // resta solo dentro la barra Commento, per uscirne
+      leading: _tesoneComment
+          ? IconButton(
+              key: const ValueKey('tesone-back'),
+              tooltip: 'Indietro',
+              icon: const Icon(Icons.arrow_back),
+              onPressed: _tesoneBack,
+            )
+          : _buildAppMenu(tab),
       titleSpacing: 0,
       title: row,
+    );
+  }
+
+  /// I tre puntini: i comandi rapidi (leggere, condividere, salvare,
+  /// stampare) e, in fondo, il menu completo.
+  Widget _buildTesoneQuickMenu(DocumentTab tab, Map<String, AppCommand> byId) {
+    final reflow = byId['view-reflow'];
+    final entries = <(IconData, String, VoidCallback)>[
+      (
+        Icons.volume_up_outlined,
+        'Leggi ad alta voce',
+        () => unawaited(_readPageAloud(tab)),
+      ),
+      if (reflow != null && reflow.enabled)
+        (Icons.article_outlined, reflow.label, reflow.run),
+      (
+        Icons.share_outlined,
+        'Condividi',
+        () => unawaited(_shareDocument(tab)),
+      ),
+      for (final (id, icon, label) in [
+        ('save', Icons.save_outlined, 'Salva'),
+        ('save-as', Icons.save_as_outlined, 'Salva con nome'),
+        ('print', Icons.print_outlined, 'Stampa'),
+      ])
+        if (byId[id] case final c? when c.enabled) (icon, label, c.run),
+      (
+        Icons.apps_outlined,
+        'Menu completo…',
+        () => unawaited(_showAppMenu(tab)),
+      ),
+    ];
+    return PopupMenuButton<int>(
+      key: const ValueKey('tesone-more'),
+      tooltip: 'Altro',
+      icon: const Icon(Icons.more_vert),
+      onSelected: (i) => entries[i].$3(),
+      itemBuilder: (context) => [
+        for (var i = 0; i < entries.length; i++)
+          PopupMenuItem<int>(
+            key: ValueKey('tesone-more-$i'),
+            value: i,
+            child: Row(children: [
+              Icon(entries[i].$1, size: 20),
+              const SizedBox(width: 12),
+              Flexible(child: Text(entries[i].$2)),
+            ]),
+          ),
+      ],
     );
   }
 
