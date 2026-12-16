@@ -9678,7 +9678,6 @@ class _EditorScreenState extends State<EditorScreen>
   PreferredSizeWidget _buildTesoneAppBar(DocumentTab tab,
       {PdfHeaderParts? parts}) {
     final byId = _commandsById();
-    final reflow = byId['view-reflow'];
     final searchPart = parts?.searchToggle ?? parts?.search;
     Widget slot(Widget child) => Expanded(child: Center(child: child));
     final session = tab.session;
@@ -9697,27 +9696,17 @@ class _EditorScreenState extends State<EditorScreen>
         );
     final row = ValueListenableBuilder<bool>(
       valueListenable: pdfSearchOpen,
-      builder: (context, searching, _) {
-        if (searching && searchPart != null) {
-          return Row(children: [Expanded(child: searchPart)]);
-        }
-        return Row(
-          children: [
-            if (reflow != null)
-              slot(IconButton(
-                key: const ValueKey('tesone-reflow'),
-                tooltip: reflow.label,
-                isSelected: reflow.selected,
-                icon: const Icon(Icons.article_outlined),
-                onPressed: reflow.enabled ? reflow.run : null,
-              )),
-            slot(IconButton(
-              key: const ValueKey('tesone-read-aloud'),
-              tooltip: 'Leggi ad alta voce',
-              icon: const Icon(Icons.volume_up_outlined),
-              onPressed: () => unawaited(_readPageAloud(tab)),
-            )),
-            if (searchPart != null) slot(searchPart),
+      builder: (context, searching, _) => Row(
+        children: [
+          // il campo di ricerca resta lo stesso, aperto o chiuso: la chiave lo
+          // tiene in vita quando gli altri pulsanti si tolgono. Ricreato
+          // nasceva chiuso e la ricerca non si apriva.
+          if (searchPart != null)
+            Expanded(
+              key: const ValueKey('tesone-search-slot'),
+              child: Center(child: searchPart),
+            ),
+          if (!searching || searchPart == null) ...[
             if (session != null) ...[
               slot(history('tesone-undo', 'Annulla', Icons.undo,
                   () => session.canUndo, session.undo)),
@@ -9725,15 +9714,15 @@ class _EditorScreenState extends State<EditorScreen>
                   () => session.canRedo, session.redo)),
             ],
             slot(IconButton(
-              key: const ValueKey('tesone-share'),
-              tooltip: 'Condividi',
-              icon: const Icon(Icons.share_outlined),
-              onPressed: () => unawaited(_shareDocument(tab)),
+              key: const ValueKey('tesone-switch-off'),
+              tooltip: 'Cambia barra: barra normale',
+              icon: const Icon(Icons.swap_horiz),
+              onPressed: () => unawaited(TesoneBarSetting.instance.save(false)),
             )),
             slot(_buildTesoneQuickMenu(tab, byId)),
           ],
-        );
-      },
+        ],
+      ),
     );
     return AppBar(
       key: const ValueKey('tesone-app-bar'),
@@ -9777,11 +9766,6 @@ class _EditorScreenState extends State<EditorScreen>
         ('print', Icons.print_outlined, 'Stampa'),
       ])
         if (byId[id] case final c? when c.enabled) (icon, label, c.run),
-      (
-        Icons.swap_horiz,
-        'Cambia barra: barra normale',
-        () => unawaited(TesoneBarSetting.instance.save(false)),
-      ),
       (
         Icons.apps_outlined,
         'Menu completo…',
