@@ -9682,33 +9682,19 @@ class _EditorScreenState extends State<EditorScreen>
     final searchPart = parts?.searchToggle ?? parts?.search;
     Widget slot(Widget child) => Expanded(child: Center(child: child));
     final session = tab.session;
-    // Annulla e Ripeti, come nella barra normale
-    final undoRedo = session == null
-        ? null
-        : ListenableBuilder(
-            listenable: session,
-            builder: (context, _) =>
-                Row(mainAxisSize: MainAxisSize.min, children: [
-              IconButton(
-                key: const ValueKey('tesone-undo'),
-                tooltip: 'Annulla',
-                icon: const Icon(Icons.undo),
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 28, minHeight: 36),
-                onPressed: session.canUndo ? session.undo : null,
-              ),
-              IconButton(
-                key: const ValueKey('tesone-redo'),
-                tooltip: 'Ripeti',
-                icon: const Icon(Icons.redo),
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 28, minHeight: 36),
-                onPressed: session.canRedo ? session.redo : null,
-              ),
-            ]),
-          );
+    // Annulla e Ripeti, ognuno col suo posto: insieme si accavallavano
+    Widget history(String id, String tip, IconData icon,
+            bool Function() can, VoidCallback run) =>
+        ListenableBuilder(
+          listenable: session!,
+          builder: (context, _) => IconButton(
+            key: ValueKey(id),
+            tooltip: tip,
+            icon: Icon(icon),
+            visualDensity: VisualDensity.compact,
+            onPressed: can() ? run : null,
+          ),
+        );
     final row = ValueListenableBuilder<bool>(
       valueListenable: pdfSearchOpen,
       builder: (context, searching, _) {
@@ -9732,18 +9718,17 @@ class _EditorScreenState extends State<EditorScreen>
               onPressed: () => unawaited(_readPageAloud(tab)),
             )),
             if (searchPart != null) slot(searchPart),
-            if (undoRedo != null) slot(undoRedo),
+            if (session != null) ...[
+              slot(history('tesone-undo', 'Annulla', Icons.undo,
+                  () => session.canUndo, session.undo)),
+              slot(history('tesone-redo', 'Ripeti', Icons.redo,
+                  () => session.canRedo, session.redo)),
+            ],
             slot(IconButton(
               key: const ValueKey('tesone-share'),
               tooltip: 'Condividi',
               icon: const Icon(Icons.share_outlined),
               onPressed: () => unawaited(_shareDocument(tab)),
-            )),
-            slot(IconButton(
-              key: const ValueKey('tesone-switch-off'),
-              tooltip: 'Cambia barra: barra normale',
-              icon: const Icon(Icons.swap_horiz),
-              onPressed: () => unawaited(TesoneBarSetting.instance.save(false)),
             )),
             slot(_buildTesoneQuickMenu(tab, byId)),
           ],
@@ -9793,6 +9778,11 @@ class _EditorScreenState extends State<EditorScreen>
       ])
         if (byId[id] case final c? when c.enabled) (icon, label, c.run),
       (
+        Icons.swap_horiz,
+        'Cambia barra: barra normale',
+        () => unawaited(TesoneBarSetting.instance.save(false)),
+      ),
+      (
         Icons.apps_outlined,
         'Menu completo…',
         () => unawaited(_showAppMenu(tab)),
@@ -9820,11 +9810,30 @@ class _EditorScreenState extends State<EditorScreen>
 
   Widget _buildTesoneToolbar(DocumentTab tab) {
     final byId = _commandsById();
+    // file aperto in sola lettura: i pulsanti restano attivi, sbloccano il
+    // file come la matita e poi avviano lo strumento
+    final locked = !(_active?.autoOcrRunning ?? false) &&
+        (_readOnlyChoice || _reading(tab));
+    void unlockAndRun(String id) {
+      setState(() {
+        tab.readMode = false;
+        _readOnlyChoice = false;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final c = _commandsById()[id];
+        if (c != null && c.enabled) c.run();
+      });
+    }
+
     TesoneChoice? choice(String id, String label, [IconData? icon]) {
       final c = byId[id];
-      if (c == null || !c.enabled) return null;
+      if (c == null || (!c.enabled && !locked)) return null;
       return TesoneChoice(
-          id: id, icon: icon ?? c.icon, label: label, run: c.run);
+          id: id,
+          icon: icon ?? c.icon,
+          label: label,
+          run: locked ? () => unlockAndRun(id) : c.run);
     }
 
     TesoneBarItem item(
@@ -9836,14 +9845,16 @@ class _EditorScreenState extends State<EditorScreen>
       List<TesoneChoice?> choices = const [],
     }) {
       final c = command == null ? null : byId[command];
+      final unlock = locked && onTap == null && c != null;
       return TesoneBarItem(
         id: id,
         icon: icon,
         label: label,
-        enabled: onTap != null || (c?.enabled ?? false),
+        enabled: onTap != null || unlock || (c?.enabled ?? false),
         selected: c?.selected ?? false,
         // uno strumento gia' attivo si spegne con un secondo tocco
         run: onTap ??
+            (unlock ? () => unlockAndRun(command!) : null) ??
             ((c?.selected ?? false) &&
                     command!.startsWith('tool-') &&
                     command != 'tool-select' &&
@@ -9880,7 +9891,11 @@ class _EditorScreenState extends State<EditorScreen>
                     : 'tool-freeText'),
             item('comment', Icons.chat_bubble_outline, 'Commento', onTap: () {
               setState(() => _tesoneComment = true);
-              byId['tool-note']?.run();
+              if (locked) {
+                unlockAndRun('tool-note');
+              } else {
+                byId['tool-note']?.run();
+              }
             }, choices: [
               choice('tool-note', 'Nota'),
               choice('tool-freeText', 'Testo libero'),
