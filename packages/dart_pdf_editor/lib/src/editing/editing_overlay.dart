@@ -27,6 +27,7 @@ import '../theme.dart';
 import 'editing_color_pick.dart';
 import 'editing_controller.dart';
 import 'editing_fonts.dart';
+import 'editing_form_style.dart' show showPdfFormBackgroundPopup;
 import 'editing_image_crop.dart';
 import 'editing_interaction.dart';
 import 'editing_link.dart';
@@ -5203,6 +5204,35 @@ class _EditingPageOverlayState extends State<EditingPageOverlay>
           ),
         ),
       ),
+      // lo sfondo: trasparente o colorato (col contagocce per copiare quello
+      // che c'e' gia' sulla pagina); solo per i campi di testo e di scelta
+      if (_controller.canStyleSelectedFormField)
+        place(
+          Offset(columnX, c.dy + 3 * step),
+          'pdf-form-chrome-background',
+          Builder(
+            builder: (buttonContext) => Semantics(
+              button: true,
+              label: Localizations.localeOf(context).languageCode == 'it'
+                  ? 'Sfondo del campo'
+                  : 'Field background',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  final box = buttonContext.findRenderObject();
+                  if (box is! RenderBox || !box.hasSize) return;
+                  final at = box.localToGlobal(box.size.center(Offset.zero));
+                  unawaited(showPdfFormBackgroundPopup(
+                    context: context,
+                    position: at,
+                    controller: _controller,
+                  ));
+                },
+                child: face0(Icons.format_color_fill, scheme.onSurface),
+              ),
+            ),
+          ),
+        ),
       // la freccia destra sta a destra del campo
       arrow(Offset(rect.right + gap + hit / 2, c.dy),
           Icons.keyboard_arrow_right, const Offset(1, 0),

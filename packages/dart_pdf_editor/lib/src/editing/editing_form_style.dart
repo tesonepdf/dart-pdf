@@ -312,3 +312,119 @@ Future<void> showPdfFormTextStylePopup({
     ]),
   );
 }
+
+/// Lo sfondo del campo: trasparente (si vede la pagina sotto) oppure
+/// colorato. Con lo sfondo colorato il colore si sceglie dal selettore, che
+/// ha anche il contagocce per copiare lo sfondo che c'e' gia' sulla pagina.
+/// Vale per tutti i campi di testo e di scelta selezionati, in una sola mossa
+/// da annullare ([PdfEditingController.setSelectedFormFieldBackground]).
+class PdfFormFieldBackgroundControls extends StatelessWidget {
+  const PdfFormFieldBackgroundControls({super.key, required this.controller});
+
+  final PdfEditingController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final bg = controller.selectedFormFieldBackground;
+        final it = Localizations.localeOf(context).languageCode == 'it';
+        final scheme = Theme.of(context).colorScheme;
+
+        Future<void> pick() async {
+          final picked = await pickEditingColor(context, controller,
+              initial: Color(0xFF000000 | (bg ?? 0xFFFFFF)));
+          if (picked != null) {
+            controller.setSelectedFormFieldBackground(
+                picked.toARGB32() & 0xFFFFFF);
+          }
+        }
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(it ? 'Sfondo del campo' : 'Field background',
+                style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 8),
+            SegmentedButton<bool>(
+              key: const ValueKey('pdf-form-background-mode'),
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment<bool>(
+                  value: false,
+                  label: Text(it ? 'Trasparente' : 'Transparent'),
+                ),
+                ButtonSegment<bool>(
+                  value: true,
+                  label: Text(it ? 'Colorato' : 'Coloured'),
+                ),
+              ],
+              selected: {bg != null},
+              onSelectionChanged: (selection) {
+                // colorato parte dal bianco, che copre quello che c'e' sotto
+                controller.setSelectedFormFieldBackground(
+                    selection.first ? (bg ?? 0xFFFFFF) : null);
+              },
+            ),
+            if (bg != null) ...[
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(
+                  child: Text(it
+                      ? 'Colore (c\'e\' anche il contagocce)'
+                      : 'Colour (with eyedropper)'),
+                ),
+                InkWell(
+                  key: const ValueKey('pdf-form-background-color'),
+                  onTap: pick,
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: Color(0xFF000000 | bg),
+                      border: Border.all(color: scheme.outline),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+              ]),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Apre i controlli dello sfondo in un menu ancorato a [position]
+/// (coordinate globali) - quello del pulsante dello sfondo accanto al campo
+/// selezionato.
+Future<void> showPdfFormBackgroundPopup({
+  required BuildContext context,
+  required Offset position,
+  required PdfEditingController controller,
+}) async {
+  if (!controller.canStyleSelectedFormField) return;
+  final it = Localizations.localeOf(context).languageCode == 'it';
+  await PdfEditorPresenter.of(context).menu<void>(
+    context,
+    PdfMenuRequest<void>.at(position, entries: [
+      PdfMenuItem<void>(
+        key: const ValueKey('pdf-form-background-popup'),
+        value: null,
+        label: it ? 'Sfondo del campo' : 'Field background',
+        enabled: false,
+        padding: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+          child: SizedBox(
+            width: 260,
+            child: PdfFormFieldBackgroundControls(controller: controller),
+          ),
+        ),
+      ),
+    ]),
+  );
+}

@@ -13523,6 +13523,38 @@ class PdfEditingController extends ChangeNotifier {
     }
   }
 
+  /// The background of the primary selected text or choice field as
+  /// `0xRRGGBB`, or null when it is transparent (or none is selected).
+  int? get selectedFormFieldBackground {
+    final fields = _selectedFormStyleFields;
+    return fields.isEmpty ? null : fields.first.$2.backgroundColor;
+  }
+
+  /// Sets the background of every selected text and choice field at once
+  /// (`0xRRGGBB`), or makes them transparent with null - one revision, so
+  /// one undo step. Read-only fields are skipped. Returns whether anything
+  /// changed.
+  bool setSelectedFormFieldBackground(int? color) {
+    final names = [
+      for (final (name, field) in _selectedFormStyleFields)
+        if (!field.isReadOnly) name,
+    ];
+    if (names.isEmpty) return false;
+    try {
+      return apply((e) {
+        for (final name in names) {
+          final f = e.acroForm?.fieldNamed(name);
+          if (f == null) continue;
+          e.setFormFieldBackground(f, color);
+        }
+      });
+    } on ArgumentError {
+      return false;
+    } on StateError {
+      return false;
+    }
+  }
+
   /// Sets the width and/or height (page points) of every selected form-field
   /// widget at once, as one revision. Each widget keeps its top-left corner,
   /// so a column of fields keeps its top edges where they were; a null

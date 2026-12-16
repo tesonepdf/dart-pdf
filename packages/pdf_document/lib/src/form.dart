@@ -680,6 +680,46 @@ class PdfFormField {
     return v is CosName && v.value != 'Off';
   }
 
+  /// The fill behind the field's widgets (/MK /BG) as `0xRRGGBB`, or null
+  /// when the field is transparent (no background).
+  int? get backgroundColor {
+    final cos = form.document.cos;
+    for (final widget in widgets) {
+      final mk = cos.resolve(widget['MK']);
+      if (mk is! CosDictionary) continue;
+      final array = cos.resolve(mk['BG']);
+      if (array is! CosArray) continue;
+      final values = <double>[];
+      var valid = true;
+      for (final item in array.items) {
+        final n = cos.resolve(item);
+        if (n is CosInteger) {
+          values.add(n.value.toDouble());
+        } else if (n is CosReal) {
+          values.add(n.value);
+        } else {
+          valid = false;
+          break;
+        }
+      }
+      if (!valid) continue;
+      final (r, g, b) = switch (values.length) {
+        1 => (values[0], values[0], values[0]),
+        3 => (values[0], values[1], values[2]),
+        4 => (
+            (1 - values[0]) * (1 - values[3]),
+            (1 - values[1]) * (1 - values[3]),
+            (1 - values[2]) * (1 - values[3]),
+          ),
+        _ => (-1.0, 0.0, 0.0),
+      };
+      if (r < 0) continue;
+      int byte(double v) => (v.clamp(0.0, 1.0) * 255).round();
+      return (byte(r) << 16) | (byte(g) << 8) | byte(b);
+    }
+    return null;
+  }
+
   /// The widget annotations displaying this field: the on-page copies
   /// adopted by reconciliation when present, otherwise its /Kids without a
   /// /T of their own, or the field dictionary itself when merged.

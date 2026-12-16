@@ -80,6 +80,47 @@ extension PdfFormStyling on PdfEditor {
     _finishFieldEdit(field);
   }
 
+  /// Sets the background of [field]: [color] (`0xRRGGBB`) fills the whole
+  /// widget behind the text, null makes the field transparent again (the
+  /// page shows through). It is the widget's /MK /BG, so every viewer draws
+  /// it; the appearance regenerates from the current value. Works for text
+  /// and choice fields; throws for the others or when [field] is read-only.
+  void setFormFieldBackground(PdfFormField field, int? color) {
+    _checkFillable(field, const {
+      PdfFieldType.text,
+      PdfFieldType.comboBox,
+      PdfFieldType.listBox,
+    });
+    final cos = document.cos;
+    for (final widget in field.widgets) {
+      final existing = cos.resolve(widget['MK']);
+      final mk = CosDictionary({
+        if (existing is CosDictionary) ...existing.entries,
+      });
+      if (color == null) {
+        mk.entries.remove('BG');
+      } else {
+        mk['BG'] = CosArray([
+          CosReal(((color >> 16) & 0xFF) / 255),
+          CosReal(((color >> 8) & 0xFF) / 255),
+          CosReal((color & 0xFF) / 255),
+        ]);
+      }
+      if (mk.entries.isEmpty) {
+        widget.entries.remove('MK');
+      } else {
+        // Reassign rather than mutate: /MK may itself be indirect.
+        widget['MK'] = mk;
+      }
+    }
+    if (field.type == PdfFieldType.text) {
+      _regenerateVariableText(field, field.value ?? '');
+    } else {
+      _regenerateChoice(field);
+    }
+    _finishFieldEdit(field);
+  }
+
   /// Rewrites [field]'s /DA with whichever of [font], [fontSize]/[autoSize]
   /// and [color] are given, keeping the current value of the rest.
   void _setDefaultAppearance(
