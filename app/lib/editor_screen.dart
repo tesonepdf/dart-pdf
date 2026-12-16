@@ -9696,33 +9696,38 @@ class _EditorScreenState extends State<EditorScreen>
         );
     final row = ValueListenableBuilder<bool>(
       valueListenable: pdfSearchOpen,
-      builder: (context, searching, _) => Row(
-        children: [
-          // il campo di ricerca resta lo stesso, aperto o chiuso: la chiave lo
-          // tiene in vita quando gli altri pulsanti si tolgono. Ricreato
-          // nasceva chiuso e la ricerca non si apriva.
-          if (searchPart != null)
-            Expanded(
-              key: const ValueKey('tesone-search-slot'),
-              child: Center(child: searchPart),
-            ),
-          if (!searching || searchPart == null) ...[
+      builder: (context, searching, _) {
+        // con la ricerca aperta i pulsanti restano tutti, piu' stretti, e il
+        // campo prende lo spazio che avanza
+        Widget button(Widget child) => searching && searchPart != null
+            ? SizedBox(width: 40, child: Center(child: child))
+            : slot(child);
+        return Row(
+          children: [
+            // il campo di ricerca resta lo stesso, aperto o chiuso: ricreato
+            // nasceva chiuso e la ricerca non si apriva
+            if (searchPart != null)
+              Expanded(
+                key: const ValueKey('tesone-search-slot'),
+                child: Center(child: searchPart),
+              ),
             if (session != null) ...[
-              slot(history('tesone-undo', 'Annulla', Icons.undo,
+              button(history('tesone-undo', 'Annulla', Icons.undo,
                   () => session.canUndo, session.undo)),
-              slot(history('tesone-redo', 'Ripeti', Icons.redo,
+              button(history('tesone-redo', 'Ripeti', Icons.redo,
                   () => session.canRedo, session.redo)),
             ],
-            slot(IconButton(
+            button(IconButton(
               key: const ValueKey('tesone-switch-off'),
               tooltip: 'Cambia barra: barra normale',
               icon: const Icon(Icons.swap_horiz),
+              visualDensity: VisualDensity.compact,
               onPressed: () => unawaited(TesoneBarSetting.instance.save(false)),
             )),
-            slot(_buildTesoneQuickMenu(tab, byId)),
+            button(_buildTesoneQuickMenu(tab, byId)),
           ],
-        ],
-      ),
+        );
+      },
     );
     return AppBar(
       key: const ValueKey('tesone-app-bar'),
