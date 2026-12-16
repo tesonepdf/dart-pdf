@@ -17,9 +17,13 @@ import 'page_choice.dart';
 /// Un punto della pagina dove mettere un campo, nello spazio della pagina
 /// (y verso l'alto).
 class FillableSpot {
-  const FillableSpot(this.rect, {this.checkbox = false});
+  const FillableSpot(this.rect,
+      {this.checkbox = false, this.multiline = false});
 
   final PdfRect rect;
+
+  /// Vero per la cella di una tabella abbastanza alta da avere piu' righe.
+  final bool multiline;
 
   /// Vero per una casellina da spuntare, falso per una riga di testo.
   final bool checkbox;
@@ -27,7 +31,11 @@ class FillableSpot {
 
 /// Un rettangolo di pixel trovato nell'immagine di una pagina.
 class PixelBox {
-  const PixelBox(this.l, this.t, this.r, this.b, {this.checkbox = false});
+  const PixelBox(this.l, this.t, this.r, this.b,
+      {this.checkbox = false, this.cell = false});
+
+  /// Vero per la cella di una tabella (lo spazio chiuso dalle linee).
+  final bool cell;
 
   /// Estremi inclusi, in pixel, origine in alto a sinistra.
   final int l;
@@ -325,6 +333,130 @@ List<PixelBox> findFillableInBitmap(Uint8List rgba, int w, int h, double ppp) {
   return [...kept, ...boxes.take(200)];
 }
 
+/// Cerca le celle di una tabella: gli spazi chiusi dalle linee, anche se
+/// dentro c'e' gia' del testo. Una cella e' una zona chiara circondata da
+/// pixel scuri (i bordi), ne' piccola come una lettera ne' grande come la
+/// pagina, e che non tocca il bordo dell'immagine (quella e' la pagina
+/// intorno alla tabella). Restituisce rettangoli in pixel, bordi esclusi.
+List<PixelBox> findTableCells(Uint8List rgba, int w, int h, double ppp) {
+  if (w <= 2 || h <= 2 || rgba.length < w * h * 4) return const [];
+  final dark = Uint8List(w * h);
+  for (var i = 0, p = 0; i < w * h; i++, p += 4) {
+    final lum = (rgba[p] * 77 + rgba[p + 1] * 151 + rgba[p + 2] * 28) >> 8;
+    if (lum < 140 && rgba[p + 3] > 128) dark[i] = 1;
+  }
+  // I bordi si ispessiscono di un pixel per chiudere i buchi delle linee
+  // sottili o un po' sbiadite: senza, una cella aperta si fonderebbe con la
+  // pagina intorno e sparirebbe.
+  final wide = Uint8List(w * h);
+  for (var y = 0; y < h; y++) {
+    final base = y * w;
+    for (var x = 0; x < w; x++) {
+      if (dark[base + x] == 0) continue;
+      if (x > 0) wide[base + x - 1] = 1;
+      wide[base + x] = 1;
+      if (x < w - 1) wide[base + x + 1] = 1;
+    }
+  }
+  final closed = Uint8List(w * h);
+  for (var y = 0; y < h; y++) {
+    final base = y * w;
+    for (var x = 0; x < w; x++) {
+      if (wide[base + x] == 0) continue;
+      if (y > 0) closed[base - w + x] = 1;
+      closed[base + x] = 1;
+      if (y < h - 1) closed[base + w + x] = 1;
+    }
+  }
+
+  // Componenti connesse delle zone chiare, a partire dalle sequenze di pixel
+  // chiari di ogni riga.
+  final runY = <int>[];
+  final runL = <int>[];
+  final runR = <int>[];
+  final parent = <int>[];
+  int find(int x) {
+    while (parent[x] != x) {
+      parent[x] = parent[parent[x]];
+      x = parent[x];
+    }
+    return x;
+  }
+
+  void union(int a, int b) {
+    final ra = find(a);
+    final rb = find(b);
+    if (ra != rb) parent[ra] = rb;
+  }
+
+  var prevStart = 0;
+  var prevEnd = 0;
+  for (var y = 0; y < h; y++) {
+    final rowStart = runY.length;
+    var ptr = prevStart;
+    var x = 0;
+    final base = y * w;
+    while (x < w) {
+      if (closed[base + x] == 1) {
+        x++;
+        continue;
+      }
+      final s = x;
+      while (x < w && closed[base + x] == 0) {
+        x++;
+      }
+      final e = x - 1;
+      final id = runY.length;
+      runY.add(y);
+      runL.add(s);
+      runR.add(e);
+      parent.add(id);
+      while (ptr < prevEnd && runR[ptr] < s) {
+        ptr++;
+      }
+      for (var k = ptr; k < prevEnd && runL[k] <= e; k++) {
+        union(id, k);
+      }
+    }
+    prevStart = rowStart;
+    prevEnd = runY.length;
+  }
+
+  final n = runY.length;
+  final cMinX = List<int>.filled(n, 1 << 30);
+  final cMaxX = List<int>.filled(n, -1);
+  final cMinY = List<int>.filled(n, 1 << 30);
+  final cMaxY = List<int>.filled(n, -1);
+  final cCount = List<int>.filled(n, 0);
+  for (var i = 0; i < n; i++) {
+    final r = find(i);
+    if (runL[i] < cMinX[r]) cMinX[r] = runL[i];
+    if (runR[i] > cMaxX[r]) cMaxX[r] = runR[i];
+    if (runY[i] < cMinY[r]) cMinY[r] = runY[i];
+    if (runY[i] > cMaxY[r]) cMaxY[r] = runY[i];
+    cCount[r] += runR[i] - runL[i] + 1;
+  }
+
+  final minSide = math.max(8, (6 * ppp).round());
+  final cells = <PixelBox>[];
+  for (var i = 0; i < n; i++) {
+    if (parent[i] != i) continue;
+    final l = cMinX[i], r = cMaxX[i], t = cMinY[i], b = cMaxY[i];
+    // la pagina intorno alla tabella tocca il bordo dell'immagine
+    if (l <= 0 || t <= 0 || r >= w - 1 || b >= h - 1) continue;
+    final cw = r - l + 1, ch = b - t + 1;
+    if (cw < minSide || ch < minSide) continue;
+    if (cw > w * 0.97 && ch > h * 0.5) continue;
+    // una cella e' un rettangolo: le zone storte (un'ombra, una macchia)
+    // non lo sono
+    if (cCount[i] / (cw * ch) < 0.35) continue;
+    // l'ispessimento ha mangiato un pixel da ogni lato
+    cells.add(PixelBox(l - 1, t - 1, r + 1, b + 1, cell: true));
+    if (cells.length >= 1500) break;
+  }
+  return cells;
+}
+
 /// Quanti punti sopra la riga sono liberi (fino a [limit]), per sapere quanto
 /// può essere alto il campo senza coprire il testo che sta sopra.
 int _freeRowsAbove(
@@ -371,7 +503,37 @@ Future<List<FillableSpot>> findFillableSpotsOnPage(
   final rgba =
       data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
   final sx = w / box.width, sy = h / box.height;
-  final found = findFillableInBitmap(rgba, w, h, sx);
+  var found = findFillableInBitmap(rgba, w, h, sx);
+  // Le celle di una tabella diventano campi anche se dentro c'e' gia' del
+  // testo (ci si scrive sopra, o si sostituisce). Le righe che toccano le
+  // celle sono i loro bordi, e le caselline gia' trovate restano caselline:
+  // in quei punti non si mette un secondo campo.
+  final cells = findTableCells(rgba, w, h, sx);
+  if (cells.isNotEmpty) {
+    final boxes = found.where((f) => f.checkbox).toList();
+    final lines = found.where((f) => !f.checkbox).toList();
+    bool touchesCell(PixelBox line) {
+      final cy = (line.t + line.b) / 2;
+      for (final c in cells) {
+        if (cy < c.t - 4 || cy > c.b + 4) continue;
+        if (math.min(line.r, c.r) - math.max(line.l, c.l) >= 0) return true;
+      }
+      return false;
+    }
+
+    bool overlapsBox(PixelBox c) {
+      for (final k in boxes) {
+        if (k.l < c.r && k.r > c.l && k.t < c.b && k.b > c.t) return true;
+      }
+      return false;
+    }
+
+    found = [
+      ...boxes,
+      ...lines.where((l) => !touchesCell(l)),
+      ...cells.where((c) => !overlapsBox(c)),
+    ];
+  }
 
   final existing = <PdfRect>[];
   final form = PdfAcroForm.of(document);
@@ -401,7 +563,12 @@ Future<List<FillableSpot>> findFillableSpotsOnPage(
     final topEdge = box.top - f.t / sy;
     final bottomEdge = box.top - (f.b + 1) / sy;
     PdfRect rect;
-    if (f.checkbox) {
+    var multiline = false;
+    if (f.cell) {
+      // la cella intera, appena dentro i bordi
+      rect = PdfRect(left + 0.5, bottomEdge + 0.5, right - 0.5, topEdge - 0.5);
+      multiline = rect.height >= 22;
+    } else if (f.checkbox) {
       rect = PdfRect(left - 0.5, bottomEdge - 0.5, right + 0.5, topEdge + 0.5);
     } else {
       final free = _freeRowsAbove(rgba, w, h, f, (16 * sx).round());
@@ -418,7 +585,7 @@ Future<List<FillableSpot>> findFillableSpotsOnPage(
       continue;
     }
     if (touchesExisting(rect)) continue;
-    out.add(FillableSpot(rect, checkbox: f.checkbox));
+    out.add(FillableSpot(rect, checkbox: f.checkbox, multiline: multiline));
   }
   return out;
 }
@@ -468,7 +635,8 @@ int applyFillable(PdfEditor editor, Map<int, List<FillableSpot>> byPage) {
         editor.addCheckBoxField(page, freshName('casella_p${page + 1}'),
             spot.rect);
       } else {
-        editor.addTextField(page, freshName('campo_p${page + 1}'), spot.rect);
+        editor.addTextField(page, freshName('campo_p${page + 1}'), spot.rect,
+            multiline: spot.multiline);
       }
       added++;
     }

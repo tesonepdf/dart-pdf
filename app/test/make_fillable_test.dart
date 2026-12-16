@@ -90,6 +90,48 @@ void main() {
     expect(found.single.l, 100);
   });
 
+  test('le celle di una tabella sono campi, anche con del testo dentro', () {
+    final px = _blank(w, h);
+    // tabella 3 colonne x 2 righe: bordi spessi 2 pixel, da (50,50) a (350,170)
+    void hline(int y) {
+      for (var x = 50; x <= 350; x++) {
+        _black(px, w, x, y);
+        _black(px, w, x, y + 1);
+      }
+    }
+
+    void vline(int x) {
+      for (var y = 50; y <= 171; y++) {
+        _black(px, w, x, y);
+        _black(px, w, x + 1, y);
+      }
+    }
+
+    for (final y in [50, 110, 170]) {
+      hline(y);
+    }
+    for (final x in [50, 150, 250, 349]) {
+      vline(x);
+    }
+    // del testo (una macchia scura) dentro la prima cella
+    for (var y = 70; y < 90; y++) {
+      for (var x = 70; x < 130; x += 3) {
+        _black(px, w, x, y);
+      }
+    }
+    final cells = findTableCells(px, w, h, 2);
+    expect(cells, hasLength(6));
+    expect(cells.every((c) => c.cell), isTrue);
+    final first = cells.firstWhere((c) => c.l < 60 && c.t < 60);
+    expect(first.l, closeTo(52, 2));
+    expect(first.r, closeTo(149, 2));
+  });
+
+  test('senza bordi non ci sono celle', () {
+    final px = _blank(w, h);
+    expect(findTableCells(px, w, h, 2), isEmpty);
+  });
+
   test('il nome della scheda', () {
     expect(fillableTabTitle('Modulo.pdf'), 'Modulo (compilabile).pdf');
     expect(fillableTabTitle(''), 'documento (compilabile).pdf');
