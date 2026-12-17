@@ -9016,12 +9016,7 @@ class _EditorScreenState extends State<EditorScreen>
   Widget _buildAppMenu(DocumentTab? tab) => IconButton(
         key: const ValueKey('dartpdf-app-menu'),
         iconSize: _appMenuIconSize,
-        icon: Image.asset(
-          'web/icons/Icon-512.png',
-          width: _appMenuIconSize,
-          height: _appMenuIconSize,
-          semanticLabel: 'DartPDF',
-        ),
+        icon: const Icon(Icons.menu, semanticLabel: 'DartPDF'),
         tooltip: appL10n(context).editorAppMenuTooltip,
         onPressed: () {
           BottomBarPeek.onMenuButton();
