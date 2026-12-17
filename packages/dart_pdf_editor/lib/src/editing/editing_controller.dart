@@ -2945,13 +2945,23 @@ class PdfEditingController extends ChangeNotifier {
   /// (the classic yellow highlighter that stays yellow). See [preferences].
   void useMarkupStyleScope({bool forceRestore = false}) =>
       preferences.beginStyleScope(
-        'markup',
+        // ogni tipo di segno ricorda il suo colore e la sua trasparenza
+        _markupTool == null ? 'markup' : 'markup-${_markupTool!.name}',
         const {
           'color',
           'opacity',
           'strokeWidth',
         },
-        defaults: const {'strokeWidth': 12.0},
+        defaults: {
+          'strokeWidth': 12.0,
+          if (_markupTool == PdfMarkupKind.highlight) ...{
+            'color': 0xFFFFD100,
+            'opacity': 0.45,
+          } else if (_markupTool != null) ...{
+            'color': 0xFFE53935,
+            'opacity': 1.0,
+          },
+        },
         lockedFields: _lockedStyleFields,
         forceRestore: forceRestore,
       );

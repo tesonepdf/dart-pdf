@@ -81,6 +81,7 @@ import 'rename_document.dart';
 import 'session_store.dart';
 import 'window_sessions.dart';
 import 'tesone_bar.dart';
+import 'tesone_style_strip.dart';
 import 'bottom_bar.dart';
 import 'bottom_bar_setting.dart';
 import 'created_store.dart';
@@ -8600,7 +8601,13 @@ class _EditorScreenState extends State<EditorScreen>
             return RebuildOnChange(
               source: session,
               read: () => (session.tool, session.markupTool),
-              builder: (_) => _buildTesoneToolbar(tab),
+              builder: (_) => Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TesoneStyleStrip(session: session),
+                  _buildTesoneToolbar(tab),
+                ],
+              ),
             );
           }
           return BottomBarSetting.instance.value || BottomBarPeek.visible.value
@@ -9861,6 +9868,28 @@ class _EditorScreenState extends State<EditorScreen>
 
   Widget _buildTesoneToolbar(DocumentTab tab) {
     final byId = _commandsById();
+    // acceso e armato leggendo lo strumento vero, non il catalogo dei comandi
+    bool isOn(String id) {
+      final session = tab.session;
+      if (session == null || id == 'tool-select') return false;
+      if (id.startsWith('markup-')) {
+        return session.markupTool?.name == id.substring(7);
+      }
+      return id.startsWith('tool-') && session.tool?.name == id.substring(5);
+    }
+
+    void start(AppCommand c) {
+      final session = tab.session;
+      final commands = tab.commands;
+      if (c.id.startsWith('markup-') && commands != null) {
+        commands.applyMarkup(PdfMarkupKind.values.byName(c.id.substring(7)));
+      } else if (c.id == 'tool-highlight' && session != null) {
+        session.tool = PdfEditTool.highlight;
+      } else {
+        c.run();
+      }
+    }
+
     // file aperto in sola lettura: i pulsanti restano attivi, sbloccano il
     // file come la matita e poi avviano lo strumento
     final locked = !(_active?.autoOcrRunning ?? false) &&
@@ -9873,7 +9902,7 @@ class _EditorScreenState extends State<EditorScreen>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         final c = _commandsById()[id];
-        if (c != null && c.enabled) c.run();
+        if (c != null && c.enabled) start(c);
       });
     }
 
@@ -9884,7 +9913,7 @@ class _EditorScreenState extends State<EditorScreen>
           id: id,
           icon: icon ?? c.icon,
           label: label,
-          run: locked ? () => unlockAndRun(id) : c.run);
+          run: locked ? () => unlockAndRun(id) : () => start(c));
     }
 
     TesoneBarItem item(
@@ -9900,7 +9929,7 @@ class _EditorScreenState extends State<EditorScreen>
       // acceso anche se e' attivo uno strumento del suo triangolino
       String? active;
       for (final x in [command, for (final x in choices) x?.id]) {
-        if (x != null && x != 'tool-select' && (byId[x]?.selected ?? false)) {
+        if (x != null && isOn(x)) {
           active = x;
           break;
         }
@@ -9922,7 +9951,7 @@ class _EditorScreenState extends State<EditorScreen>
         run: off ??
             onTap ??
             (unlock ? () => unlockAndRun(command!) : null) ??
-            c?.run ??
+            (c == null ? null : () => start(c)) ??
             () {},
         choices: [
           for (final x in choices)
