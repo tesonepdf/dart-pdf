@@ -9941,13 +9941,89 @@ class _EditorScreenState extends State<EditorScreen>
             item('sign', Icons.history_edu_outlined, 'Compila e firma',
                 command: 'tool-signature',
                 choices: [
-                  choice('tool-signature', 'Firma'),
+                  _signatureChoice(tab, choice('tool-signature', 'Firma')),
                   choice('tool-form', 'Compila modulo'),
                   choice('menu-digital-signature', 'Firma digitale'),
                 ]),
             more,
           ];
     return TesoneToolbar(items: items);
+  }
+
+  /// "Firma" nella barra veloce: un secondo menu con Inserisci (mette la
+  /// firma sul foglio) e Modifica (le firme salvate: rifare, rinominare,
+  /// eliminare).
+  TesoneChoice? _signatureChoice(DocumentTab tab, TesoneChoice? insert) {
+    final session = tab.session;
+    if (insert == null || session == null) return insert;
+    return TesoneChoice(
+      id: 'signature',
+      icon: insert.icon,
+      label: insert.label,
+      run: insert.run,
+      choices: [
+        TesoneChoice(
+            id: insert.id,
+            icon: Icons.add,
+            label: 'Inserisci',
+            run: insert.run),
+        TesoneChoice(
+            id: 'signature-edit',
+            icon: Icons.edit_outlined,
+            label: 'Modifica',
+            run: () => unawaited(_editSignatures(session))),
+      ],
+    );
+  }
+
+  /// La finestra delle firme salvate.
+  Future<void> _editSignatures(PdfEditingController controller) {
+    Future<PdfInkSignature?> draw(BuildContext context,
+            [PdfInkSignature? initial]) =>
+        PdfEditorPresenter.of(context).signature(
+          context,
+          PdfSignatureRequest(
+            initialColor: initial == null
+                ? controller.color
+                : Color(0xFF000000 | initial.color),
+            initialStrokeWidth:
+                initial?.strokeWidth ?? controller.preferences.strokeWidth,
+          ),
+        );
+    PdfSavedSignature saved(PdfSavedSignature old) =>
+        controller.savedSignatures.firstWhere((e) => e.id == old.id);
+    return showPdfSignatureLibrary(
+      context,
+      signatures: controller.savedSignatures,
+      activeId: controller.activeSavedSignature?.id,
+      onAdd: (context) async {
+        final drawing = await draw(context);
+        return drawing == null ? null : controller.addSavedSignature(drawing);
+      },
+      onRename: (context, signature) async {
+        final name = await showPdfTextPrompt(
+          context,
+          title: 'Rinomina firma',
+          initial: signature.name,
+          multiline: false,
+        );
+        if (name == null ||
+            !controller.renameSavedSignature(signature, name)) {
+          return null;
+        }
+        return saved(signature);
+      },
+      onRedraw: (context, signature) async {
+        final drawing = await draw(context, signature.signature);
+        if (drawing == null ||
+            !controller.redrawSavedSignature(signature, drawing)) {
+          return null;
+        }
+        return saved(signature);
+      },
+      onSelect: controller.selectSavedSignature,
+      onDelete: controller.removeSavedSignature,
+    );
   }
 
   /// "Altri strumenti": tutto cio' che inserisce foto, fogli, scansioni o

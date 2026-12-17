@@ -9,12 +9,17 @@ class TesoneChoice {
     required this.icon,
     required this.label,
     required this.run,
+    this.choices = const [],
   });
 
   final String id;
   final IconData icon;
   final String label;
   final VoidCallback run;
+
+  /// Se non e' vuoto, toccando la voce si apre questo secondo menu al posto
+  /// di [run].
+  final List<TesoneChoice> choices;
 }
 
 /// Un pulsante della barra strumenti in basso, in stile tesone: icona e nome.
@@ -75,9 +80,10 @@ class _TesoneBarButton extends StatelessWidget {
 
   final TesoneBarItem item;
 
-  Future<void> _openMenu(BuildContext context) async {
+  Future<void> _openMenu(
+      BuildContext context, List<TesoneChoice> choices) async {
     final box = context.findRenderObject();
-    if (box is! RenderBox || item.choices.isEmpty) return;
+    if (box is! RenderBox || choices.isEmpty) return;
     final topLeft = box.localToGlobal(Offset.zero);
     final screen = MediaQuery.sizeOf(context);
     final above = topLeft.dy - 8;
@@ -85,12 +91,12 @@ class _TesoneBarButton extends StatelessWidget {
       context: context,
       position: RelativeRect.fromLTRB(
         topLeft.dx,
-        above - 48.0 * item.choices.length,
+        above - 48.0 * choices.length,
         screen.width - topLeft.dx - box.size.width,
         screen.height - above,
       ),
       items: [
-        for (final (i, c) in item.choices.indexed)
+        for (final (i, c) in choices.indexed)
           PopupMenuItem<int>(
             key: ValueKey('tesone-choice-${c.id}'),
             value: i,
@@ -104,7 +110,13 @@ class _TesoneBarButton extends StatelessWidget {
           ),
       ],
     );
-    if (picked != null) item.choices[picked].run();
+    if (picked == null) return;
+    final choice = choices[picked];
+    if (choice.choices.isEmpty) {
+      choice.run();
+    } else if (context.mounted) {
+      await _openMenu(context, choice.choices);
+    }
   }
 
   @override
@@ -117,7 +129,9 @@ class _TesoneBarButton extends StatelessWidget {
       key: ValueKey('tesone-bar-${item.id}'),
       onTap: item.enabled ? item.run : null,
       onLongPress:
-          item.choices.isEmpty ? null : () => unawaited(_openMenu(context)),
+          item.choices.isEmpty
+              ? null
+              : () => unawaited(_openMenu(context, item.choices)),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Column(
@@ -143,7 +157,8 @@ class _TesoneBarButton extends StatelessWidget {
                       child: GestureDetector(
                         key: ValueKey('tesone-bar-${item.id}-menu'),
                         behavior: HitTestBehavior.opaque,
-                        onTap: () => unawaited(_openMenu(context)),
+                        onTap: () =>
+                            unawaited(_openMenu(context, item.choices)),
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(8, 8, 3, 3),
                           child: CustomPaint(
