@@ -1240,8 +1240,9 @@ class _EditorScreenState extends State<EditorScreen>
       }
     }
     // Qualunque sia la scelta (anche "Non salvare"), i documenti aperti
-    // restano nei recenti: li si registra di nuovo prima di installare e si
-    // aspetta che la scrittura su disco sia finita.
+    // restano nei recenti: prima di installare si aggiunge quello che manca e si
+    // aspetta che la scrittura su disco sia finita. L'ora dell'ultima apertura
+    // non si tocca: aggiornare l'app non vuol dire aprire i file.
     await _recents.load();
     for (final tab in _tabs.reversed) {
       final path = tab.originPath;
@@ -1255,6 +1256,8 @@ class _EditorScreenState extends State<EditorScreen>
         path: path,
         cachePath: cachePath,
         bookmark: tab.originBookmark,
+        uri: tab.originUri,
+        onlyIfMissing: true,
       );
     }
     if (!mounted) return;
@@ -6535,6 +6538,18 @@ class _EditorScreenState extends State<EditorScreen>
             : 'Pagine non lette: ${found.failed.map((i) => i + 1).join(', ')}.');
         return;
       }
+      // L'originale sale nei recenti: la copia compilabile gli sta sopra.
+      if ((tab.originPath?.isNotEmpty ?? false) || tab.cachePath != null) {
+        await _recents.add(
+            title: tab.title,
+            path: tab.originPath,
+            cachePath: tab.cachePath,
+            bookmark: tab.originBookmark,
+            uri: tab.originUri);
+      } else {
+        await _snapshotOpenedDocument(tab, bytes);
+      }
+      if (!mounted) return;
       _readOnly = false;
       final copy = DocumentTab.document(
         title: fillableTabTitle(tab.title),

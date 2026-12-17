@@ -220,8 +220,17 @@ class RecentsStore extends ChangeNotifier {
       String? cachePath,
       String? bookmark,
       String? uri,
-      bool keepPosition = false}) async {
+      bool keepPosition = false,
+      bool onlyIfMissing = false}) async {
     await load();
+    // Solo per non perdere una voce: se c'e' gia', ora e posto restano quelli.
+    if (onlyIfMissing &&
+        _items.any((e) =>
+            (path != null && e.path == path) ||
+            (uri != null && e.uri == uri) ||
+            (cachePath != null && e.cachePath == cachePath))) {
+      return;
+    }
     // Sempre maggiore di quello della voce piu' recente: due aperture nello
     // stesso millisecondo non devono avere lo stesso istante, altrimenti
     // l'ordine al ricaricamento dipenderebbe dall'ordine delle chiavi salvate.
