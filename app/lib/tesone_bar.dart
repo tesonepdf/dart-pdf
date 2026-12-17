@@ -45,6 +45,58 @@ class TesoneBarItem {
   final bool enabled;
 }
 
+/// Ridisegna quando [read] cambia valore: la barra deve seguire lo strumento
+/// attivo, senza rifarsi a ogni altra modifica di [source].
+class RebuildOnChange extends StatefulWidget {
+  const RebuildOnChange({
+    super.key,
+    required this.source,
+    required this.read,
+    required this.builder,
+  });
+
+  final Listenable source;
+  final Object Function() read;
+  final WidgetBuilder builder;
+
+  @override
+  State<RebuildOnChange> createState() => _RebuildOnChangeState();
+}
+
+class _RebuildOnChangeState extends State<RebuildOnChange> {
+  late Object _value = widget.read();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.source.addListener(_check);
+  }
+
+  @override
+  void didUpdateWidget(RebuildOnChange old) {
+    super.didUpdateWidget(old);
+    if (old.source != widget.source) {
+      old.source.removeListener(_check);
+      widget.source.addListener(_check);
+    }
+    _value = widget.read();
+  }
+
+  @override
+  void dispose() {
+    widget.source.removeListener(_check);
+    super.dispose();
+  }
+
+  void _check() {
+    final value = widget.read();
+    if (value != _value) setState(() => _value = value);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context);
+}
+
 /// La barra strumenti del documento, in stile tesone: sei pulsanti con icona
 /// e nome, sotto la pagina.
 class TesoneToolbar extends StatelessWidget {
@@ -125,6 +177,9 @@ class _TesoneBarButton extends StatelessWidget {
     final color = item.enabled
         ? theme.colorScheme.onSurface
         : theme.colorScheme.onSurface.withValues(alpha: 0.38);
+    // acceso: fondo pieno, icona chiara e nome in grassetto
+    final on = item.selected && item.enabled;
+    final iconColor = on ? theme.colorScheme.onPrimary : color;
     return InkWell(
       key: ValueKey('tesone-bar-${item.id}'),
       onTap: item.enabled ? item.run : null,
@@ -141,15 +196,13 @@ class _TesoneBarButton extends StatelessWidget {
               width: 48,
               height: 36,
               decoration: BoxDecoration(
-                color: item.selected
-                    ? theme.colorScheme.secondaryContainer
-                    : Colors.transparent,
+                color: on ? theme.colorScheme.primary : Colors.transparent,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  Icon(item.icon, size: 26, color: color),
+                  Icon(item.icon, size: 26, color: iconColor),
                   if (item.choices.isNotEmpty)
                     Positioned(
                       right: 0,
@@ -163,7 +216,7 @@ class _TesoneBarButton extends StatelessWidget {
                           padding: const EdgeInsets.fromLTRB(8, 8, 3, 3),
                           child: CustomPaint(
                             size: const Size(7, 7),
-                            painter: _TrianglePainter(color),
+                            painter: _TrianglePainter(iconColor),
                           ),
                         ),
                       ),
@@ -177,7 +230,10 @@ class _TesoneBarButton extends StatelessWidget {
               maxLines: 2,
               textAlign: TextAlign.center,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelSmall?.copyWith(color: color),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: on ? theme.colorScheme.primary : color,
+                fontWeight: on ? FontWeight.bold : null,
+              ),
             ),
           ],
         ),

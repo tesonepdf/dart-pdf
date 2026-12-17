@@ -8595,7 +8595,14 @@ class _EditorScreenState extends State<EditorScreen>
         builder: (context, _) {
           // Documento aperto con la barra stile tesone: al posto di
           // Home/Crea/File/Strumenti/Impostazioni ci sono gli strumenti.
-          if (_tesoneOn(tab)) return _buildTesoneToolbar(tab!);
+          if (_tesoneOn(tab)) {
+            final session = tab!.session!;
+            return RebuildOnChange(
+              source: session,
+              read: () => (session.tool, session.markupTool),
+              builder: (_) => _buildTesoneToolbar(tab),
+            );
+          }
           return BottomBarSetting.instance.value || BottomBarPeek.visible.value
               ? AppBottomBar(onSelected: (item) => _onBottomBar(item, tab))
               : const SizedBox.shrink();
@@ -9890,21 +9897,32 @@ class _EditorScreenState extends State<EditorScreen>
     }) {
       final c = command == null ? null : byId[command];
       final unlock = locked && onTap == null && c != null;
+      // acceso anche se e' attivo uno strumento del suo triangolino
+      String? active;
+      for (final x in [command, for (final x in choices) x?.id]) {
+        if (x != null && x != 'tool-select' && (byId[x]?.selected ?? false)) {
+          active = x;
+          break;
+        }
+      }
+      // il secondo tocco spegne
+      final off = active == null
+          ? null
+          : active.startsWith('markup-')
+              ? () {
+                  tab.session?.markupTool = null;
+                }
+              : byId['tool-select']?.run;
       return TesoneBarItem(
         id: id,
         icon: icon,
         label: label,
         enabled: onTap != null || unlock || (c?.enabled ?? false),
-        selected: c?.selected ?? false,
-        // uno strumento gia' attivo si spegne con un secondo tocco
-        run: onTap ??
+        selected: active != null,
+        run: off ??
+            onTap ??
             (unlock ? () => unlockAndRun(command!) : null) ??
-            ((c?.selected ?? false) &&
-                    command!.startsWith('tool-') &&
-                    command != 'tool-select' &&
-                    byId.containsKey('tool-select')
-                ? byId['tool-select']!.run
-                : c?.run) ??
+            c?.run ??
             () {},
         choices: [
           for (final x in choices)
