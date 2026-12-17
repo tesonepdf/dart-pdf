@@ -7303,6 +7303,25 @@ class _EditorScreenState extends State<EditorScreen>
         },
       ),
       _MenuAction(
+        id: 'manage-signatures',
+        requiresDocument: true,
+        icon: Icons.history_edu_outlined,
+        title: 'Gestisci firme…',
+        searchTerms: const [
+          'gestisci',
+          'firma',
+          'firme',
+          'modifica',
+          'cambia',
+          'elimina',
+          'rinomina'
+        ],
+        run: () {
+          final session = _active?.session;
+          if (session != null) unawaited(_editSignatures(session));
+        },
+      ),
+      _MenuAction(
         id: 'make-fillable',
         requiresDocument: true,
         icon: Icons.edit_note,
@@ -7503,7 +7522,11 @@ class _EditorScreenState extends State<EditorScreen>
       'photo-size' ||
       'compare' =>
         'pages',
-      'digital-signature' || 'import-form-data' || 'make-fillable' => 'sign',
+      'digital-signature' ||
+      'manage-signatures' ||
+      'import-form-data' ||
+      'make-fillable' =>
+        'sign',
       'ocr' || 'open-without-ocr' => 'ocr',
       'export-image' ||
       'export-text' ||
@@ -7540,7 +7563,7 @@ class _EditorScreenState extends State<EditorScreen>
         'remove-strip' =>
           'Ritoccare le pagine',
         'photo-size' || 'compare' => 'Misura e confronto',
-        'digital-signature' => 'Firmare',
+        'digital-signature' || 'manage-signatures' => 'Firmare',
         'import-form-data' || 'make-fillable' => 'Compilare moduli',
         'export-image' || 'export-text' => 'Immagini e testo',
         'export-word' ||
@@ -9549,6 +9572,7 @@ class _EditorScreenState extends State<EditorScreen>
     'photo-size': 'Scegli la misura delle foto',
     'compare': 'Confronta con un altro documento',
     'digital-signature': 'Firma il documento',
+    'manage-signatures': 'Cambia, rinomina o elimina le firme salvate',
     'import-form-data': 'Importa ed esporta i dati dei moduli',
     'ocr': 'Riconosci il testo di una scansione',
     'open-without-ocr': 'Apri l\'originale senza il testo riconosciuto',
