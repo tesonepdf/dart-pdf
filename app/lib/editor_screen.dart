@@ -5338,7 +5338,10 @@ class _EditorScreenState extends State<EditorScreen>
             // copia aggiornata (con l'indirizzo del file e' sempre la stessa
             // voce, anche se la copia cambia a ogni salvataggio).
             unawaited(_recents.add(
-                title: tab.title, cachePath: key, uri: tab.originUri));
+                title: tab.title,
+                cachePath: key,
+                uri: tab.originUri,
+                keepPosition: true));
             snapshotOk = true;
           }
         } catch (e) {
@@ -5355,8 +5358,12 @@ class _EditorScreenState extends State<EditorScreen>
         unawaited(_recentThumbnails.invalidate(thumbnailEntry));
       }
       if (path != null) {
+        // salvare non e' aprire: la voce gia' presente non cambia posto
         _recents.add(
-            title: tab.title, path: path, bookmark: tab.originBookmark);
+            title: tab.title,
+            path: path,
+            bookmark: tab.originBookmark,
+            keepPosition: true);
         // A Save As gave the tab a reusable origin - remember it for next time.
         unawaited(_persistSession());
       }
@@ -9694,6 +9701,9 @@ class _EditorScreenState extends State<EditorScreen>
             onPressed: can() ? run : null,
           ),
         );
+    // Un documento aperto in sola lettura si modifica con la matita (come
+    // nella barra normale): senza, gli strumenti in basso restano grigi.
+    final reading = _reading(tab) || _readOnlyChoice;
     final row = ValueListenableBuilder<bool>(
       valueListenable: pdfSearchOpen,
       builder: (context, searching, _) {
@@ -9711,7 +9721,18 @@ class _EditorScreenState extends State<EditorScreen>
                 key: const ValueKey('tesone-search-slot'),
                 child: Center(child: searchPart),
               ),
-            if (session != null) ...[
+            if (session != null && reading)
+              button(IconButton(
+                key: const ValueKey('start-editing'),
+                tooltip: 'Modifica',
+                icon: const Icon(Icons.edit),
+                visualDensity: VisualDensity.compact,
+                onPressed: () => setState(() {
+                  tab.readMode = false;
+                  _readOnlyChoice = false;
+                }),
+              ))
+            else if (session != null) ...[
               button(history('tesone-undo', 'Annulla', Icons.undo,
                   () => session.canUndo, session.undo)),
               button(history('tesone-redo', 'Ripeti', Icons.redo,

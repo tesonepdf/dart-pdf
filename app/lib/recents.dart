@@ -208,12 +208,19 @@ class RecentsStore extends ChangeNotifier {
   }
 
   /// Records (or refreshes) a recently opened document at the front.
+  ///
+  /// Con [keepPosition] una voce che c'e' gia' resta dov'e', con la sua data
+  /// di apertura: serve a chi registra un SALVATAGGIO (anche automatico, che
+  /// scatta su tutti i documenti aperti): salvare non e' aprire, e non deve
+  /// rimescolare l'elenco ne' cambiare "Aperto il". Una voce nuova va in
+  /// cima come sempre.
   Future<void> add(
       {required String title,
       String? path,
       String? cachePath,
       String? bookmark,
-      String? uri}) async {
+      String? uri,
+      bool keepPosition = false}) async {
     await load();
     // Sempre maggiore di quello della voce piu' recente: due aperture nello
     // stesso millisecondo non devono avere lo stesso istante, altrimenti
@@ -230,7 +237,23 @@ class RecentsStore extends ChangeNotifier {
       uri: uri,
       openedAt: openedAt,
     );
-    final existed = _items.any((e) => e.id == entry.id);
+    final at = _items.indexWhere((e) => e.id == entry.id);
+    final existed = at >= 0;
+    if (existed && keepPosition) {
+      final old = _items[at];
+      final kept = RecentFile(
+        title: title,
+        path: path,
+        cachePath: cachePath,
+        bookmark: bookmark,
+        uri: uri,
+        openedAt: old.openedAt,
+      );
+      _items[at] = kept;
+      notifyListeners();
+      await _writeEntries([kept], 'Aggiornato senza spostarlo: ${kept.title}');
+      return;
+    }
     _items.removeWhere((e) => e.id == entry.id);
     _items.insert(0, entry);
     notifyListeners();
