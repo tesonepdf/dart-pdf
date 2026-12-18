@@ -9951,10 +9951,18 @@ class _EditorScreenState extends State<EditorScreen>
                   tab.session?.markupTool = null;
                 }
               : byId['tool-select']?.run;
+      // il pulsante prende nome e simbolo dello strumento in uso
+      TesoneChoice? current;
+      for (final x in choices) {
+        if (x != null && x.id == active) {
+          current = x;
+          break;
+        }
+      }
       return TesoneBarItem(
         id: id,
-        icon: icon,
-        label: label,
+        icon: current?.icon ?? icon,
+        label: current?.label ?? label,
         enabled: onTap != null || unlock || (c?.enabled ?? false),
         selected: active != null,
         run: off ??
@@ -10004,13 +10012,15 @@ class _EditorScreenState extends State<EditorScreen>
             item('highlight', Icons.border_color_outlined, 'Evidenzia',
                 command: 'markup-highlight',
                 choices: [
-                  choice('markup-highlight', 'Evidenzia'),
+                  choice('markup-highlight', 'Evidenzia',
+                      Icons.border_color_outlined),
                   choice('markup-underline', 'Sottolinea',
                       Icons.format_underlined),
                   choice(
                       'markup-strikeOut', 'Barra', Icons.format_strikethrough),
                   choice('markup-squiggly', 'Ondulato'),
-                  choice('tool-highlight', 'Evidenzia a mano'),
+                  choice('tool-highlight', 'Evidenzia a mano',
+                      Icons.brush_outlined),
                 ]),
             item('draw', Icons.draw_outlined, 'Disegna', command: 'tool-ink'),
             item('sign', Icons.history_edu_outlined, 'Compila e firma',

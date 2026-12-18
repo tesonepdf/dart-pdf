@@ -8172,8 +8172,12 @@ class _PdfViewerState extends State<PdfViewer>
     final down = _lastPointerLocal;
     final moved =
         down == null || (event.localPosition - down).distance >= kTouchSlop;
+    // Evidenzia a mano: il doppio tap su una parola la evidenzia
+    final handHighlight = editing != null &&
+        editing.markupTool == null &&
+        editing.tool == PdfEditTool.highlight;
     if (editing == null ||
-        editing.markupTool == null ||
+        (editing.markupTool == null && !handHighlight) ||
         editing.isHandMode ||
         editing.isPickingColor ||
         moved) {
@@ -8195,13 +8199,18 @@ class _PdfViewerState extends State<PdfViewer>
     // the viewer's own tap recognizer fires after this raw event
     _suppressTap = true;
     final tap = _pagePointAt(event.localPosition);
-    final kind = editing.markupTool;
+    final kind = handHighlight ? PdfMarkupKind.highlight : editing.markupTool;
     if (tap == null || kind == null) return;
     final page = range.$1.$1;
     if (tap.$1 != page) return;
     final quads = _pageText(page).quadsFor(range.$1.$2, range.$2.$2);
     if (quads.isEmpty) return;
     // solo quella parola, col segno scelto
+    if (handHighlight) {
+      // i due tap hanno lasciato due pallini in attesa: via anche quelli
+      editing.discardInk();
+      Timer(const Duration(milliseconds: 60), editing.discardInk);
+    }
     editing.addMarkup(kind, {
       page: [for (final q in quads) q.bounds],
     });
