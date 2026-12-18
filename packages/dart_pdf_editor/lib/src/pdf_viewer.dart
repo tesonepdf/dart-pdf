@@ -8201,21 +8201,10 @@ class _PdfViewerState extends State<PdfViewer>
     if (tap.$1 != page) return;
     final quads = _pageText(page).quadsFor(range.$1.$2, range.$2.$2);
     if (quads.isEmpty) return;
-    var left = double.infinity;
-    var right = double.negativeInfinity;
-    for (final q in quads) {
-      final b = q.bounds;
-      if (b.left < left) left = b.left;
-      if (b.right > right) right = b.right;
-    }
-    if (right <= left) return;
-    // along the whole word, at the height the finger touched
-    editing.addMarkupStroke(
-      kind,
-      page,
-      [(left, tap.$3), (right, tap.$3)],
-      pageWidth: _pages[page].cropBox.width,
-    );
+    // solo quella parola, col segno scelto
+    editing.addMarkup(kind, {
+      page: [for (final q in quads) q.bounds],
+    });
   }
 
   void _onLongPressStart(LongPressStartDetails details) {
