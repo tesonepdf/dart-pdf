@@ -3655,6 +3655,7 @@ class PdfEditingController extends ChangeNotifier {
     if (!hasPendingInk) return;
     final strokes = Map.of(_ink);
     final pressures = Map.of(_inkPressures);
+    final highlightHand = _tool == PdfEditTool.highlight;
     _ink.clear();
     _inkPressures.clear();
     _pendingInkOrder.clear();
@@ -3672,6 +3673,8 @@ class PdfEditingController extends ChangeNotifier {
               opacity: preferences.opacity,
               pressures: pressures[page],
               author: preferences.author,
+              // Evidenzia a mano si mescola alla pagina come Evidenzia
+              multiply: highlightHand,
             );
           }
         });

@@ -890,6 +890,7 @@ extension PdfAnnotationEditing on PdfEditor {
     String? contents,
     String? author,
     String? name,
+    bool multiply = false,
   }) {
     if (strokes.isEmpty || strokes.any((s) => s.isEmpty)) {
       throw ArgumentError.value(strokes, 'strokes', 'must be non-empty');
@@ -914,13 +915,16 @@ extension PdfAnnotationEditing on PdfEditor {
       color,
       strokeWidth,
       opacity,
+      multiply: multiply,
     );
 
+    final annot = _markupDict('Ink', rect, color, contents, author)
+      ..['BS'] = _borderStyle(strokeWidth)
+      ..['InkList'] = _inkListArray(strokes);
+    if (multiply) annot[kPdfInkMultiplyKey] = const CosBoolean(true);
     _addAnnotation(
       pageIndex,
-      _markupDict('Ink', rect, color, contents, author)
-        ..['BS'] = _borderStyle(strokeWidth)
-        ..['InkList'] = _inkListArray(strokes),
+      annot,
       _form(rect, w, resources: resources),
       name: name,
     );
@@ -943,8 +947,9 @@ extension PdfAnnotationEditing on PdfEditor {
     List<List<double>?>? pressures,
     int color,
     double strokeWidth,
-    double opacity,
-  ) {
+    double opacity, {
+    bool multiply = false,
+  }) {
     var maxWidth = strokeWidth;
     if (pressures != null) {
       for (final list in pressures) {
@@ -1020,7 +1025,7 @@ extension PdfAnnotationEditing on PdfEditor {
       }
     }
 
-    final gs = _alphaState(opacity);
+    final gs = _alphaState(opacity, multiply: multiply);
     if (gs == null) return (rect, w, null);
     // Fade the strokes as one object: wrap them in an isolated
     // transparency group and apply the constant alpha to the group at its
@@ -1036,6 +1041,9 @@ extension PdfAnnotationEditing on PdfEditor {
       _resources(extGState: gs, xObject: CosDictionary({'Fm0': innerRef})),
     );
   }
+
+  bool _isInkMultiply(CosDictionary dict) =>
+      dict[kPdfInkMultiplyKey] case CosBoolean(value: true);
 
   CosArray _inkListArray(List<List<(double, double)>> strokes) => CosArray([
         for (final stroke in strokes)
@@ -1204,6 +1212,7 @@ extension PdfAnnotationEditing on PdfEditor {
       color,
       strokeWidth,
       opacity,
+      multiply: _isInkMultiply(annotation.dict),
     );
     final dict = annotation.dict;
     dict['Rect'] = _rectArray(rect);
@@ -5917,8 +5926,9 @@ extension PdfAnnotationEditing on PdfEditor {
         final newColor = color ?? currentStyle.color ?? 0x000000;
         final newWidth = strokeWidth ?? oldWidth;
         final newOpacity = opacity ?? currentStyle.opacity;
-        final (rect, w, resources) =
-            _inkAppearance(strokes, pressures, newColor, newWidth, newOpacity);
+        final (rect, w, resources) = _inkAppearance(
+            strokes, pressures, newColor, newWidth, newOpacity,
+            multiply: _isInkMultiply(dict));
         dict['Rect'] = _rectArray(rect);
         dict['C'] = _colorComponents(newColor);
         dict['BS'] = _borderStyle(newWidth);

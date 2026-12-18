@@ -881,7 +881,9 @@ final Map<PdfEditTool, PdfEditToolBehavior> _behaviors = {
         drag: PdfToolDrag.freehand,
         styleFields: PdfToolStyleFields(stroke: true, opacity: true)),
     const _SimpleTool(PdfEditTool.highlight,
-        styleScopeKey: 'freehandHighlight',
+        // lo stesso stile di Evidenzia: colore, trasparenza e spessore
+        // si cambiano in uno e valgono anche per l'altro
+        styleScopeKey: 'markup-highlight',
         styleScopeFields: _inkFields,
         styleScopeDefaults: {
           'color': 0xFFFFD100,

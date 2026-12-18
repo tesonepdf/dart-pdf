@@ -1216,6 +1216,11 @@ const String kPdfFreeTextLineSpacingKey = 'LineSpacing';
 const String kPdfFreeTextCharSpacingKey = 'CharSpacing';
 const String kPdfFreeTextHScaleKey = 'HScale';
 const String kPdfFreeTextUnderlineKey = 'TextUnderline';
+
+/// Ink drawn with Evidenzia a mano: its appearance blends with Multiply, like
+/// a text highlight. Non-standard key, kept so cutting or restyling the ink
+/// re-renders it the same way.
+const String kPdfInkMultiplyKey = 'InkMultiply';
 const String kPdfFreeTextVerticalAlignKey = 'DartPdfTextVerticalAlignment';
 const String kPdfFreeTextInsetKey = 'DartPdfTextLeftInset';
 

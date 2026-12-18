@@ -8113,6 +8113,7 @@ class _PdfViewerState extends State<PdfViewer>
     final editing = widget.editing;
     final kind = editing?.markupTool;
     if (editing == null || kind == null || stroke.length < 2) return;
+    final path = stroke;
     stroke = _straightMark(stroke);
     final first = _pagePointAt(stroke.first);
     if (first == null) return;
@@ -8124,7 +8125,32 @@ class _PdfViewerState extends State<PdfViewer>
     if (from != null && to != null && from.$1 == page && to.$1 == page) {
       final low = from.$2 <= to.$2 ? from.$2 : to.$2;
       final high = from.$2 <= to.$2 ? to.$2 : from.$2;
-      final quads = high > low ? _pageText(page).quadsFor(low, high) : const [];
+      final between =
+          high > low ? _pageText(page).quadsFor(low, high) : const [];
+      // tra i due estremi c'e' tutto il testo nell'ordine di lettura: in una
+      // tabella o a colonne e' mezza pagina. Restano solo le parole vicine
+      // al percorso vero del dito.
+      final box = _pages[page].cropBox;
+      final scale = box.width <= 0 ? 1.0 : _pageWidth(page) / box.width;
+      final slack = 14 / scale;
+      var minX = double.infinity, minY = double.infinity;
+      var maxX = double.negativeInfinity, maxY = double.negativeInfinity;
+      for (final o in path) {
+        final pt = _pagePointAt(o);
+        if (pt == null || pt.$1 != page) continue;
+        if (pt.$2 < minX) minX = pt.$2;
+        if (pt.$2 > maxX) maxX = pt.$2;
+        if (pt.$3 < minY) minY = pt.$3;
+        if (pt.$3 > maxY) maxY = pt.$3;
+      }
+      final quads = [
+        for (final q in between)
+          if (q.bounds.left < maxX + slack &&
+              q.bounds.left + q.bounds.width > minX - slack &&
+              q.bounds.bottom < maxY + slack &&
+              q.bounds.bottom + q.bounds.height > minY - slack)
+            q,
+      ];
       if (quads.isNotEmpty) {
         editing.addMarkup(kind, {
           page: [for (final q in quads) q.bounds],

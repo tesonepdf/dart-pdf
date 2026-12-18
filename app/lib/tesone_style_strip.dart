@@ -21,6 +21,10 @@ class TesoneStyleStrip extends StatelessWidget {
     PdfEditTool.cloudPolygon,
   };
 
+  /// La barra dello stile e' visibile con lo strumento o il segno attuale.
+  static bool shownFor(PdfEditingController session) =>
+      _styled.contains(session.tool) || session.markupTool != null;
+
   static const _colors = <Color>[
     Color(0xFF000000),
     Color(0xFFE53935),

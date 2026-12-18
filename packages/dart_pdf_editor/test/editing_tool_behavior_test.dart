@@ -88,7 +88,7 @@ void main() {
     test('scope keys - styled tools name a slot, the rest are null', () {
       expect(PdfEditToolBehavior.of(PdfEditTool.ink).styleScopeKey, 'ink');
       expect(PdfEditToolBehavior.of(PdfEditTool.highlight).styleScopeKey,
-          'freehandHighlight');
+          'markup-highlight');
       expect(PdfEditToolBehavior.of(PdfEditTool.rectangle).styleScopeKey,
           'rectangle');
       expect(

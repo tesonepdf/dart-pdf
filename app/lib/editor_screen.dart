@@ -8601,13 +8601,16 @@ class _EditorScreenState extends State<EditorScreen>
             return RebuildOnChange(
               source: session,
               read: () => (session.tool, session.markupTool),
-              builder: (_) => Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TesoneStyleStrip(session: session),
-                  _buildTesoneToolbar(tab),
-                ],
-              ),
+              builder: (_) {
+                _keepViewportWithStyleStrip(tab, session);
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TesoneStyleStrip(session: session),
+                    _buildTesoneToolbar(tab),
+                  ],
+                );
+              },
             );
           }
           return BottomBarSetting.instance.value || BottomBarPeek.visible.value
@@ -9706,6 +9709,25 @@ class _EditorScreenState extends State<EditorScreen>
   void _onTesoneBarChanged() {
     if (!mounted) return;
     setState(() {});
+  }
+
+  final Map<DocumentTab, bool> _styleStripShown = {};
+
+  /// Quando la barra dello stile compare o sparisce la vista cambia altezza:
+  /// zoom e posizione devono restare quelli di prima, quindi si salvano ora
+  /// e si rimettono a layout fatto.
+  void _keepViewportWithStyleStrip(
+      DocumentTab tab, PdfEditingController session) {
+    final shown = TesoneStyleStrip.shownFor(session);
+    final was = _styleStripShown[tab];
+    _styleStripShown[tab] = shown;
+    if (was == null || was == shown) return;
+    final viewer = tab.viewer;
+    final saved = viewer?.captureViewport();
+    if (viewer == null || saved == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) viewer.restoreViewport(saved);
+    });
   }
 
   /// True se la barra stile tesone e' accesa e c'e' un documento modificabile.
