@@ -64,6 +64,12 @@ class TesoneBarChoices extends ChangeNotifier {
   /// L'id dello strumento scelto per il pulsante [item], o null.
   String? of(String item) => _chosen[item];
 
+  /// Tutte le scelte in un testo solo: cambia quando cambia una scelta.
+  String get snapshot {
+    final keys = _chosen.keys.toList()..sort();
+    return [for (final k in keys) '$k=${_chosen[k]}'].join(';');
+  }
+
   /// Legge le scelte salvate. Si puo' chiamare piu' volte.
   Future<void> load() => _loading ??= _read();
 
@@ -221,6 +227,9 @@ class _TesoneBarButton extends StatelessWidget {
     if (picked == null) return;
     final choice = choices[picked];
     if (choice.choices.isEmpty) {
+      // lo strumento parte a menu chiuso: se partisse durante la chiusura il
+      // menu resterebbe sopra il pulsante finche' la schermata si ridisegna
+      await Future<void>.delayed(const Duration(milliseconds: 250));
       choice.run();
     } else if (context.mounted) {
       await _openMenu(context, choice.choices);

@@ -95,6 +95,7 @@ void main() {
 
     await tester.tap(key('tesone-choice-markup-underline'));
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(ran, 'underline');
     expect(key('tesone-choice-markup-underline'), findsNothing);
   });

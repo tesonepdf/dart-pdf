@@ -888,7 +888,6 @@ class _EditorScreenState extends State<EditorScreen>
     TesoneBarSetting.instance.load();
     TesoneBarSetting.instance.addListener(_onTesoneBarChanged);
     TesoneBarChoices.instance.load();
-    TesoneBarChoices.instance.addListener(_onTesoneBarChanged);
     ShowDisabledMenuSetting.instance.load();
     ShowDisabledMenuSetting.instance.addListener(_onShowDisabledMenuChanged);
     WidgetsBinding.instance.addObserver(this);
@@ -1305,7 +1304,6 @@ class _EditorScreenState extends State<EditorScreen>
   @override
   void dispose() {
     TesoneBarSetting.instance.removeListener(_onTesoneBarChanged);
-    TesoneBarChoices.instance.removeListener(_onTesoneBarChanged);
     ShowDisabledMenuSetting.instance.removeListener(_onShowDisabledMenuChanged);
     _devToolsOpen.dispose();
     PdfAnnotationSnapshotClipboard.instance
@@ -8602,8 +8600,14 @@ class _EditorScreenState extends State<EditorScreen>
           if (_tesoneOn(tab)) {
             final session = tab!.session!;
             return RebuildOnChange(
-              source: session,
-              read: () => (session.tool, session.markupTool),
+              // anche la scelta del tap lungo: ridisegna solo la barra, non
+              // tutta la schermata
+              source: Listenable.merge([session, TesoneBarChoices.instance]),
+              read: () => (
+                session.tool,
+                session.markupTool,
+                TesoneBarChoices.instance.snapshot,
+              ),
               builder: (_) {
                 _keepViewportWithStyleStrip(tab, session);
                 return Column(
