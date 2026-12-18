@@ -71,9 +71,11 @@ class TesoneStyleStrip extends StatelessWidget {
                       ),
                   ],
                 ),
-                _slider('Trasparenza', 1 - preferences.opacity, 0, 0.9,
+                _slider('Trasparenza', 1 - preferences.opacity, 0, 0.9, 0.05,
+                    (v) => '${(v * 100).round()}%',
                     (v) => preferences.opacity = 1 - v),
-                _slider('Spessore', preferences.strokeWidth, 1, 30,
+                _slider('Spessore', preferences.strokeWidth, 1, 30, 1,
+                    (v) => '${v.round()}',
                     (v) => preferences.strokeWidth = v),
               ],
             ),
@@ -81,22 +83,42 @@ class TesoneStyleStrip extends StatelessWidget {
         },
       );
 
+  /// Barra con i numeri: si regola con la barra o con meno e piu'.
   Widget _slider(String label, double value, double min, double max,
+          double step, String Function(double) show,
           ValueChanged<double> onChanged) =>
       SizedBox(
-        height: 34,
+        height: 40,
         child: Row(
           children: [
             const SizedBox(width: 12),
-            SizedBox(width: 96, child: Text(label)),
+            SizedBox(width: 84, child: Text(label)),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.remove),
+              onPressed: () => onChanged((value - step).clamp(min, max)),
+            ),
             Expanded(
               child: Slider(
                 value: value.clamp(min, max).toDouble(),
                 min: min,
                 max: max,
+                divisions: ((max - min) / step).round(),
                 onChanged: onChanged,
               ),
             ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.add),
+              onPressed: () => onChanged((value + step).clamp(min, max)),
+            ),
+            SizedBox(
+              width: 48,
+              child: Text(show(value),
+                  textAlign: TextAlign.end,
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+            ),
+            const SizedBox(width: 8),
           ],
         ),
       );

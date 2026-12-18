@@ -9883,8 +9883,12 @@ class _EditorScreenState extends State<EditorScreen>
       final commands = tab.commands;
       if (c.id.startsWith('markup-') && commands != null) {
         commands.applyMarkup(PdfMarkupKind.values.byName(c.id.substring(7)));
-      } else if (c.id == 'tool-highlight' && session != null) {
-        session.tool = PdfEditTool.highlight;
+      } else if (c.id == 'tool-highlight' &&
+          session != null &&
+          commands != null) {
+        if (session.tool != PdfEditTool.highlight) {
+          commands.toggleToolNow(PdfEditTool.highlight);
+        }
       } else {
         c.run();
       }

@@ -8117,6 +8117,21 @@ class _PdfViewerState extends State<PdfViewer>
     final first = _pagePointAt(stroke.first);
     if (first == null) return;
     final page = first.$1;
+    // sopra del testo: il segno e' quello scelto (evidenziato, sottolineato,
+    // barrato, ondulato) e copre le parole toccate dal tratto
+    final from = _textPositionAt(stroke.first, tolerance: 24);
+    final to = _textPositionAt(stroke.last, tolerance: 24);
+    if (from != null && to != null && from.$1 == page && to.$1 == page) {
+      final low = from.$2 <= to.$2 ? from.$2 : to.$2;
+      final high = from.$2 <= to.$2 ? to.$2 : from.$2;
+      final quads = high > low ? _pageText(page).quadsFor(low, high) : const [];
+      if (quads.isNotEmpty) {
+        editing.addMarkup(kind, {
+          page: [for (final q in quads) q.bounds],
+        });
+        return;
+      }
+    }
     final points = <(double, double)>[];
     for (final p in stroke) {
       final pt = _pagePointAt(p);
