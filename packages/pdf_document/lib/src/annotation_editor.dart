@@ -1042,8 +1042,10 @@ extension PdfAnnotationEditing on PdfEditor {
     );
   }
 
-  bool _isInkMultiply(CosDictionary dict) =>
-      dict[kPdfInkMultiplyKey] case CosBoolean(value: true);
+  bool _isInkMultiply(CosDictionary dict) {
+    final flag = dict[kPdfInkMultiplyKey];
+    return flag is CosBoolean && flag.value;
+  }
 
   CosArray _inkListArray(List<List<(double, double)>> strokes) => CosArray([
         for (final stroke in strokes)
