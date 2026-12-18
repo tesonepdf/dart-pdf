@@ -23,7 +23,9 @@ class TesoneStyleStrip extends StatelessWidget {
 
   /// La barra dello stile e' visibile con lo strumento o il segno attuale.
   static bool shownFor(PdfEditingController session) =>
-      _styled.contains(session.tool) || session.markupTool != null;
+      _styled.contains(session.tool) ||
+      session.tool == PdfEditTool.eraser ||
+      session.markupTool != null;
 
   static const _colors = <Color>[
     Color(0xFF000000),
@@ -40,11 +42,22 @@ class TesoneStyleStrip extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: Listenable.merge([session, session.preferences]),
         builder: (context, _) {
+          final preferences = session.preferences;
+          final scheme = Theme.of(context).colorScheme;
+          // la gomma ha solo la sua grandezza: il cerchio sul foglio mostra
+          // quello che cancella
+          if (session.tool == PdfEditTool.eraser &&
+              session.markupTool == null) {
+            return Material(
+              key: const ValueKey('tesone-style-strip'),
+              color: scheme.surface,
+              child: _slider('Gomma', preferences.eraserRadius, 2, 40, 1,
+                  (v) => '${v.round()}', (v) => preferences.eraserRadius = v),
+            );
+          }
           if (!_styled.contains(session.tool) && session.markupTool == null) {
             return const SizedBox.shrink();
           }
-          final preferences = session.preferences;
-          final scheme = Theme.of(context).colorScheme;
           return Material(
             key: const ValueKey('tesone-style-strip'),
             color: scheme.surface,

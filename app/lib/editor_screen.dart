@@ -9895,6 +9895,10 @@ class _EditorScreenState extends State<EditorScreen>
               c.id == 'tool-eraser')) {
         session.preferences.fingerDrawsInk = true;
       }
+      // la gomma cancella solo dove passa il dito, non tutto il tratto
+      if (session != null && c.id == 'tool-eraser') {
+        session.preferences.eraserWholeStroke = false;
+      }
       if (c.id.startsWith('markup-') && commands != null) {
         commands.applyMarkup(PdfMarkupKind.values.byName(c.id.substring(7)));
       } else if (c.id == 'tool-highlight' &&

@@ -444,7 +444,7 @@ void main() {
       await tester.drag(find.byKey(const ValueKey('pdf-eraser-size-slider')),
           const Offset(200, 0));
       await tester.pump();
-      expect(editing.preferences.eraserRadius, greaterThan(8));
+      expect(editing.preferences.eraserRadius, greaterThan(14));
       await tester.pumpAndSettle();
     });
 
@@ -493,13 +493,13 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final prefs = PdfEditingPreferences();
       await prefs.ready;
-      expect(prefs.eraserRadius, 8);
-      prefs.eraserRadius = 14;
+      expect(prefs.eraserRadius, 14);
+      prefs.eraserRadius = 20;
       await pumpEventQueue();
 
       final reloaded = PdfEditingPreferences();
       await reloaded.ready;
-      expect(reloaded.eraserRadius, 14);
+      expect(reloaded.eraserRadius, 20);
       prefs.dispose();
       reloaded.dispose();
     });

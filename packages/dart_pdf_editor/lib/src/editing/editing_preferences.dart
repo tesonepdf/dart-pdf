@@ -172,7 +172,7 @@ class PdfEditingPreferences extends ChangeNotifier
   Color _color = const Color(0xFFE53935);
   double _strokeWidth = 2;
   double _cornerRadius = 0;
-  double _eraserRadius = 8;
+  double _eraserRadius = 14;
   bool _eraserWholeStroke = false;
   bool _showVerticalCursorGuide = false;
   bool _showHorizontalCursorGuide = false;
