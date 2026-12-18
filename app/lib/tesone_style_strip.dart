@@ -8,6 +8,19 @@ class TesoneStyleStrip extends StatelessWidget {
 
   final PdfEditingController session;
 
+  /// Gli strumenti che disegnano: tutti hanno colore, trasparenza e spessore.
+  static const _styled = {
+    PdfEditTool.ink,
+    PdfEditTool.highlight,
+    PdfEditTool.rectangle,
+    PdfEditTool.ellipse,
+    PdfEditTool.line,
+    PdfEditTool.arrow,
+    PdfEditTool.polyline,
+    PdfEditTool.polygon,
+    PdfEditTool.cloudPolygon,
+  };
+
   static const _colors = <Color>[
     Color(0xFF000000),
     Color(0xFFE53935),
@@ -23,9 +36,7 @@ class TesoneStyleStrip extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: Listenable.merge([session, session.preferences]),
         builder: (context, _) {
-          final hand = session.tool == PdfEditTool.ink ||
-              session.tool == PdfEditTool.highlight;
-          if (!hand && session.markupTool == null) {
+          if (!_styled.contains(session.tool) && session.markupTool == null) {
             return const SizedBox.shrink();
           }
           final preferences = session.preferences;
@@ -62,9 +73,8 @@ class TesoneStyleStrip extends StatelessWidget {
                 ),
                 _slider('Trasparenza', 1 - preferences.opacity, 0, 0.9,
                     (v) => preferences.opacity = 1 - v),
-                if (hand)
-                  _slider('Spessore', preferences.strokeWidth, 1, 30,
-                      (v) => preferences.strokeWidth = v),
+                _slider('Spessore', preferences.strokeWidth, 1, 30,
+                    (v) => preferences.strokeWidth = v),
               ],
             ),
           );
