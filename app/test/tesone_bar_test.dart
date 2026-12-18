@@ -1,4 +1,4 @@
-// La barra del documento stile tesone: barra strumenti, menu dei triangolini,
+// La barra del documento stile tesone: barra strumenti, menu col tap lungo,
 // "Altri strumenti" e l'opzione in Impostazioni.
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -65,7 +65,7 @@ void main() {
     expect(ran, 0);
   });
 
-  testWidgets('il triangolino apre il menu e una scelta parte',
+  testWidgets('il tap lungo apre il menu e una scelta parte',
       (tester) async {
     var ran = '';
     await pumpBar(tester, [
@@ -89,7 +89,7 @@ void main() {
       ),
     ]);
 
-    await tester.tap(key('tesone-bar-highlight-menu'));
+    await tester.longPress(key('tesone-bar-highlight'));
     await tester.pumpAndSettle();
     expect(key('tesone-choice-markup-underline'), findsOneWidget);
 
@@ -99,7 +99,7 @@ void main() {
     expect(key('tesone-choice-markup-underline'), findsNothing);
   });
 
-  testWidgets('senza scelte non c\'e\' il triangolino', (tester) async {
+  testWidgets('nessun triangolino sui pulsanti', (tester) async {
     await pumpBar(tester, [
       TesoneBarItem(
           id: 'draw', icon: Icons.draw, label: 'Disegna', run: () {}),

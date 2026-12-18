@@ -887,6 +887,8 @@ class _EditorScreenState extends State<EditorScreen>
     StartHomeSetting.instance.load();
     TesoneBarSetting.instance.load();
     TesoneBarSetting.instance.addListener(_onTesoneBarChanged);
+    TesoneBarChoices.instance.load();
+    TesoneBarChoices.instance.addListener(_onTesoneBarChanged);
     ShowDisabledMenuSetting.instance.load();
     ShowDisabledMenuSetting.instance.addListener(_onShowDisabledMenuChanged);
     WidgetsBinding.instance.addObserver(this);
@@ -1303,6 +1305,7 @@ class _EditorScreenState extends State<EditorScreen>
   @override
   void dispose() {
     TesoneBarSetting.instance.removeListener(_onTesoneBarChanged);
+    TesoneBarChoices.instance.removeListener(_onTesoneBarChanged);
     ShowDisabledMenuSetting.instance.removeListener(_onShowDisabledMenuChanged);
     _devToolsOpen.dispose();
     PdfAnnotationSnapshotClipboard.instance
@@ -9935,16 +9938,33 @@ class _EditorScreenState extends State<EditorScreen>
       VoidCallback? onTap,
       List<TesoneChoice?> choices = const [],
     }) {
-      final c = command == null ? null : byId[command];
-      final unlock = locked && onTap == null && c != null;
-      // acceso anche se e' attivo uno strumento del suo triangolino
+      // i singoli strumenti del pulsante, con il gruppo a cui appartengono
+      // (Firma ha un secondo menu: Inserisci e Modifica)
+      final leaves = <String, (TesoneChoice, TesoneChoice)>{};
+      for (final x in choices) {
+        if (x == null) continue;
+        if (x.choices.isEmpty) {
+          leaves[x.id] = (x, x);
+        } else {
+          for (final y in x.choices) {
+            if (y.id != 'signature-edit') leaves[y.id] = (x, y);
+          }
+        }
+      }
+      // acceso anche se e' attivo uno strumento scelto con il tap lungo
       String? active;
-      for (final x in [command, for (final x in choices) x?.id]) {
+      for (final x in [command, ...leaves.keys]) {
         if (x != null && isOn(x)) {
           active = x;
           break;
         }
       }
+      // lo strumento scelto con il tap lungo resta quello del pulsante
+      final remembered = TesoneBarChoices.instance.of(id);
+      final chosenId = leaves.containsKey(remembered) ? remembered : command;
+      final chosen = leaves[active ?? chosenId];
+      final cmd = byId[chosen?.$2.id ?? command];
+      final unlock = locked && onTap == null && cmd != null;
       // il secondo tocco spegne
       final off = active == null
           ? null
@@ -9953,28 +9973,45 @@ class _EditorScreenState extends State<EditorScreen>
                   tab.session?.markupTool = null;
                 }
               : byId['tool-select']?.run;
-      // il pulsante prende nome e simbolo dello strumento in uso
-      TesoneChoice? current;
-      for (final x in choices) {
-        if (x != null && x.id == active) {
-          current = x;
-          break;
-        }
-      }
+      // il pulsante prende nome e simbolo dello strumento scelto o in uso
+      final current = chosen?.$1;
+      // la scelta fatta col tap lungo si ricorda per le prossime volte
+      TesoneChoice remember(TesoneChoice y) => TesoneChoice(
+            id: y.id,
+            icon: y.icon,
+            label: y.label,
+            run: () {
+              unawaited(TesoneBarChoices.instance.save(id, y.id));
+              y.run();
+            },
+          );
       return TesoneBarItem(
         id: id,
         icon: current?.icon ?? icon,
         label: current?.label ?? label,
-        enabled: onTap != null || unlock || (c?.enabled ?? false),
+        enabled: onTap != null || unlock || (cmd?.enabled ?? false),
         selected: active != null,
         run: off ??
             onTap ??
-            (unlock ? () => unlockAndRun(command!) : null) ??
-            (c == null ? null : () => start(c)) ??
+            (unlock ? () => unlockAndRun(cmd!.id) : null) ??
+            (cmd == null ? null : () => start(cmd)) ??
             () {},
         choices: [
           for (final x in choices)
-            if (x != null) x,
+            if (x != null)
+              if (x.choices.isEmpty)
+                remember(x)
+              else
+                TesoneChoice(
+                  id: x.id,
+                  icon: x.icon,
+                  label: x.label,
+                  run: x.run,
+                  choices: [
+                    for (final y in x.choices)
+                      if (y.id == 'signature-edit') y else remember(y),
+                  ],
+                ),
         ],
       );
     }

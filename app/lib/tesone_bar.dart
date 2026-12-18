@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-/// Una scelta del piccolo menu di un pulsante col triangolino.
+/// Una scelta del piccolo menu di un pulsante (si apre con il tap lungo).
 class TesoneChoice {
   const TesoneChoice({
     required this.id,
@@ -23,8 +25,8 @@ class TesoneChoice {
 }
 
 /// Un pulsante della barra strumenti in basso, in stile tesone: icona e nome.
-/// Se ha [choices], in basso a destra ha un triangolino che apre il menu con
-/// gli altri strumenti del gruppo (anche con una pressione lunga).
+/// Un tap accende o spegne lo strumento; se ha [choices], il tap lungo apre il
+/// menu con gli altri strumenti del gruppo.
 class TesoneBarItem {
   const TesoneBarItem({
     required this.id,
@@ -43,6 +45,60 @@ class TesoneBarItem {
   final List<TesoneChoice> choices;
   final bool selected;
   final bool enabled;
+}
+
+/// Lo strumento scelto con il tap lungo su ogni pulsante della barra
+/// (Commento, Evidenzia, Disegna, Compila e firma), salvato sul dispositivo:
+/// il tap normale avvia sempre quello. Un'unica istanza serve tutte le
+/// finestre.
+class TesoneBarChoices extends ChangeNotifier {
+  TesoneBarChoices();
+
+  static final TesoneBarChoices instance = TesoneBarChoices();
+
+  static const _prefix = 'dart_pdf_editor_app.bar_choice.';
+
+  final Map<String, String> _chosen = {};
+  Future<void>? _loading;
+
+  /// L'id dello strumento scelto per il pulsante [item], o null.
+  String? of(String item) => _chosen[item];
+
+  /// Legge le scelte salvate. Si puo' chiamare piu' volte.
+  Future<void> load() => _loading ??= _read();
+
+  Future<void> _read() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      var changed = false;
+      for (final k in prefs.getKeys()) {
+        if (!k.startsWith(_prefix)) continue;
+        final id = k.substring(_prefix.length);
+        // una scelta fatta mentre si leggeva vince su quella salvata
+        if (_chosen.containsKey(id)) continue;
+        final v = prefs.getString(k);
+        if (v == null) continue;
+        _chosen[id] = v;
+        changed = true;
+      }
+      if (changed) notifyListeners();
+    } catch (error) {
+      debugPrint('Bar choices unreadable: $error');
+    }
+  }
+
+  /// Ricorda che il pulsante [item] usa lo strumento [choice].
+  Future<void> save(String item, String choice) async {
+    if (_chosen[item] == choice) return;
+    _chosen[item] = choice;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('$_prefix$item', choice);
+    } catch (error) {
+      debugPrint('Bar choice not saved: $error');
+    }
+  }
 }
 
 /// Ridisegna quando [read] cambia valore: la barra deve seguire lo strumento
@@ -203,24 +259,6 @@ class _TesoneBarButton extends StatelessWidget {
                 alignment: Alignment.center,
                 children: [
                   Icon(item.icon, size: 26, color: iconColor),
-                  if (item.choices.isNotEmpty)
-                    Positioned(
-                      right: 0,
-                      bottom: 0,
-                      child: GestureDetector(
-                        key: ValueKey('tesone-bar-${item.id}-menu'),
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () =>
-                            unawaited(_openMenu(context, item.choices)),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(8, 8, 3, 3),
-                          child: CustomPaint(
-                            size: const Size(7, 7),
-                            painter: _TrianglePainter(iconColor),
-                          ),
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -240,25 +278,6 @@ class _TesoneBarButton extends StatelessWidget {
       ),
     );
   }
-}
-
-class _TrianglePainter extends CustomPainter {
-  const _TrianglePainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = Path()
-      ..moveTo(size.width, 0)
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-    canvas.drawPath(path, Paint()..color = color);
-  }
-
-  @override
-  bool shouldRepaint(_TrianglePainter old) => old.color != color;
 }
 
 /// Uno strumento della finestra "Altri strumenti".
