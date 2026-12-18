@@ -9692,8 +9692,6 @@ class _EditorScreenState extends State<EditorScreen>
 
   /// Dopo Commento la barra in basso cambia (Commento, Evidenzia, Sottolinea,
   /// Barra, Disegna, Altri strumenti); la freccia in alto la riporta com'era.
-  bool _tesoneComment = false;
-
   void _onShowDisabledMenuChanged() {
     if (!mounted) return;
     setState(() {});
@@ -9707,7 +9705,7 @@ class _EditorScreenState extends State<EditorScreen>
 
   void _onTesoneBarChanged() {
     if (!mounted) return;
-    setState(() => _tesoneComment = false);
+    setState(() {});
   }
 
   /// True se la barra stile tesone e' accesa e c'e' un documento modificabile.
@@ -9717,18 +9715,6 @@ class _EditorScreenState extends State<EditorScreen>
   Map<String, AppCommand> _commandsById() => {
         for (final e in _commandEntries()) e.command.id: e.command,
       };
-
-  /// La freccia in alto: prima esce dalla barra Commento, poi chiude il
-  /// documento (con la solita domanda se ci sono modifiche).
-  void _tesoneBack() {
-    if (_tesoneComment) {
-      setState(() => _tesoneComment = false);
-      _commandsById()['tool-select']?.run();
-      return;
-    }
-    if (_tabs.isEmpty) return;
-    unawaited(_closeTab(_activeIndex));
-  }
 
   PreferredSizeWidget _buildTesoneAppBar(DocumentTab tab,
       {PdfHeaderParts? parts}) {
@@ -9802,16 +9788,8 @@ class _EditorScreenState extends State<EditorScreen>
       key: const ValueKey('tesone-app-bar'),
       automaticallyImplyLeading: false,
       leadingWidth: 56,
-      // al posto della freccia c'e' l'icona blu che apre il menu; la freccia
-      // resta solo dentro la barra Commento, per uscirne
-      leading: _tesoneComment
-          ? IconButton(
-              key: const ValueKey('tesone-back'),
-              tooltip: 'Indietro',
-              icon: const Icon(Icons.arrow_back),
-              onPressed: _tesoneBack,
-            )
-          : _buildAppMenu(tab),
+      // al posto della freccia c'e' l'icona blu che apre il menu
+      leading: _buildAppMenu(tab),
       titleSpacing: 0,
       title: row,
     );
@@ -9883,7 +9861,9 @@ class _EditorScreenState extends State<EditorScreen>
       final commands = tab.commands;
       // col dito si disegna: se l'impostazione era spenta il foglio scorreva
       if (session != null &&
-          (c.id == 'tool-ink' || c.id == 'tool-highlight')) {
+          (c.id == 'tool-ink' ||
+              c.id == 'tool-highlight' ||
+              c.id == 'tool-eraser')) {
         session.preferences.fingerDrawsInk = true;
       }
       if (c.id.startsWith('markup-') && commands != null) {
@@ -9979,59 +9959,46 @@ class _EditorScreenState extends State<EditorScreen>
 
     final more = item('more', Icons.apps_outlined, 'Altri strumenti',
         onTap: () => unawaited(_openMoreTools()));
-    final items = _tesoneComment
-        ? [
-            item('comment', Icons.chat_bubble_outline, 'Commento',
-                command: 'tool-note'),
-            item('highlight', Icons.border_color_outlined, 'Evidenzia',
-                command: 'markup-highlight'),
-            item('underline', Icons.format_underlined, 'Sottolinea',
-                command: 'markup-underline'),
-            item('strike', Icons.format_strikethrough, 'Barra',
-                command: 'markup-strikeOut'),
-            item('draw', Icons.draw_outlined, 'Disegna', command: 'tool-ink'),
-            more,
-          ]
-        : [
-            item('edit', Icons.edit_note_outlined, 'Modifica PDF',
-                command: byId.containsKey('tool-content')
-                    ? 'tool-content'
-                    : 'tool-freeText'),
-            item('comment', Icons.chat_bubble_outline, 'Commento', onTap: () {
-              setState(() => _tesoneComment = true);
-              if (locked) {
-                unlockAndRun('tool-note');
-              } else {
-                byId['tool-note']?.run();
-              }
-            }, choices: [
-              choice('tool-note', 'Nota'),
-              choice('tool-freeText', 'Testo libero'),
-              choice('tool-stamp', 'Timbro'),
-            ]),
-            item('highlight', Icons.border_color_outlined, 'Evidenzia',
-                command: 'markup-highlight',
-                choices: [
-                  choice('markup-highlight', 'Evidenzia',
-                      Icons.border_color_outlined),
-                  choice('markup-underline', 'Sottolinea',
-                      Icons.format_underlined),
-                  choice(
-                      'markup-strikeOut', 'Barra', Icons.format_strikethrough),
-                  choice('markup-squiggly', 'Ondulato'),
-                  choice('tool-highlight', 'Evidenzia a mano',
-                      Icons.brush_outlined),
-                ]),
-            item('draw', Icons.draw_outlined, 'Disegna', command: 'tool-ink'),
-            item('sign', Icons.history_edu_outlined, 'Compila e firma',
-                command: 'tool-signature',
-                choices: [
-                  _signatureChoice(tab, choice('tool-signature', 'Firma')),
-                  choice('tool-form', 'Compila modulo'),
-                  choice('menu-digital-signature', 'Firma digitale'),
-                ]),
-            more,
-          ];
+    final items = [
+      item('edit', Icons.edit_note_outlined, 'Modifica PDF',
+          command: byId.containsKey('tool-content')
+              ? 'tool-content'
+              : 'tool-freeText'),
+      item('comment', Icons.chat_bubble_outline, 'Commento',
+          command: 'tool-note',
+          choices: [
+            choice('tool-note', 'Nota'),
+            choice('tool-freeText', 'Testo libero'),
+            choice('tool-stamp', 'Timbro'),
+          ]),
+      item('highlight', Icons.border_color_outlined, 'Evidenzia',
+          command: 'markup-highlight',
+          choices: [
+            choice('markup-highlight', 'Evidenzia',
+                Icons.border_color_outlined),
+            choice('markup-underline', 'Sottolinea',
+                Icons.format_underlined),
+            choice(
+                'markup-strikeOut', 'Barra', Icons.format_strikethrough),
+            choice('markup-squiggly', 'Ondulato'),
+            choice('tool-highlight', 'Evidenzia a mano',
+                Icons.brush_outlined),
+          ]),
+      item('draw', Icons.draw_outlined, 'Disegna',
+          command: 'tool-ink',
+          choices: [
+            choice('tool-ink', 'Disegna', Icons.draw_outlined),
+            choice('tool-eraser', 'Gomma', Icons.auto_fix_normal),
+          ]),
+      item('sign', Icons.history_edu_outlined, 'Compila e firma',
+          command: 'tool-signature',
+          choices: [
+            _signatureChoice(tab, choice('tool-signature', 'Firma')),
+            choice('tool-form', 'Compila modulo'),
+            choice('menu-digital-signature', 'Firma digitale'),
+          ]),
+      more,
+    ];
     return TesoneToolbar(items: items);
   }
 
