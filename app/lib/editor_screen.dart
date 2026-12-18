@@ -9881,6 +9881,11 @@ class _EditorScreenState extends State<EditorScreen>
     void start(AppCommand c) {
       final session = tab.session;
       final commands = tab.commands;
+      // col dito si disegna: se l'impostazione era spenta il foglio scorreva
+      if (session != null &&
+          (c.id == 'tool-ink' || c.id == 'tool-highlight')) {
+        session.preferences.fingerDrawsInk = true;
+      }
       if (c.id.startsWith('markup-') && commands != null) {
         commands.applyMarkup(PdfMarkupKind.values.byName(c.id.substring(7)));
       } else if (c.id == 'tool-highlight' &&
