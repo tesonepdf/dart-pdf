@@ -1071,12 +1071,37 @@ class _OwnUpdatePanel extends StatelessWidget {
               const SizedBox(height: 8),
               Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: FilledButton.icon(
-                  key: const ValueKey('settings-download-update'),
-                  icon: const Icon(Icons.download_outlined, size: 18),
-                  label: Text(appL10n(context)
-                      .settingsDownloadVersion(updates.latest!.displayVersion)),
-                  onPressed: () => _install(context),
+                // se l'aggiornamento e' gia' sul telefono il pulsante installa
+                child: ValueListenableBuilder<int>(
+                  valueListenable: UpdateInstaller.readyChanges,
+                  builder: (context, _, __) => FutureBuilder<bool>(
+                    future: (installer ?? UpdateInstaller()).isDownloaded(
+                      assetName: updates.downloadAssetName ?? '',
+                      expectedSize: updates.downloadAssetSize,
+                      version: updates.latest?.identity,
+                    ),
+                    builder: (context, snapshot) {
+                      final ready = snapshot.data ?? false;
+                      return FilledButton.icon(
+                        key: const ValueKey('settings-download-update'),
+                        icon: Icon(
+                            ready
+                                ? Icons.system_update_alt
+                                : Icons.download_outlined,
+                            size: 18),
+                        label: Text(ready
+                            ? _t(
+                                context,
+                                'Installa ${updates.latest!.displayVersion} '
+                                    '(già scaricata)',
+                                'Install ${updates.latest!.displayVersion} '
+                                    '(already downloaded)')
+                            : appL10n(context).settingsDownloadVersion(
+                                updates.latest!.displayVersion)),
+                        onPressed: () => _install(context),
+                      );
+                    },
+                  ),
                 ),
               ),
               if (!updates.isVersionSkipped)

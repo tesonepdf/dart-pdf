@@ -66,3 +66,23 @@ abstract class UpdatePlatformOps {
   /// revealing it in the file manager so the user can run it themselves.
   Future<void> openArtifact(String path);
 }
+
+/// Operazioni in piu' per salvare il download a pezzi e riprenderlo: un file
+/// `.part` che cresce, poi rinominato quando e' completo. Le fornisce solo la
+/// piattaforma reale; chi non le ha (prove, web) scarica tutto in memoria.
+abstract class ResumableUpdateOps {
+  /// Dimensione in byte del file, o null se non esiste.
+  Future<int?> artifactSize(String path);
+
+  /// Aggiunge [bytes] in fondo al file, creandolo se manca.
+  Future<void> appendArtifact(String path, List<int> bytes);
+
+  /// Toglie il file (se manca non e' un errore).
+  Future<void> deleteArtifact(String path);
+
+  /// Rinomina [from] in [to], sostituendo [to].
+  Future<void> renameArtifact(String from, String to);
+
+  /// I percorsi dei file dentro la cartella [dir].
+  Future<List<String>> listArtifacts(String dir);
+}

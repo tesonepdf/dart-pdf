@@ -380,4 +380,116 @@ void main() {
       }
     });
   });
+
+  group('Android: file tenuto sul telefono', () {
+    const apk = 'dartpdf-arm64.apk';
+    final full = _bytes(1000);
+
+    // un telefono finto con file veri in memoria
+    _FileOps newOps() => _FileOps();
+
+    http.Client Function() rangeClient(List<String> ranges) =>
+        () => MockClient.streaming((request, bodyStream) async {
+              final range = request.headers['Range'];
+              if (range != null) ranges.add(range);
+              final from = range == null
+                  ? 0
+                  : int.parse(range.substring(6, range.length - 1));
+              return http.StreamedResponse(
+                Stream.value(full.sublist(from)),
+                from == 0 ? 200 : 206,
+              );
+            });
+
+    test('riprende da dove era arrivato e poi e\' pronto', () async {
+      final ops = newOps();
+      ops.files['/downloads/v1-$apk.part'] = full.sublist(0, 400);
+      final ranges = <String>[];
+      final installer =
+          UpdateInstaller(ops: ops, clientFactory: rangeClient(ranges));
+
+      expect(await installer.isDownloaded(assetName: apk, expectedSize: 1000, version: 'v1'),
+          isFalse);
+      await installer.prefetch(
+          url: 'https://example.test/a.apk',
+          assetName: apk,
+          expectedSize: 1000,
+          version: 'v1');
+
+      expect(ranges, ['bytes=400-']);
+      expect(ops.files['/downloads/v1-$apk'], full);
+      expect(ops.files.containsKey('/downloads/v1-$apk.part'), isFalse);
+      expect(await installer.isDownloaded(assetName: apk, expectedSize: 1000, version: 'v1'),
+          isTrue);
+    });
+
+    test('se e\' gia\' scaricato installa senza riscaricare', () async {
+      final ops = newOps();
+      ops.files['/downloads/v1-$apk'] = full;
+      var requests = 0;
+      final installer = UpdateInstaller(
+        ops: ops,
+        clientFactory: () => MockClient.streaming((request, bodyStream) async {
+          requests++;
+          return http.StreamedResponse(Stream.value(full), 200);
+        }),
+      );
+
+      final outcome = await installer.downloadAndApply(
+          url: 'https://example.test/a.apk',
+          assetName: apk,
+          expectedSize: 1000,
+          version: 'v1');
+
+      expect(outcome, UpdateInstallOutcome.handedOff);
+      expect(requests, 0);
+      expect(ops.opened, '/downloads/v1-$apk');
+    });
+
+    test('un file di un\'altra versione non si usa e i vecchi si tolgono',
+        () async {
+      final ops = newOps();
+      ops.files['/downloads/v1-$apk'] = full;
+      final installer = UpdateInstaller(ops: ops, clientFactory: rangeClient([]));
+
+      expect(await installer.isDownloaded(assetName: apk, expectedSize: 1000, version: 'v2'),
+          isFalse);
+      await installer.prefetch(
+          url: 'https://example.test/a.apk',
+          assetName: apk,
+          expectedSize: 1000,
+          version: 'v2');
+
+      expect(ops.files['/downloads/v2-$apk'], full);
+      expect(ops.files.containsKey('/downloads/v1-$apk'), isFalse);
+    });
+  });
 }
+
+/// Android finto: file in memoria, con le operazioni per riprendere.
+class _FileOps extends _FakeOps implements ResumableUpdateOps {
+  _FileOps() : super(platform: TargetPlatform.android);
+
+  final Map<String, Uint8List> files = {};
+
+  @override
+  Future<int?> artifactSize(String path) async => files[path]?.length;
+
+  @override
+  Future<void> appendArtifact(String path, List<int> bytes) async {
+    files[path] = Uint8List.fromList([...?files[path], ...bytes]);
+  }
+
+  @override
+  Future<void> deleteArtifact(String path) async => files.remove(path);
+
+  @override
+  Future<void> renameArtifact(String from, String to) async {
+    files[to] = files.remove(from)!;
+  }
+
+  @override
+  Future<List<String>> listArtifacts(String dir) async =>
+      [for (final k in files.keys) if (k.startsWith('$dir/')) k];
+}
+

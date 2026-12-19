@@ -64,6 +64,76 @@ class UpdateInstaller {
   final UpdatePlatformOps _ops;
   final http.Client Function() _clientFactory;
 
+  /// Sale di uno ogni volta che un aggiornamento finisce di scaricarsi: chi
+  /// mostra "pronta da installare" si ridisegna.
+  static final ValueNotifier<int> readyChanges = ValueNotifier<int>(0);
+
+  /// I download in corso, per file: un secondo richiesto sullo stesso file si
+  /// aggancia a quello che c'e' gia' invece di scaricare due volte.
+  static final Map<String, _ActiveDownload> _active = {};
+
+  ResumableUpdateOps? get _resumable {
+    final ops = _ops;
+    return ops is ResumableUpdateOps ? ops as ResumableUpdateOps : null;
+  }
+
+  /// Il file dell'aggiornamento sul telefono. [version] (l'identita' della
+  /// release) sta nel nome: un pezzo scaricato di una versione non si mescola
+  /// mai con un'altra.
+  Future<String> _artifactPath(String assetName, String? version) async {
+    final safe = version?.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    final name = (safe == null || safe.isEmpty) ? assetName : '$safe-$assetName';
+    return _ops.joinPath(await _ops.downloadDirectory(), name);
+  }
+
+  /// Il percorso del file completo gia' scaricato, o null.
+  Future<String?> _completeFile(
+      String assetName, int? expectedSize, String? version) async {
+    final resumable = _resumable;
+    if (resumable == null || expectedSize == null || expectedSize <= 0) {
+      return null;
+    }
+    final path = await _artifactPath(assetName, version);
+    return await resumable.artifactSize(path) == expectedSize ? path : null;
+  }
+
+  /// Vero se l'aggiornamento completo e' gia' sul telefono, pronto da
+  /// installare senza scaricare ancora.
+  Future<bool> isDownloaded(
+      {required String assetName, int? expectedSize, String? version}) async {
+    if (modeFor(assetName) != UpdateApplyMode.openArtifact) return false;
+    return await _completeFile(assetName, expectedSize, version) != null;
+  }
+
+  /// Scarica da solo l'aggiornamento completo, senza installarlo, e lo tiene
+  /// sul telefono. Se si interrompe (si cambia app, cade la rete) riprende da
+  /// dove era arrivato. Alla fine sale [readyChanges].
+  Future<void> prefetch({
+    required String url,
+    required String assetName,
+    required int? expectedSize,
+    String? version,
+    void Function(int received, int? total)? onProgress,
+  }) async {
+    if (modeFor(assetName) != UpdateApplyMode.openArtifact ||
+        _resumable == null ||
+        expectedSize == null ||
+        expectedSize <= 0) {
+      return;
+    }
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.scheme != 'https') return;
+    if (await _completeFile(assetName, expectedSize, version) != null) return;
+    await _downloadToFile(
+      url: url,
+      assetName: assetName,
+      expectedSize: expectedSize,
+      version: version,
+      onProgress: onProgress,
+    );
+    readyChanges.value++;
+  }
+
   /// How [assetName] would be applied on the current platform, without
   /// downloading anything. [assetName] is the release artifact's file name
   /// (e.g. `dartpdf-linux-x86_64.AppImage`); null when the release exposes
@@ -115,6 +185,7 @@ class UpdateInstaller {
     required String url,
     required String assetName,
     int? expectedSize,
+    String? version,
     void Function(int received, int? total)? onProgress,
     bool Function()? isCancelled,
     void Function()? onApplying,
@@ -133,6 +204,30 @@ class UpdateInstaller {
     if (uri == null || uri.scheme != 'https') {
       throw const UpdateInstallException(
           'Refusing to download an update over an insecure URL');
+    }
+
+    // Android: il file resta sul telefono. Se e' gia' tutto scaricato si
+    // installa subito; se e' a meta' si riprende da dove era arrivato.
+    if (mode == UpdateApplyMode.openArtifact &&
+        _resumable != null &&
+        expectedSize != null &&
+        expectedSize > 0) {
+      final path = await _completeFile(assetName, expectedSize, version) ??
+          await _downloadToFile(
+            url: url,
+            assetName: assetName,
+            expectedSize: expectedSize,
+            version: version,
+            onProgress: onProgress,
+            isCancelled: isCancelled,
+          );
+      onApplying?.call();
+      try {
+        await _ops.openArtifact(path);
+      } catch (e) {
+        throw UpdateInstallException('Could not save the update: $e');
+      }
+      return UpdateInstallOutcome.handedOff;
     }
 
     final bytes = await _download(
@@ -193,6 +288,176 @@ class UpdateInstaller {
       await _ops.openArtifact(path);
     } catch (e) {
       throw UpdateInstallException('Could not save the update: $e');
+    }
+  }
+
+  /// Scarica nel file `<nome>.part` (riprendendo da dove era arrivato) e a
+  /// download finito e controllato lo rinomina. Restituisce il percorso del
+  /// file completo. Un download gia' in corso sullo stesso file viene
+  /// raggiunto, non ripetuto.
+  Future<String> _downloadToFile({
+    required String url,
+    required String assetName,
+    required int expectedSize,
+    String? version,
+    void Function(int received, int? total)? onProgress,
+    bool Function()? isCancelled,
+  }) async {
+    final path = await _artifactPath(assetName, version);
+    final running = _active[path];
+    if (running != null) {
+      if (onProgress != null) running.listeners.add(onProgress);
+      await _waitFor(running.done, isCancelled);
+      return path;
+    }
+    final job = _ActiveDownload();
+    if (onProgress != null) job.listeners.add(onProgress);
+    _active[path] = job;
+    job.done = _runFileDownload(
+      url: url,
+      path: path,
+      expectedSize: expectedSize,
+      job: job,
+      isCancelled: isCancelled,
+    ).whenComplete(() => _active.remove(path));
+    await job.done;
+    return path;
+  }
+
+  /// Aspetta [done] ma si ferma se l'utente annulla (il download di chi
+  /// l'ha avviato continua).
+  Future<void> _waitFor(Future<void> done, bool Function()? isCancelled) async {
+    var finished = false;
+    Object? failure;
+    unawaited(done.then((_) => finished = true, onError: (Object e) {
+      finished = true;
+      failure = e;
+    }));
+    while (!finished) {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      if (!finished && (isCancelled?.call() ?? false)) {
+        throw const UpdateCancelledException();
+      }
+    }
+    final error = failure;
+    if (error != null) throw error;
+  }
+
+  Future<void> _runFileDownload({
+    required String url,
+    required String path,
+    required int expectedSize,
+    required _ActiveDownload job,
+    bool Function()? isCancelled,
+  }) async {
+    final resumable = _resumable!;
+    final part = '$path.part';
+    const attempts = 5;
+    for (var attempt = 1;; attempt++) {
+      var have = await resumable.artifactSize(part) ?? 0;
+      if (have > expectedSize) {
+        await resumable.deleteArtifact(part);
+        have = 0;
+      }
+      if (have == expectedSize) break;
+      try {
+        await _fetchInto(url, part, have, expectedSize, job, isCancelled);
+        break;
+      } on _TransientDownloadException catch (e) {
+        // il pezzo gia' scaricato resta: al nuovo tentativo si riprende
+        if (attempt >= attempts) throw UpdateInstallException(e.message);
+        await Future<void>.delayed(Duration(seconds: 2 * attempt));
+        if (isCancelled?.call() ?? false) {
+          throw const UpdateCancelledException();
+        }
+      }
+    }
+    final size = await resumable.artifactSize(part);
+    if (size != expectedSize) {
+      await resumable.deleteArtifact(part);
+      throw UpdateInstallException(
+          'The download was incomplete (${size ?? 0} of $expectedSize bytes)');
+    }
+    try {
+      await resumable.renameArtifact(part, path);
+    } catch (e) {
+      throw UpdateInstallException('Could not save the update: $e');
+    }
+    // via i file delle versioni vecchie: non si accumulano sul telefono
+    try {
+      final dir = _ops.parentDirectory(path);
+      for (final other in await resumable.listArtifacts(dir)) {
+        if (other != path &&
+            (other.endsWith('.apk') || other.endsWith('.part'))) {
+          await resumable.deleteArtifact(other);
+        }
+      }
+    } catch (_) {
+      // pulizia facoltativa
+    }
+  }
+
+  Future<void> _fetchInto(
+    String url,
+    String part,
+    int have,
+    int expectedSize,
+    _ActiveDownload job,
+    bool Function()? isCancelled,
+  ) async {
+    final resumable = _resumable!;
+    final client = _clientFactory();
+    try {
+      final request = http.Request('GET', Uri.parse(url));
+      if (have > 0) request.headers['Range'] = 'bytes=$have-';
+      final response = await client.send(request);
+      if (response.statusCode >= 500) {
+        throw _TransientDownloadException(
+            'Download failed (HTTP ${response.statusCode})');
+      }
+      if (response.statusCode == 416) {
+        // l'intervallo chiesto non esiste: si riparte da zero
+        await resumable.deleteArtifact(part);
+        throw _TransientDownloadException('Download failed (HTTP 416)');
+      }
+      if (response.statusCode != 200 && response.statusCode != 206) {
+        throw UpdateInstallException(
+            'Download failed (HTTP ${response.statusCode})');
+      }
+      if (response.statusCode == 200 && have > 0) {
+        // il server ha rimandato tutto il file: si riscrive dall'inizio
+        await resumable.deleteArtifact(part);
+        have = 0;
+      }
+      var received = have;
+      job.report(received, expectedSize);
+      final buffer = BytesBuilder(copy: false);
+      Future<void> flush() async {
+        if (buffer.isEmpty) return;
+        await resumable.appendArtifact(part, buffer.takeBytes());
+      }
+
+      await for (final chunk in response.stream) {
+        if (isCancelled?.call() ?? false) {
+          await flush();
+          throw const UpdateCancelledException();
+        }
+        buffer.add(chunk);
+        received += chunk.length;
+        if (buffer.length >= 256 * 1024) await flush();
+        job.report(received, expectedSize);
+      }
+      await flush();
+    } on UpdateCancelledException {
+      rethrow;
+    } on UpdateInstallException {
+      rethrow;
+    } on _TransientDownloadException {
+      rethrow;
+    } catch (e) {
+      throw _TransientDownloadException('Download failed: $e');
+    } finally {
+      client.close();
     }
   }
 
@@ -278,4 +543,16 @@ class UpdateInstaller {
 class _TransientDownloadException implements Exception {
   _TransientDownloadException(this.message);
   final String message;
+}
+
+/// Un download di file in corso, con chi ne segue l'avanzamento.
+class _ActiveDownload {
+  final List<void Function(int received, int? total)> listeners = [];
+  late Future<void> done;
+
+  void report(int received, int? total) {
+    for (final listener in List.of(listeners)) {
+      listener(received, total);
+    }
+  }
 }

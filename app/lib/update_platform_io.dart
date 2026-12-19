@@ -12,7 +12,7 @@ import 'update_platform.dart';
 /// desktop installers and Android APKs.
 UpdatePlatformOps defaultUpdatePlatformOps() => IoUpdatePlatformOps();
 
-class IoUpdatePlatformOps implements UpdatePlatformOps {
+class IoUpdatePlatformOps implements UpdatePlatformOps, ResumableUpdateOps {
   @override
   TargetPlatform get platform => defaultTargetPlatform;
 
@@ -103,5 +103,38 @@ class IoUpdatePlatformOps implements UpdatePlatformOps {
     if (!launched) {
       throw const FileSystemException('Could not open the downloaded update');
     }
+  }
+
+  @override
+  Future<int?> artifactSize(String path) async {
+    final file = File(path);
+    return await file.exists() ? await file.length() : null;
+  }
+
+  @override
+  Future<void> appendArtifact(String path, List<int> bytes) async {
+    await File(path).parent.create(recursive: true);
+    await File(path).writeAsBytes(bytes, mode: FileMode.append, flush: true);
+  }
+
+  @override
+  Future<void> deleteArtifact(String path) async {
+    final file = File(path);
+    if (await file.exists()) await file.delete();
+  }
+
+  @override
+  Future<void> renameArtifact(String from, String to) async {
+    await File(from).rename(to);
+  }
+
+  @override
+  Future<List<String>> listArtifacts(String dir) async {
+    final folder = Directory(dir);
+    if (!await folder.exists()) return const [];
+    return [
+      await for (final entry in folder.list())
+        if (entry is File) entry.path,
+    ];
   }
 }

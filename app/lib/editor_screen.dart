@@ -1127,6 +1127,7 @@ class _EditorScreenState extends State<EditorScreen>
       return;
     }
     final release = _updates.latest!;
+    _prefetchUpdate();
     if (_updateBannerFor == release.identity) return;
     _updateBannerFor = release.identity;
     // Rimandato: niente striscia in alto. Si cerca in Impostazioni.
@@ -1184,6 +1185,56 @@ class _EditorScreenState extends State<EditorScreen>
         ],
       ),
     ));
+  }
+
+  String? _prefetchedFor;
+
+  /// Android: appena si trova una versione nuova la scarica da sola, anche se
+  /// si passa ad altre app (riprende da dove era arrivata). Finito, avvisa
+  /// che e' pronta: un tocco e parte l'installazione.
+  void _prefetchUpdate() {
+    final release = _updates.latest;
+    final url = _updates.downloadUrl;
+    final name = _updates.downloadAssetName;
+    if (release == null || url == null || name == null) return;
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    final identity = release.identity;
+    if (_prefetchedFor == identity) return;
+    _prefetchedFor = identity;
+    unawaited(() async {
+      try {
+        if (await _updateInstaller.isDownloaded(
+            assetName: name,
+            expectedSize: _updates.downloadAssetSize,
+            version: identity)) {
+          return;
+        }
+        await _updateInstaller.prefetch(
+          url: url,
+          assetName: name,
+          expectedSize: _updates.downloadAssetSize,
+          version: identity,
+        );
+        AppLog.instance.ok('Aggiornamenti',
+            'Aggiornamento ${release.displayVersion} scaricato in background');
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          key: const ValueKey('update-ready'),
+          duration: const Duration(seconds: 12),
+          content:
+              Text('Aggiornamento ${release.displayVersion} pronto da installare'),
+          action: SnackBarAction(
+            label: 'Installa',
+            onPressed: () => unawaited(_installUpdateAsking()),
+          ),
+        ));
+      } catch (e) {
+        // si riprova alla prossima verifica
+        _prefetchedFor = null;
+        AppLog.instance.info(
+            'Aggiornamenti', 'Download in background non finito: $e');
+      }
+    }());
   }
 
   /// Prima di installare un aggiornamento salva da solo i documenti con

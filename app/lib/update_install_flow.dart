@@ -80,19 +80,30 @@ Future<void> startUpdateInstall(
   try {
     // Android: prima la strada leggera (solo le patch); se non c'e' o qualcosa
     // non torna, si scarica l'APK completo come sempre.
-    final patched = await _tryPatched(
-      updates: updates,
-      installer: installer,
-      progress: progress,
-      isCancelled: () => cancelled,
+    // Se l'aggiornamento completo e' gia' sul telefono (scaricato da solo in
+    // background) si installa subito, senza patch e senza riscaricare.
+    final version = updates.latest?.identity;
+    final alreadyDownloaded = await installer.isDownloaded(
+      assetName: assetName!,
+      expectedSize: updates.downloadAssetSize,
+      version: version,
     );
+    final patched = alreadyDownloaded
+        ? _PatchStep.plainDownload
+        : await _tryPatched(
+            updates: updates,
+            installer: installer,
+            progress: progress,
+            isCancelled: () => cancelled,
+          );
     if (patched == _PatchStep.handedOff) {
       outcome = UpdateInstallOutcome.handedOff;
     } else {
       outcome = await installer.downloadAndApply(
         url: url,
-        assetName: assetName!,
+        assetName: assetName,
         expectedSize: updates.downloadAssetSize,
+        version: version,
         isCancelled: () => cancelled,
         onProgress: (received, total) {
           progress.value = _UpdateProgress(
