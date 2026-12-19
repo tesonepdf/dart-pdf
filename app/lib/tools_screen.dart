@@ -33,8 +33,8 @@ class ToolItem {
 }
 
 /// La schermata Strumenti, in stile tesone: le schede in alto (Tutti, Leggi,
-/// Crea, Modifica, Converti, Altro) e una griglia a 2 colonne con icona,
-/// titolo e descrizione. Gli strumenti sono le voci del menu, le stesse, senza
+/// Crea, Modifica, Converti, Altro) e un elenco a una colonna con icona a sinistra,
+/// titolo e sotto la descrizione. Gli strumenti sono le voci del menu, le stesse, senza
 /// copie.
 ///
 /// Si apre come schermata a parte (dalla voce Strumenti della barra in
@@ -115,65 +115,70 @@ class _ToolsScreenState extends State<ToolsScreen> {
                 if (v < -300) _moveTab(1);
                 if (v > 300) _moveTab(-1);
               },
-              child: shown.isEmpty
-                  ? Center(
-                      child: Text(
-                        'Nessuno strumento qui.',
-                        key: const ValueKey('tools-empty'),
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                    )
-                  : GridView.builder(
-                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        mainAxisSpacing: 8,
-                        crossAxisSpacing: 8,
-                        mainAxisExtent: 118,
-                      ),
-                      itemCount: shown.length,
-                      itemBuilder: (context, index) {
-                        final i = shown[index];
-                        return Card(
-                          key: ValueKey('tool-${i.id}'),
-                          margin: EdgeInsets.zero,
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            onTap: () {
-                              Navigator.of(context).pop();
-                              i.run();
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.all(10),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Icon(i.icon,
-                                      size: 24,
-                                      color: theme.colorScheme.primary),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    i.title,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.titleSmall,
-                                  ),
-                                  Expanded(
-                                    child: Text(
-                                      i.description,
-                                      overflow: TextOverflow.ellipsis,
-                                      maxLines: 2,
-                                      style: theme.textTheme.bodySmall,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+              // cambiando scheda l'elenco si dissolve
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                child: KeyedSubtree(
+                  key: ValueKey('tools-list-${_tab?.name ?? 'all'}'),
+                  child: shown.isEmpty
+                      ? Center(
+                          child: Text(
+                            'Nessuno strumento qui.',
+                            key: const ValueKey('tools-empty'),
+                            style: theme.textTheme.bodyMedium,
                           ),
-                        );
-                      },
-                    ),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                          itemCount: shown.length,
+                          itemBuilder: (context, index) {
+                            final i = shown[index];
+                            // una colonna a tutta larghezza: l'altezza segue
+                            // titolo e descrizione
+                            return Card(
+                              key: ValueKey('tool-${i.id}'),
+                              margin: const EdgeInsets.symmetric(vertical: 3),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: () {
+                                  Navigator.of(context).pop();
+                                  i.run();
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 10),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Icon(i.icon,
+                                          size: 26,
+                                          color: theme.colorScheme.primary),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(i.title,
+                                                style: theme
+                                                    .textTheme.titleMedium),
+                                            if (i.description.isNotEmpty)
+                                              Text(i.description,
+                                                  style: theme
+                                                      .textTheme.bodySmall),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ),
             ),
           ),
         ],

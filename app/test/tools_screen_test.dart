@@ -1,4 +1,4 @@
-// La schermata Strumenti: schede in alto e griglia a 2 colonne.
+// La schermata Strumenti: schede in alto ed elenco a una colonna.
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -105,15 +105,14 @@ void main() {
     expect(key('tools-empty'), findsOneWidget);
   });
 
-  testWidgets('la griglia ha due colonne', (tester) async {
+  testWidgets('una sola colonna a tutta larghezza', (tester) async {
     await pumpTools(tester, items);
 
     final a = tester.getTopLeft(key('tool-read-aloud'));
     final b = tester.getTopLeft(key('tool-new-document'));
-    final c = tester.getTopLeft(key('tool-ocr'));
-    expect(a.dy, b.dy); // i primi due sulla stessa riga
-    expect(b.dx, greaterThan(a.dx));
-    expect(c.dy, greaterThan(a.dy)); // il terzo va a capo
+    expect(b.dx, a.dx); // stessa colonna
+    expect(b.dy, greaterThan(a.dy)); // uno sotto l'altro
+    expect(tester.getSize(key('tool-read-aloud')).width, greaterThan(760));
   });
 
   testWidgets('toccare uno strumento lo esegue e chiude la schermata',
