@@ -8884,6 +8884,8 @@ class _EditorScreenState extends State<EditorScreen>
           fillForms: !widget.openReadOnly,
           pageColorEditable: false,
           pagePill: true,
+          // barre sempre visibili: niente visione a tutto schermo da sola
+          autoHideChrome: false,
         ),
         pageRasterCachePolicy: pageRasterCachePolicy,
         pageRasterWarmPolicy: pageRasterWarmPolicy,
@@ -11076,6 +11078,7 @@ class _ProgressivePreview extends StatelessWidget {
             preferences: preferences,
             viewMode: viewMode,
             onAction: onAction,
+            features: const PdfReaderFeatures(autoHideChrome: false),
             pageRasterCachePolicy: pageRasterCachePolicy,
             pageRasterWarmPolicy: pageRasterWarmPolicy,
             tileRasterBackend: tileRasterBackend,

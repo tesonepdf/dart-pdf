@@ -169,8 +169,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('pdf-shell-zoom-reset')),
           kind: PointerDeviceKind.mouse);
       await tester.pumpAndSettle();
-      expect(viewer.zoom, closeTo(1, 0.01));
-      expect(find.text('100%'), findsOneWidget);
+      // il pulsante adatta alla larghezza della pagina
+      expect(viewer.zoom, closeTo(viewer.fitWidthZoom, 0.01));
     });
 
     testWidgets('zoom menu reaches 10000% for detailed drawing inspection',

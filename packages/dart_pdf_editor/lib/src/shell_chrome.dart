@@ -1355,8 +1355,10 @@ class _PdfShellZoomControlState extends State<PdfShellZoomControl> {
           visualDensity: VisualDensity.compact,
           icon: const Icon(Icons.fit_screen),
           tooltip: pdfL10n(context).shellResetZoom,
-          onPressed:
-              (zoom - 1).abs() < 0.005 ? null : widget.controller.resetZoom,
+          // adatta alla larghezza: la pagina intera, nulla tagliato ai lati
+          onPressed: (zoom - widget.controller.fitWidthZoom).abs() < 0.005
+              ? null
+              : widget.controller.fitWidth,
         ),
       ],
     );

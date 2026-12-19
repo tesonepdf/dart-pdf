@@ -791,6 +791,15 @@ class PdfViewerController extends ChangeNotifier {
   /// the viewport.
   void resetZoom() => setZoom(1);
 
+  /// The zoom (logical pixels per PDF point) at which the pages exactly fill
+  /// the viewport's width: what [fitWidth] sets. 1 while no viewer is
+  /// attached or it has not laid out yet.
+  double get fitWidthZoom => _state?._fitScale ?? 1;
+
+  /// Sets the zoom so the page fills the whole width of the viewport, with
+  /// nothing cut off on either side.
+  void fitWidth() => _state?._fitWidthFromController();
+
   /// Scrolls - and zooms in when that helps - so [rect] (page space on
   /// [pageIndex]) sits centered in the viewport, filling around 40% of
   /// it. Never zooms out below 100% or in past [PdfViewer.maxZoom]. The
@@ -3019,6 +3028,13 @@ class _PdfViewerState extends State<PdfViewer>
     // viewer zooms around whatever happens to sit at the untransformed
     // centre instead of what the reader is looking at.
     _zoomTo(target, _sceneOf(Offset(_viewWidth / 2, _viewHeight / 2)));
+    _settleControllerViewportCommand();
+  }
+
+  /// Zooms to the fit-width point (1 in fit multiples) around the viewport
+  /// centre; at that point the zoom window sits centred, so no side is cut.
+  void _fitWidthFromController() {
+    _zoomTo(1, _sceneOf(Offset(_viewWidth / 2, _viewHeight / 2)));
     _settleControllerViewportCommand();
   }
 
