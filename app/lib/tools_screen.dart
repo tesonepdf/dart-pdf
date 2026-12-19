@@ -52,6 +52,24 @@ class _ToolsScreenState extends State<ToolsScreen> {
   /// Null e' "Tutti".
   ToolTab? _tab;
 
+  /// Una chiave per ogni scheda, per tenere in vista quella scelta.
+  final Map<ToolTab?, GlobalKey> _chipKeys = {};
+
+  /// Passa alla scheda vicina: [step] 1 la successiva, -1 la precedente.
+  void _moveTab(int step) {
+    final tabs = <ToolTab?>[null, ...ToolTab.values];
+    final next = tabs.indexOf(_tab) + step;
+    if (next < 0 || next >= tabs.length) return;
+    setState(() => _tab = tabs[next]);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final context = _chipKeys[tabs[next]]?.currentContext;
+      if (context != null && context.mounted) {
+        Scrollable.ensureVisible(context,
+            alignment: 0.5, duration: const Duration(milliseconds: 150));
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -75,6 +93,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
                   for (final t in ToolTab.values) (t, t.label),
                 ])
                   Padding(
+                    key: _chipKeys.putIfAbsent(tab, GlobalKey.new),
                     padding: const EdgeInsets.only(right: 8),
                     child: ChoiceChip(
                       key: ValueKey('tools-tab-${tab?.name ?? 'all'}'),
@@ -87,23 +106,36 @@ class _ToolsScreenState extends State<ToolsScreen> {
             ),
           ),
           Expanded(
-            child: shown.isEmpty
-                ? Center(
-                    child: Text(
-                      'Nessuno strumento qui.',
-                      key: const ValueKey('tools-empty'),
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                  )
-                : GridView.count(
-                    crossAxisCount: 2,
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                    childAspectRatio: 1.25,
-                    children: [
-                      for (final i in shown)
-                        Card(
+            // scorrere a destra o a sinistra cambia scheda
+            child: GestureDetector(
+              key: const ValueKey('tools-swipe'),
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragEnd: (details) {
+                final v = details.primaryVelocity ?? 0;
+                if (v < -300) _moveTab(1);
+                if (v > 300) _moveTab(-1);
+              },
+              child: shown.isEmpty
+                  ? Center(
+                      child: Text(
+                        'Nessuno strumento qui.',
+                        key: const ValueKey('tools-empty'),
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    )
+                  : GridView.builder(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        mainAxisSpacing: 8,
+                        crossAxisSpacing: 8,
+                        mainAxisExtent: 118,
+                      ),
+                      itemCount: shown.length,
+                      itemBuilder: (context, index) {
+                        final i = shown[index];
+                        return Card(
                           key: ValueKey('tool-${i.id}'),
                           margin: EdgeInsets.zero,
                           clipBehavior: Clip.antiAlias,
@@ -113,26 +145,25 @@ class _ToolsScreenState extends State<ToolsScreen> {
                               i.run();
                             },
                             child: Padding(
-                              padding: const EdgeInsets.all(12),
+                              padding: const EdgeInsets.all(10),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Icon(i.icon,
-                                      size: 28,
+                                      size: 24,
                                       color: theme.colorScheme.primary),
-                                  const SizedBox(height: 8),
+                                  const SizedBox(height: 4),
                                   Text(
                                     i.title,
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: theme.textTheme.titleSmall,
                                   ),
-                                  const SizedBox(height: 2),
                                   Expanded(
                                     child: Text(
                                       i.description,
                                       overflow: TextOverflow.ellipsis,
-                                      maxLines: 3,
+                                      maxLines: 2,
                                       style: theme.textTheme.bodySmall,
                                     ),
                                   ),
@@ -140,9 +171,10 @@ class _ToolsScreenState extends State<ToolsScreen> {
                               ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
+                        );
+                      },
+                    ),
+            ),
           ),
         ],
       ),

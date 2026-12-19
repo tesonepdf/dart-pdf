@@ -81,6 +81,21 @@ void main() {
     expect(key('tool-export-word'), findsNothing);
   });
 
+  testWidgets('lo swipe cambia scheda', (tester) async {
+    await pumpTools(tester, items);
+
+    // a sinistra: da Tutti a Leggi
+    await tester.fling(key('tools-swipe'), const Offset(-300, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(key('tool-read-aloud'), findsOneWidget);
+    expect(key('tool-new-document'), findsNothing);
+
+    // a destra: di nuovo Tutti
+    await tester.fling(key('tools-swipe'), const Offset(300, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(key('tool-new-document'), findsOneWidget);
+  });
+
   testWidgets('una scheda senza strumenti lo dice', (tester) async {
     await pumpTools(tester, items);
 
