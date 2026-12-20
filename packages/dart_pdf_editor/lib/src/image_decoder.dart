@@ -726,6 +726,21 @@ final class _DctGrayBatchCache {
 
 int? _intOrNull(CosObject? o) => o is CosInteger ? o.value : null;
 
+/// La parte portabile di una decodifica a freddo per la stampa vettoriale.
+/// Vale lo stesso limite di lato e di area di [decodeImages] anche se questi
+/// pixel non passano da un caricamento sulla GPU. Un risultato null vuol dire
+/// che serve ancora il codec della piattaforma e la gestione delle maschere.
+Future<PdfDecodedPixels?> decodePortablePrintPixels(
+    CosDocument cos, PdfImageRequest request) async {
+  if (request.decoded != null) return request.decoded;
+  final source = _resolveReferencedImage(cos, request);
+  final target = _decodeTarget(cos, source, null, 1);
+  return _decodePortablePixels(cos, source.stream,
+      targetWidth: target?.$1,
+      targetHeight: target?.$2,
+      luminosityMask: source.isLuminosityMask);
+}
+
 Future<PdfDecodedPixels?> _decodePortablePixels(
   CosDocument cos,
   CosStream stream, {

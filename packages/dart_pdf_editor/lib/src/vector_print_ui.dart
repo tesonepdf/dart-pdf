@@ -25,45 +25,55 @@ Future<Uint8List> encodePageForVectorPrinting(PdfPage page,
       decodeImages: _decodeVectorPrintImages,
     );
 
-/// Resolves image pixels for the vector-print encoder through the same
-/// `dart:ui` decoder the renderer uses, then reads each decoded image back to
-/// premultiplied RGBA. Undecodable images are omitted (the encoder skips them),
-/// exactly as the on-screen renderer skips an image it can't decode.
+/// Il flusso di stampa vuole pixel RGBA premoltiplicati, non texture. Dove la
+/// lettura passa dal thread raster (Windows e Linux con GLES, #1353) i pixel
+/// restano sulla CPU. Ogni immagine diversa si decodifica una volta sola, anche
+/// quando fallisce, e la sua texture si rilascia prima di passare alla
+/// successiva invece di tenere una pagina di texture accanto agli RGBA.
+/// Le immagini che non si decodificano si saltano (il codificatore le omette),
+/// come fa il disegno a schermo.
 Future<Map<PdfImageRequest, PdfDecodedPixels>> _decodeVectorPrintImages(
     CosDocument cos, List<PdfImageRequest> requests) async {
-  // Cold decode (no cache): printing is infrequent and we dispose the images
-  // right after reading their bytes, so we don't want to churn the render cache.
-  final images =
-      await decodeImages(cos, requests, deferSimpleDctSoftMasks: false);
-  // Read each decoded image back to pixels once, keyed by pdfImageKey - a page
-  // that draws the same image many times (a tiled underlay) shares one ui.Image
-  // and must share one GPU readback rather than repeating it per draw.
-  final pixelsByKey = <Object, PdfDecodedPixels>{};
+  final pixelsByKey = <Object, PdfDecodedPixels?>{};
   final out = <PdfImageRequest, PdfDecodedPixels>{};
-  try {
-    for (final request in requests) {
-      final key = pdfImageKey(request);
-      final cached = pixelsByKey[key];
-      if (cached != null) {
-        out[request] = cached;
-        continue;
-      }
-      final image = images[key];
-      if (image == null) continue;
-      final data = await readDecodedImageBytes(image);
-      if (data == null) continue;
-      final pixels = PdfDecodedPixels(
-        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-        image.width,
-        image.height,
-      );
-      pixelsByKey[key] = pixels;
-      out[request] = pixels;
+  for (final request in requests) {
+    final key = pdfImageKey(request);
+    if (!pixelsByKey.containsKey(key)) {
+      pixelsByKey[key] = await _printPixels(cos, request, key);
     }
-  } finally {
-    for (final image in images.values) {
-      disposePdfDecodedImage(image);
-    }
+    final pixels = pixelsByKey[key];
+    if (pixels != null) out[request] = pixels;
   }
   return out;
+}
+
+Future<PdfDecodedPixels?> _printPixels(
+    CosDocument cos, PdfImageRequest request, Object key) async {
+  if (readbackNeedsRasterCopy) {
+    try {
+      final pixels = await decodePortablePrintPixels(cos, request);
+      if (pixels != null) return pixels;
+    } on Exception {
+      // come decodeImages: un'immagine rotta non ferma la stampa
+      return null;
+    }
+  }
+
+  // I JPEG RGB richiedono ancora il codec della piattaforma. Le maschere si
+  // fondono prima della lettura, perche' nessun CanvasPdfDevice le comporra'.
+  final images =
+      await decodeImages(cos, [request], deferSimpleDctSoftMasks: false);
+  final image = images[key];
+  if (image == null) return null;
+  try {
+    final data = await readDecodedImageBytes(image);
+    if (data == null) return null;
+    return PdfDecodedPixels(
+      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+      image.width,
+      image.height,
+    );
+  } finally {
+    disposePdfDecodedImage(image);
+  }
 }

@@ -5777,6 +5777,17 @@ class _EditorScreenState extends State<EditorScreen>
       runner: widget.compressDocument,
       saveCopy: _saveAsDocument,
       initialConvertScannedLineArt: initialConvertScannedLineArt,
+      openCopy: (reduced, name) {
+        if (!mounted) return;
+        _readOnly = false;
+        _addTab(
+            DocumentTab.document(
+              title: name,
+              bytes: reduced,
+              preferences: _prefs,
+            ),
+            createdKind: 'Ridotto');
+      },
     );
   }
 

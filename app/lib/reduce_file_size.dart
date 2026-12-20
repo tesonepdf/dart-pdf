@@ -89,6 +89,11 @@ Future<void> showReduceFileSizeDialog(
   ) saveCopy,
   PdfCompressionRunner? runner,
   bool initialConvertScannedLineArt = false,
+
+  /// Se c'e', la finestra offre anche "Salva e apri la copia": dopo il
+  /// salvataggio la copia ridotta si apre (in una scheda). Il pulsante
+  /// "Salva copia" non cambia: il documento aperto resta quello.
+  void Function(Uint8List bytes, String name)? openCopy,
 }) =>
     showPdfDialog<void>(
       context: context,
@@ -100,6 +105,7 @@ Future<void> showReduceFileSizeDialog(
         runner: runner,
         saveCopy: saveCopy,
         initialConvertScannedLineArt: initialConvertScannedLineArt,
+        openCopy: openCopy,
       ),
     );
 
@@ -119,7 +125,10 @@ class _ReduceFileSizeDialog extends StatefulWidget {
     required this.runner,
     required this.saveCopy,
     required this.initialConvertScannedLineArt,
+    this.openCopy,
   });
+
+  final void Function(Uint8List bytes, String name)? openCopy;
 
   final Uint8List bytes;
   final String title;
@@ -243,7 +252,7 @@ class _ReduceFileSizeDialogState extends State<_ReduceFileSizeDialog> {
     }
   }
 
-  Future<void> _saveCopy() async {
+  Future<void> _saveCopy({bool open = false}) async {
     final l10n = appL10n(context);
     setState(() {
       _saving = true;
@@ -257,7 +266,11 @@ class _ReduceFileSizeDialogState extends State<_ReduceFileSizeDialog> {
       );
       if (!mounted) return;
       if (saved.succeeded) {
+        final reduced = _result!.bytes;
+        final name = reducedPdfFileName(widget.title);
+        final openCopy = widget.openCopy;
         Navigator.of(context).pop();
+        if (open && openCopy != null) openCopy(reduced, name);
       } else if (saved.message != null) {
         setState(() => _error = saved.message);
       }
@@ -332,6 +345,12 @@ class _ReduceFileSizeDialogState extends State<_ReduceFileSizeDialog> {
                       }),
               child: Text(l10n.reduceSizeChangeSettings),
             ),
+            if (widget.openCopy != null)
+              TextButton(
+                key: const ValueKey('reduce-size-save-open'),
+                onPressed: _saving ? null : () => _saveCopy(open: true),
+                child: const Text('Salva e apri la copia'),
+              ),
             PdfDialogSubmit.action(
                 onSubmit: _saving ? null : _saveCopy,
                 child: FilledButton(
