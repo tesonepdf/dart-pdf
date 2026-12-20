@@ -75,4 +75,27 @@ void main() {
     final map = _map(40, 40, [(0, 0, 2, 2)]); // 2x2 < minSize 3
     expect(extractDetectionBoxes(map, 40, 40), isEmpty);
   });
+
+  test('two touching lines in one blob are cut between the lines', () {
+    // Three ordinary lines (height 6) and one blob holding two lines (6 + 2
+    // empty-ish rows + 6) joined by a thin 1-row bridge.
+    final map = _map(60, 80, [
+      (2, 2, 40, 8),
+      (2, 14, 40, 20),
+      (2, 26, 40, 32),
+      (2, 44, 40, 50), // upper line of the merged blob
+      (2, 50, 4, 51), // thin bridge
+      (2, 51, 40, 57), // lower line
+    ]);
+    final boxes = extractDetectionBoxes(map, 60, 80, unclipRatio: 0);
+    expect(boxes, hasLength(5));
+  });
+
+  test('words a little off the line are still read left to right', () {
+    // Right word starts 1 row higher than the left one.
+    final map = _map(60, 20, [(2, 6, 20, 12), (30, 5, 50, 11)]);
+    final boxes = extractDetectionBoxes(map, 60, 20, unclipRatio: 0);
+    expect(boxes, hasLength(2));
+    expect(boxes[0].rect.left, lessThan(boxes[1].rect.left));
+  });
 }

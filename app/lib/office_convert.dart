@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
+
 import 'app_log.dart';
 import 'office_convert_stub.dart'
     if (dart.library.io) 'office_convert_io.dart' as platform;
@@ -69,6 +71,38 @@ Future<Uint8List> _internal(Uint8List bytes, String name, String ext) async {
   return r.pdf;
 }
 
+/// PDF gia' convertiti in questa sessione, per impronta del file e motore:
+/// riaprire o unire di nuovo lo stesso Word/Excel/PowerPoint non rifa' la
+/// conversione (con LibreOffice richiede da pochi secondi a minuti). Il
+/// motore fa parte della chiave: un PDF fatto dal convertitore semplice non
+/// sostituisce quello di LibreOffice quando questo diventa disponibile.
+final Map<String, Uint8List> _convertiti = <String, Uint8List>{};
+int _convertitiBytes = 0;
+const int _convertitiBudget = 96 * 1024 * 1024;
+
+/// Conversioni in corso: due richieste dello stesso file insieme aspettano
+/// la stessa conversione invece di avviarne due.
+final Map<String, Future<Uint8List>> _inCorso = <String, Future<Uint8List>>{};
+
+Uint8List? _cercaConvertito(String chiave) {
+  final pdf = _convertiti.remove(chiave);
+  if (pdf == null) return null;
+  _convertiti[chiave] = pdf; // il piu' recente va in fondo
+  return Uint8List.fromList(pdf);
+}
+
+void _ricordaConvertito(String chiave, Uint8List pdf) {
+  if (pdf.length > _convertitiBudget ~/ 2) return;
+  final vecchio = _convertiti.remove(chiave);
+  if (vecchio != null) _convertitiBytes -= vecchio.length;
+  _convertiti[chiave] = Uint8List.fromList(pdf);
+  _convertitiBytes += pdf.length;
+  while (_convertitiBytes > _convertitiBudget && _convertiti.length > 1) {
+    final prima = _convertiti.keys.first;
+    _convertitiBytes -= _convertiti.remove(prima)!.length;
+  }
+}
+
 /// Converte un file Office in PDF.
 ///
 /// Dove c'e' LibreOffice (Android, Windows) usa solo quello: il PDF e' uguale
@@ -77,6 +111,9 @@ Future<Uint8List> _internal(Uint8List bytes, String name, String ext) async {
 /// sola). Dove non c'e' (app web, iPhone, Mac) per Word, RTF ed Excel ripiega
 /// sul convertitore interno (Word: testo e impaginazione; Excel: solo i valori
 /// delle celle); PowerPoint e OpenDocument senza LibreOffice non si convertono.
+///
+/// Lo stesso file (stesso contenuto, stesso motore) non si converte due
+/// volte nella stessa sessione.
 Future<Uint8List> officeToPdfBytes(
   Uint8List bytes,
   String name,
@@ -89,14 +126,37 @@ Future<Uint8List> officeToPdfBytes(
       disponibile = await platform.convertitoreDisponibile();
     }
   }
-  if (!disponibile) {
-    if (_wordExt.contains(ext) || _excelExt.contains(ext)) {
-      return _internal(bytes, name, ext);
-    }
+  if (!disponibile &&
+      !_wordExt.contains(ext) &&
+      !_excelExt.contains(ext)) {
     throw const OfficeConversionException(
         'I file PowerPoint e OpenDocument si convertono con LibreOffice, '
         'disponibile su Android e Windows.');
   }
+  final chiave =
+      '${disponibile ? 'lo' : 'interno'}-$ext-${sha256.convert(bytes)}';
+  final fatto = _cercaConvertito(chiave);
+  if (fatto != null) {
+    AppLog.instance.info('Conversione documento',
+        '$name ($ext): PDF gia\' convertito in questa sessione, riusato.');
+    return fatto;
+  }
+  final inCorso = _inCorso[chiave];
+  if (inCorso != null) return Uint8List.fromList(await inCorso);
+  final lavoro = _convertiOra(bytes, name, ext, disponibile);
+  _inCorso[chiave] = lavoro;
+  try {
+    final pdf = await lavoro;
+    _ricordaConvertito(chiave, pdf);
+    return pdf;
+  } finally {
+    _inCorso.remove(chiave);
+  }
+}
+
+Future<Uint8List> _convertiOra(
+    Uint8List bytes, String name, String ext, bool disponibile) async {
+  if (!disponibile) return _internal(bytes, name, ext);
   final base = name.lastIndexOf('.') > 0
       ? name.substring(0, name.lastIndexOf('.'))
       : name;
