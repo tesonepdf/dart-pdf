@@ -5,6 +5,7 @@ import 'package:flutter/painting.dart';
 import 'package:pdf_document/pdf_document.dart';
 import 'package:pdf_graphics/pdf_graphics.dart';
 
+import 'image_decoder.dart';
 import 'renderer.dart';
 
 /// A rasterized page handed to a [PdfOcrEngine], with the geometry to map
@@ -138,7 +139,13 @@ abstract class PdfOcrRasterizer {
 
 /// OCR rasterizer backed by [PdfPageRenderer.renderImage].
 class PdfRendererOcrRasterizer extends PdfOcrRasterizer {
-  const PdfRendererOcrRasterizer();
+  /// Con [imageCache] le immagini decodificate delle pagine (le scansioni
+  /// pesano molto) finiscono in quella cache e non in quella condivisa col
+  /// visualizzatore; chi la passa la svuota quando vuole. Senza, resta la
+  /// cache condivisa come prima.
+  const PdfRendererOcrRasterizer({this.imageCache});
+
+  final PdfImageCache? imageCache;
 
   @override
   Future<PdfOcrPageImage> rasterize(
@@ -146,8 +153,8 @@ class PdfRendererOcrRasterizer extends PdfOcrRasterizer {
     required int pageIndex,
     required double pixelRatio,
   }) async {
-    final image =
-        await PdfPageRenderer.renderImage(page, pixelRatio: pixelRatio);
+    final image = await PdfPageRenderer.renderImage(page,
+        pixelRatio: pixelRatio, imageCache: imageCache);
     return PdfOcrPageImage(
       image: image,
       page: page,

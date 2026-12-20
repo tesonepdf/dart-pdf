@@ -19,6 +19,12 @@ Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
     OcrCancellation? cancellation}) async {
   final manager = PdfOcrModelManager();
   OnDeviceOcrEngine? engine;
+  // Cache delle immagini decodificate solo per questo OCR: la cache condivisa
+  // col visualizzatore non si riempie di scansioni, e le texture di ogni
+  // pagina si rilasciano appena la pagina e' letta (utile soprattutto su
+  // Windows, dove restavano in memoria dopo l'OCR).
+  final ocrImages = PdfImageCache(maxBytes: 64 * 1024 * 1024);
+  final rasterizer = PdfRendererOcrRasterizer(imageCache: ocrImages);
   try {
     final source = await jobs.source(job);
     final editor = PdfEditor(PdfDocument.open(source));
@@ -61,8 +67,14 @@ Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
         if (job.automatic && !pdfPageLooksScanned(editor.document, i)) {
           return [];
         }
-        return editor.recognizeOcr(i, engine!,
-            pixelRatio: OcrRunnerEngine.pixelRatioFor(editor.document.page(i)));
+        try {
+          return await editor.recognizeOcr(i, engine!,
+              pixelRatio:
+                  OcrRunnerEngine.pixelRatioFor(editor.document.page(i)),
+              rasterizer: rasterizer);
+        } finally {
+          ocrImages.clear();
+        }
       },
       finish: (recognized) async {
         for (final entry in recognized.entries) {
@@ -91,5 +103,6 @@ Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
       await disposing;
     }
     manager.close();
+    ocrImages.dispose();
   }
 }

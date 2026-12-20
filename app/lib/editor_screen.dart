@@ -4734,7 +4734,13 @@ class _EditorScreenState extends State<EditorScreen>
     await _persistSession();
     // Never discard a completed job just because its tab was displayed. The
     // result stays recoverable until the replacement snapshot is saved.
-    if (mounted && tab.cachePath != null) await _ocr.acknowledgeResult(result);
+    // Se la scheda e' stata chiusa mentre si salvava la copia, il risultato
+    // e' stato consegnato e chiuso di proposito: va consumato lo stesso,
+    // altrimenti al prossimo avvio la scheda si riaprirebbe da sola.
+    final closedByUser = !_tabs.contains(tab);
+    if (mounted && (tab.cachePath != null || closedByUser)) {
+      await _ocr.acknowledgeResult(result);
+    }
   }
 
   Future<void> _runOcr() async {

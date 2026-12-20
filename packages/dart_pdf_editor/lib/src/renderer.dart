@@ -726,7 +726,8 @@ class PdfPageRenderer {
       bool annotations = true,
       Set<String> hiddenAnnotationSubtypes = const {},
       bool recorded = true,
-      int? rotation}) async {
+      int? rotation,
+      PdfImageCache? imageCache}) async {
     return renderImageWithPlan(
       page,
       plan: PdfPageRenderPlan(
@@ -737,6 +738,7 @@ class PdfPageRenderer {
       ),
       pixelRatio: pixelRatio,
       recorded: recorded,
+      imageCache: imageCache,
     );
   }
 
@@ -751,7 +753,11 @@ class PdfPageRenderer {
       {required PdfPageRenderPlan plan,
       double pixelRatio = 1,
       bool recorded = true,
-      double imageDecodeHeadroom = 2}) async {
+      double imageDecodeHeadroom = 2,
+      PdfImageCache? imageCache}) async {
+    // Chi rende fuori dal visualizzatore (l'OCR) puo' passare una cache sua,
+    // cosi' le immagini decodificate non riempiono quella condivisa.
+    final cacheForImages = imageCache ?? PdfImageCache.instance;
     // Strips is its own device axis (opt-in via [deviceMode], only the
     // benchmark/parity harnesses set it) - independent of the recorded/two-walk
     // choice, so it engages whenever selected regardless of [recorded].
@@ -776,7 +782,7 @@ class PdfPageRenderer {
             skipSubtypes: plan.hiddenAnnotationSubtypes);
       }
       final images = await decodeImages(cos, recorder.imageRequests,
-          cache: PdfImageCache.instance,
+          cache: cacheForImages,
           maxImagePixelRatio: pixelRatio,
           imageDecodeHeadroom: imageDecodeHeadroom);
       final uiRecorder = ui.PictureRecorder();
@@ -808,7 +814,7 @@ class PdfPageRenderer {
           skipSubtypes: plan.hiddenAnnotationSubtypes);
     }
     final images = await decodeImages(cos, collector.streams,
-        cache: PdfImageCache.instance,
+        cache: cacheForImages,
         maxImagePixelRatio: pixelRatio,
         imageDecodeHeadroom: imageDecodeHeadroom);
     final uiRecorder = ui.PictureRecorder();
