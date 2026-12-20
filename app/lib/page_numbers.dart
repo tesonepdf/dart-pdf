@@ -35,7 +35,12 @@ enum PageNumberFormat {
   pageOfPages('Pagina 1 di 5', 'Pagina {page} di {pages}'),
   pageWord('Pagina 1', 'Pagina {page}'),
   slash('1 / 5', '{page} / {pages}'),
-  plain('1', '{page}');
+  plain('1', '{page}'),
+
+  /// Numero Bates: prefisso, poi un numero progressivo con gli zeri davanti
+  /// (per esempio `CAUSA-000001`). Il testo vero si compone pagina per pagina
+  /// con [batesText]; il modello qui non si usa.
+  bates('Bates (per esempio CAUSA-000001)', '{page}');
 
   const PageNumberFormat(this.label, this.template);
 
@@ -50,6 +55,9 @@ class PageNumberOptions {
     this.format = PageNumberFormat.pageOfPages,
     this.size = 10,
     this.firstPage = 1,
+    this.batesPrefix = '',
+    this.batesStart = 1,
+    this.batesDigits = 6,
   });
 
   final PageNumberPosition position;
@@ -62,11 +70,34 @@ class PageNumberOptions {
   /// vero della pagina: partire dalla 3 lascia le prime due senza numero e la
   /// terza dice 3.
   final int firstPage;
+
+  /// Solo per il formato Bates: il testo davanti al numero.
+  final String batesPrefix;
+
+  /// Solo per il formato Bates: il numero scritto sulla prima pagina
+  /// numerata (le successive proseguono di uno in uno).
+  final int batesStart;
+
+  /// Solo per il formato Bates: quante cifre ha il numero (con gli zeri
+  /// davanti).
+  final int batesDigits;
+}
+
+/// Il testo Bates della pagina che sta [offset] pagine dopo la prima numerata:
+/// prefisso e numero progressivo con gli zeri davanti. Le graffe del prefisso
+/// si tolgono, perché il motore le legge come segnaposto.
+String batesText(PageNumberOptions options, int offset) {
+  final prefix = options.batesPrefix.replaceAll(RegExp(r'[{}]'), '');
+  final number = (options.batesStart + offset).toString();
+  return '$prefix${number.padLeft(options.batesDigits, '0')}';
 }
 
 /// Il testo di una fascia (a sinistra, al centro o a destra) per [options].
-PdfHeaderFooter pageNumberBand(PageNumberOptions options) {
-  final text = options.format.template;
+///
+/// [text] sostituisce il modello del formato: serve al Bates, dove il testo
+/// cambia a ogni pagina.
+PdfHeaderFooter pageNumberBand(PageNumberOptions options, {String? text}) {
+  text ??= options.format.template;
   return switch (options.position) {
     PageNumberPosition.bottomLeft ||
     PageNumberPosition.topLeft =>
@@ -86,11 +117,25 @@ PdfHeaderFooter pageNumberBand(PageNumberOptions options) {
 void applyPageNumbers(PdfEditor editor, PageNumberOptions options) {
   final count = editor.document.pageCount;
   if (count == 0 || options.firstPage > count) return;
+  final first = (options.firstPage - 1).clamp(0, count - 1);
+  if (options.format == PageNumberFormat.bates) {
+    // Il testo cambia a ogni pagina: si scrive una pagina alla volta.
+    for (var i = first; i < count; i++) {
+      final band = pageNumberBand(options, text: batesText(options, i - first));
+      editor.stampHeaderFooter(
+        header: options.position.isTop ? band : null,
+        footer: options.position.isTop ? null : band,
+        fromPage: i,
+        toPage: i,
+      );
+    }
+    return;
+  }
   final band = pageNumberBand(options);
   editor.stampHeaderFooter(
     header: options.position.isTop ? band : null,
     footer: options.position.isTop ? null : band,
-    fromPage: (options.firstPage - 1).clamp(0, count - 1),
+    fromPage: first,
   );
 }
 
@@ -101,7 +146,10 @@ Future<PageNumberOptions?> showPageNumbersDialog(BuildContext context,
   var position = PageNumberPosition.bottomCenter;
   var format = PageNumberFormat.pageOfPages;
   var size = 10.0;
+  var batesDigits = 6;
   final firstController = TextEditingController(text: '1');
+  final batesPrefixController = TextEditingController();
+  final batesStartController = TextEditingController(text: '1');
   return showPdfDialog<PageNumberOptions>(
     context: context,
     builder: (context) => StatefulBuilder(
@@ -116,6 +164,9 @@ Future<PageNumberOptions?> showPageNumbersDialog(BuildContext context,
               format: format,
               size: size,
               firstPage: firstPage(),
+              batesPrefix: batesPrefixController.text.trim(),
+              batesStart: int.tryParse(batesStartController.text.trim()) ?? 1,
+              batesDigits: batesDigits,
             ));
 
         return AlertDialog(
@@ -151,6 +202,42 @@ Future<PageNumberOptions?> showPageNumbersDialog(BuildContext context,
                     ],
                     onChanged: (f) => setState(() => format = f ?? format),
                   ),
+                  if (format == PageNumberFormat.bates) ...[
+                    const SizedBox(height: 12),
+                    TextField(
+                      key: const ValueKey('page-numbers-bates-prefix'),
+                      controller: batesPrefixController,
+                      decoration: const InputDecoration(
+                        labelText: 'Testo davanti al numero',
+                        helperText: 'Per esempio CAUSA-',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      key: const ValueKey('page-numbers-bates-start'),
+                      controller: batesStartController,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: const InputDecoration(
+                        labelText: 'Numero della prima pagina numerata',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text('Cifre del numero'),
+                    const SizedBox(height: 8),
+                    SegmentedButton<int>(
+                      key: const ValueKey('page-numbers-bates-digits'),
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(value: 4, label: Text('4')),
+                        ButtonSegment(value: 6, label: Text('6')),
+                        ButtonSegment(value: 8, label: Text('8')),
+                      ],
+                      selected: {batesDigits},
+                      onSelectionChanged: (s) =>
+                          setState(() => batesDigits = s.first),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   const Text('Grandezza'),
                   const SizedBox(height: 8),

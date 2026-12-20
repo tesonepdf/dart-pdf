@@ -7857,6 +7857,32 @@ class _EditorScreenState extends State<EditorScreen>
             : 'Le pagine hanno già questa misura');
       }
 
+      // Tutte le pagine alla misura della pagina che si sta guardando, com'e'
+      // mostrata (stesso adattamento del ridimensionamento, senza finestra).
+      Future<void> sameSize() async {
+        final count = session.document.pageCount;
+        if (count < 2) {
+          _toast('Serve un documento con più pagine');
+          return;
+        }
+        final current =
+            (tab.viewer?.currentPage ?? 0).clamp(0, count - 1).toInt();
+        final page = session.pageAt(current);
+        final box = page.cropBox;
+        final turned = page.rotation % 180 != 0;
+        final changed = session.resizePages(
+          [
+            for (var i = 0; i < count; i++)
+              if (i != current) i,
+          ],
+          turned ? box.height : box.width,
+          turned ? box.width : box.height,
+        );
+        _toast(changed
+            ? 'Pagine portate alla misura della pagina ${current + 1}'
+            : 'Le pagine hanno già la stessa misura');
+      }
+
       add(
         AppCommand(
           id: 'menu-resize-page',
@@ -7877,6 +7903,25 @@ class _EditorScreenState extends State<EditorScreen>
           source: l.paletteSourceMenu,
           searchTerms: const ['misura', 'carta', 'A4', 'formato', 'adatta'],
           run: () => unawaited(resize(all: true)),
+        ),
+        'pages',
+        section: 'Ritoccare le pagine',
+      );
+      add(
+        AppCommand(
+          id: 'menu-same-size-pages',
+          label: 'Tutte le pagine della stessa misura',
+          icon: Icons.aspect_ratio,
+          source: l.paletteSourceMenu,
+          searchTerms: const [
+            'misura',
+            'uguali',
+            'stessa',
+            'formato',
+            'uniforma',
+            'carta',
+          ],
+          run: () => unawaited(sameSize()),
         ),
         'pages',
         section: 'Ritoccare le pagine',

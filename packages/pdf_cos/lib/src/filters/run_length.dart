@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../exceptions.dart';
 import '../objects.dart';
 import 'filters.dart';
 
@@ -28,6 +29,10 @@ class RunLengthFilter extends CosFilter {
         if (i >= len) break;
         totalLen += 257 - length;
         i++;
+      }
+      if (totalLen > cosMaxDecodedStreamBytes) {
+        throw CosParseException(
+            'RunLengthDecode output is larger than the allowed size');
       }
     }
     // Pass 2: write directly into exact-sized output buffer.

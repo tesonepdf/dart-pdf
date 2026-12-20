@@ -202,4 +202,19 @@ void main() {
     expect(
         () => decodeStream(stream), throwsA(isA<UnsupportedFilterException>()));
   });
+  test('RunLengthDecode that would pass the size cap throws before allocating',
+      () {
+    // Each pair (129, 0) repeats one byte 128 times: 4194305 pairs are 512 MiB
+    // plus 128 bytes, just over the cap of a single filter stage.
+    const pairs = 4194305;
+    final bomb = Uint8List(pairs * 2);
+    for (var i = 0; i < pairs; i++) {
+      bomb[i * 2] = 129;
+    }
+    final stream = CosStream(
+      CosDictionary({'Filter': const CosName('RunLengthDecode')}),
+      bomb,
+    );
+    expect(() => decodeStream(stream), throwsA(isA<CosParseException>()));
+  });
 }

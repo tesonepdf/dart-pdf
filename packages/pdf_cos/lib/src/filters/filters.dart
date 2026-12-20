@@ -20,6 +20,12 @@ export 'predictor.dart';
 export 'run_length.dart';
 export 'zlib_inflate.dart';
 
+/// Most bytes a single filter stage may produce (512 MiB). A stream that
+/// decodes to more is a decompression bomb, not a picture or a page: the
+/// stage throws [CosParseException] instead of filling the memory of the
+/// device. A real page image is far below this.
+const int cosMaxDecodedStreamBytes = 1 << 29;
+
 /// Decodes one stage of a stream's /Filter chain.
 abstract class CosFilter {
   const CosFilter();
@@ -86,6 +92,7 @@ Uint8List decodeStream(CosStream stream,
     }
     final t0 = PdfPerf.begin();
     final data = filter.decode(stream.rawBytes, p);
+    _checkDecodedSize(name, data.length);
     if (PdfPerf.enabled) _recordFilterDecode(name, t0, data.length);
     PdfPerf.add(PdfPerfCount.streamsDecoded);
     return data;
@@ -123,10 +130,19 @@ Uint8List decodeStream(CosStream stream,
     if (filter == null) throw UnsupportedFilterException(names[i]);
     final t0 = PdfPerf.begin();
     data = filter.decode(data, i < params.length ? params[i] : null);
+    _checkDecodedSize(names[i], data.length);
     if (PdfPerf.enabled) _recordFilterDecode(names[i], t0, data.length);
   }
   if (names.isNotEmpty) PdfPerf.add(PdfPerfCount.streamsDecoded);
   return data;
+}
+
+/// Stops a chain whose stage produced more than [cosMaxDecodedStreamBytes], so
+/// the next stage (a second Flate inside the first, say) never starts on it.
+void _checkDecodedSize(String name, int length) {
+  if (length > cosMaxDecodedStreamBytes) {
+    throw CosParseException('$name output is larger than the allowed size');
+  }
 }
 
 /// Attributes one filter stage's time + decoded bytes; only called while

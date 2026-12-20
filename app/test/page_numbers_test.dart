@@ -76,6 +76,43 @@ void main() {
       applyPageNumbers(editor, const PageNumberOptions(firstPage: 9));
       expect(editor.hasChanges, isFalse);
     });
+
+    test('Bates: prefisso e numero con gli zeri, una pagina dopo l\'altra', () {
+      final editor = PdfEditor(two());
+      applyPageNumbers(
+          editor,
+          const PageNumberOptions(
+              format: PageNumberFormat.bates,
+              batesPrefix: 'CAUSA-',
+              batesStart: 7,
+              batesDigits: 6));
+      expect(text(editor, 0), contains('CAUSA-000007'));
+      expect(text(editor, 1), contains('CAUSA-000008'));
+    });
+
+    test('Bates: partendo dalla pagina 2 la prima resta senza numero', () {
+      final editor = PdfEditor(two());
+      applyPageNumbers(
+          editor,
+          const PageNumberOptions(
+              format: PageNumberFormat.bates,
+              batesPrefix: 'X',
+              batesDigits: 4,
+              firstPage: 2));
+      expect(text(editor, 0), isNot(contains('X0001')));
+      expect(text(editor, 1), contains('X0001'));
+    });
+
+    test('Bates: le graffe del prefisso non diventano segnaposto', () {
+      expect(
+          batesText(
+              const PageNumberOptions(
+                  format: PageNumberFormat.bates,
+                  batesPrefix: 'A{page}-',
+                  batesDigits: 3),
+              4),
+          'Apage-005');
+    });
   });
 
   group('finestra', () {

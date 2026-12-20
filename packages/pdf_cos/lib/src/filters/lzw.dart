@@ -76,6 +76,10 @@ class LzwFilter extends CosFilter {
         final seqLen = lengths[code];
         final needed = outLen + seqLen;
         if (needed > out.length) {
+          if (needed > cosMaxDecodedStreamBytes) {
+            throw CosParseException(
+                'LZWDecode output is larger than the allowed size');
+          }
           var newCap = out.length << 1;
           while (newCap < needed) {
             newCap <<= 1;
@@ -116,6 +120,10 @@ class LzwFilter extends CosFilter {
 
         final needed = outLen + seqLen;
         if (needed > out.length) {
+          if (needed > cosMaxDecodedStreamBytes) {
+            throw CosParseException(
+                'LZWDecode output is larger than the allowed size');
+          }
           var newCap = out.length << 1;
           while (newCap < needed) {
             newCap <<= 1;
