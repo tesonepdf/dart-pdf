@@ -1011,6 +1011,50 @@ class _EditingPageOverlayState extends State<EditingPageOverlay>
   /// sample preserves the freehand prefix when Shift is pressed mid-stroke.
   int? _inkShiftAnchorIndex;
 
+  // Hold to straighten: with [PdfEditingPreferences.inkHoldShape] on, keeping
+  // the pointer still for a moment at the end of a freehand stroke turns it
+  // into a straight line, an ellipse or a rectangle (when it is close enough
+  // to one). A line keeps following the pointer's end; the other shapes stay.
+  Timer? _inkHoldTimer;
+  Offset? _inkHoldAnchor;
+
+  /// Null while the stroke is freehand; 'line' or 'shape' once straightened.
+  String? _inkSnapKind;
+
+  void _armInkHold(Offset local) {
+    if (!_controller.preferences.inkHoldShape ||
+        _inkShiftAnchorIndex != null ||
+        HardwareKeyboard.instance.isShiftPressed) {
+      _inkHoldTimer?.cancel();
+      return;
+    }
+    final anchor = _inkHoldAnchor;
+    if (anchor != null && (local - anchor).distance < 4) return;
+    _inkHoldAnchor = local;
+    _inkHoldTimer?.cancel();
+    _inkHoldTimer = Timer(const Duration(milliseconds: 600), _snapActiveStroke);
+  }
+
+  void _snapActiveStroke() {
+    final stroke = _activeStroke;
+    if (!mounted || stroke == null || _inkSnapKind != null) return;
+    final shape = pdfSnapInkShape(stroke);
+    if (shape == null) return;
+    final pressures = _activeStrokePressures;
+    stroke
+      ..clear()
+      ..addAll(shape.points);
+    if (pressures != null && pressures.isNotEmpty) {
+      final mean = pressures.reduce((a, b) => a + b) / pressures.length;
+      pressures
+        ..clear()
+        ..addAll(List<double>.filled(shape.points.length, mean));
+    }
+    _inkSnapKind = shape.line ? 'line' : 'shape';
+    HapticFeedback.selectionClick();
+    _bumpActiveStroke();
+  }
+
   /// Repaint signal for the in-progress stroke. Appending a point during a
   /// pencil/mouse stroke bumps this instead of calling setState, so the
   /// dedicated active-stroke layer (its own RepaintBoundary) re-rasterizes
@@ -1089,6 +1133,16 @@ class _EditingPageOverlayState extends State<EditingPageOverlay>
   void _extendActiveStroke(Offset localPosition) {
     _penCursor = localPosition;
     _bumpCursor();
+    if (_inkSnapKind != null) {
+      // straightened: a line's end keeps following the pointer, any other
+      // shape stays as it was snapped
+      if (_inkSnapKind == 'line') {
+        _activeStroke![_activeStroke!.length - 1] =
+            _geometry.toPagePoint(localPosition);
+        _bumpActiveStroke();
+      }
+      return;
+    }
     final page = _geometry.toPagePoint(localPosition);
     final pressures = _activeStrokePressures;
     final pressure = _pointerPressure ?? pressures?.last;
@@ -1112,6 +1166,7 @@ class _EditingPageOverlayState extends State<EditingPageOverlay>
       if (pressures != null) pressures.add(pressure ?? pressures.last);
     }
     _bumpActiveStroke();
+    _armInkHold(localPosition);
   }
 
   void _bufferInkStroke(List<(double, double)> stroke, List<double>? pressures,
@@ -2475,6 +2530,9 @@ class _EditingPageOverlayState extends State<EditingPageOverlay>
         _bumpCursor();
         _activeStroke = [_geometry.toPagePoint(event.localPosition)];
         _inkShiftAnchorIndex = null;
+      _inkSnapKind = null;
+      _inkHoldAnchor = null;
+      _inkHoldTimer?.cancel();
         _activeStrokePressures = pressure == null ? null : [pressure];
         _bumpActiveStroke();
       }
@@ -2584,6 +2642,9 @@ class _EditingPageOverlayState extends State<EditingPageOverlay>
       _activeStroke = null;
       _activeStrokePressures = null;
       _inkShiftAnchorIndex = null;
+      _inkSnapKind = null;
+      _inkHoldAnchor = null;
+      _inkHoldTimer?.cancel();
       _penCursor = null;
       _resetErase();
       _panErasing = false;
@@ -2672,6 +2733,9 @@ class _EditingPageOverlayState extends State<EditingPageOverlay>
       _activeStroke = null;
       _activeStrokePressures = null;
       _inkShiftAnchorIndex = null;
+      _inkSnapKind = null;
+      _inkHoldAnchor = null;
+      _inkHoldTimer?.cancel();
       // The raw path only drives touch and stylus. A finger never hovers,
       // so nothing else would ever take the pen dot down - it would sit
       // where the stroke ended. A hovering stylus re-places it on its next
@@ -3788,6 +3852,7 @@ class _EditingPageOverlayState extends State<EditingPageOverlay>
   void dispose() {
     _hoverTimer?.cancel();
     _formNudgeTimer?.cancel();
+    _inkHoldTimer?.cancel();
     _polyLastTapTimer?.cancel();
     _selectTapTimer?.cancel();
     _lineCursorEntry?.remove();
@@ -6219,6 +6284,9 @@ class _EditingPageOverlayState extends State<EditingPageOverlay>
         _bumpCursor();
         _activeStroke = [_geometry.toPagePoint(position)];
         _inkShiftAnchorIndex = null;
+      _inkSnapKind = null;
+      _inkHoldAnchor = null;
+      _inkHoldTimer?.cancel();
         // the first event decides: a pressure device varies the whole
         // stroke, anything else stays uniform
         _activeStrokePressures = pressure == null ? null : [pressure];
@@ -6830,6 +6898,9 @@ class _EditingPageOverlayState extends State<EditingPageOverlay>
       _activeStroke = null;
       _activeStrokePressures = null;
       _inkShiftAnchorIndex = null;
+      _inkSnapKind = null;
+      _inkHoldAnchor = null;
+      _inkHoldTimer?.cancel();
       _dragStart = null;
       _dragCurrent = null;
       _moveStart = null;
@@ -12810,4 +12881,140 @@ class _AreaFramePainter extends CustomPainter {
   @override
   bool shouldRepaint(_AreaFramePainter old) =>
       old.rect != rect || old.color != color || old.scaling != scaling;
+}
+
+
+/// The shape a freehand ink [stroke] (page-space points) is closest to when
+/// it is close enough to one: a straight line, an ellipse or an axis-aligned
+/// rectangle. Null when the stroke is none of them, so a pause in handwriting
+/// stays untouched. A rectangle repeats each corner so the stroke smoothing
+/// keeps it sharp.
+({List<(double, double)> points, bool line})? pdfSnapInkShape(
+    List<(double, double)> stroke) {
+  final n = stroke.length;
+  if (n < 10) return null;
+  var minX = stroke.first.$1, maxX = minX;
+  var minY = stroke.first.$2, maxY = minY;
+  var pathLen = 0.0;
+  var area2 = 0.0;
+  for (var i = 0; i < n; i++) {
+    final p = stroke[i];
+    minX = math.min(minX, p.$1);
+    maxX = math.max(maxX, p.$1);
+    minY = math.min(minY, p.$2);
+    maxY = math.max(maxY, p.$2);
+    final q = stroke[(i + 1) % n];
+    area2 += p.$1 * q.$2 - q.$1 * p.$2;
+    if (i > 0) {
+      final o = stroke[i - 1];
+      pathLen += math.sqrt(math.pow(p.$1 - o.$1, 2) + math.pow(p.$2 - o.$2, 2));
+    }
+  }
+  final w = maxX - minX;
+  final h = maxY - minY;
+  final diag = math.sqrt(w * w + h * h);
+  if (diag < 12 || pathLen <= 0) return null;
+  final s = stroke.first;
+  final e = stroke.last;
+  final chord = math.sqrt(math.pow(e.$1 - s.$1, 2) + math.pow(e.$2 - s.$2, 2));
+
+  // straight line: every sample within 5% of the chord from it, and a path
+  // that is not much longer than the chord
+  if (chord > 0.5 * diag && pathLen <= 1.25 * chord) {
+    final dx = e.$1 - s.$1;
+    final dy = e.$2 - s.$2;
+    var worst = 0.0;
+    for (final p in stroke) {
+      final dev = ((p.$1 - s.$1) * dy - (p.$2 - s.$2) * dx).abs() / chord;
+      worst = math.max(worst, dev);
+    }
+    if (worst <= 0.05 * chord) return (points: [s, e], line: true);
+    return null;
+  }
+
+  // closed loop: the end comes back near the start
+  final longest = math.max(w, h);
+  if (chord > 0.3 * longest || math.min(w, h) < 0.15 * longest) return null;
+  final cx = (minX + maxX) / 2;
+  final cy = (minY + maxY) / 2;
+  final a = w / 2;
+  final b = h / 2;
+  final counterClockwise = area2 >= 0;
+
+  var meanR = 0.0;
+  var worstR = 0.0;
+  for (final p in stroke) {
+    final r = math.sqrt(
+        math.pow((p.$1 - cx) / a, 2) + math.pow((p.$2 - cy) / b, 2));
+    final dev = (r - 1).abs();
+    meanR += dev;
+    worstR = math.max(worstR, dev);
+  }
+  meanR /= n;
+  if (meanR <= 0.12 && worstR <= 0.3) {
+    final t0 = math.atan2((s.$2 - cy) / b, (s.$1 - cx) / a);
+    final dir = counterClockwise ? 1.0 : -1.0;
+    const steps = 48;
+    return (
+      points: [
+        for (var k = 0; k <= steps; k++)
+          (
+            cx + a * math.cos(t0 + dir * 2 * math.pi * k / steps),
+            cy + b * math.sin(t0 + dir * 2 * math.pi * k / steps),
+          ),
+      ],
+      line: false,
+    );
+  }
+
+  // rectangle: samples hug the four sides and every side is visited
+  final minSide = math.min(w, h);
+  var meanD = 0.0;
+  var worstD = 0.0;
+  final near = List<int>.filled(4, 0);
+  for (final p in stroke) {
+    final d = [
+      (p.$1 - minX).abs(),
+      (maxX - p.$1).abs(),
+      (p.$2 - minY).abs(),
+      (maxY - p.$2).abs(),
+    ];
+    var best = 0;
+    for (var i = 1; i < 4; i++) {
+      if (d[i] < d[best]) best = i;
+    }
+    meanD += d[best];
+    worstD = math.max(worstD, d[best]);
+    if (d[best] <= 0.12 * minSide) near[best]++;
+  }
+  meanD /= n;
+  if (meanD <= 0.05 * minSide &&
+      worstD <= 0.15 * minSide &&
+      near.every((c) => c >= n * 0.08)) {
+    var corners = <(double, double)>[
+      (minX, minY),
+      (maxX, minY),
+      (maxX, maxY),
+      (minX, maxY),
+    ];
+    if (!counterClockwise) corners = corners.reversed.toList();
+    var first = 0;
+    var bestDist = double.infinity;
+    for (var i = 0; i < 4; i++) {
+      final dist = math.pow(corners[i].$1 - s.$1, 2) +
+          math.pow(corners[i].$2 - s.$2, 2);
+      if (dist < bestDist) {
+        bestDist = dist.toDouble();
+        first = i;
+      }
+    }
+    final ring = [for (var i = 0; i < 4; i++) corners[(first + i) % 4]];
+    return (
+      points: [
+        for (final c in [...ring, ring.first]) ...[c, c],
+      ],
+      line: false,
+    );
+  }
+  return null;
 }

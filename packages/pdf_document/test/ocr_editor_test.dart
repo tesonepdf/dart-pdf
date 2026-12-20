@@ -55,4 +55,49 @@ void main() {
       expect(run.place, place);
     });
   }
+  group('alignOcrLines', () {
+    test('words on one line share the line\'s height', () {
+      final out = alignOcrLines(const [
+        PdfOcrSpan(text: 'Italia', bounds: PdfRect(0, 100, 60, 130)),
+        PdfOcrSpan(text: 'ago', bounds: PdfRect(70, 100, 110, 122)),
+        PdfOcrSpan(text: 'Roma', bounds: PdfRect(120, 98, 180, 130)),
+      ]);
+      expect(out.map((s) => s.bounds.bottom).toSet().length, 1);
+      expect(out.map((s) => s.bounds.top).toSet().length, 1);
+      // nothing moves along the reading direction
+      expect(out[1].bounds.left, 70);
+      expect(out[1].bounds.right, 110);
+    });
+
+    test('a dot keeps its own box', () {
+      final out = alignOcrLines(const [
+        PdfOcrSpan(text: 'Fine', bounds: PdfRect(0, 100, 60, 130)),
+        PdfOcrSpan(text: '.', bounds: PdfRect(62, 100, 66, 106)),
+        PdfOcrSpan(text: 'Dopo', bounds: PdfRect(70, 100, 130, 130)),
+      ]);
+      expect(out[1].bounds, const PdfRect(62, 100, 66, 106));
+    });
+
+    test('different lines stay apart', () {
+      const spans = [
+        PdfOcrSpan(text: 'Upper', bounds: PdfRect(0, 200, 60, 230)),
+        PdfOcrSpan(text: 'Lower', bounds: PdfRect(0, 100, 60, 125)),
+      ];
+      final out = alignOcrLines(spans);
+      expect(out[0].bounds, spans[0].bounds);
+      expect(out[1].bounds, spans[1].bounds);
+    });
+
+    test('on a quarter-turned page the line extent is user-space x', () {
+      final out = alignOcrLines(const [
+        PdfOcrSpan(text: 'Italia', bounds: PdfRect(100, 0, 130, 60)),
+        PdfOcrSpan(text: 'ago', bounds: PdfRect(100, 70, 122, 110)),
+        PdfOcrSpan(text: 'Roma', bounds: PdfRect(98, 120, 130, 180)),
+      ], quarterTurn: true);
+      expect(out.map((s) => s.bounds.left).toSet().length, 1);
+      expect(out.map((s) => s.bounds.right).toSet().length, 1);
+      expect(out[1].bounds.bottom, 70);
+      expect(out[1].bounds.top, 110);
+    });
+  });
 }

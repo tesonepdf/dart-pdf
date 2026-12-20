@@ -2045,6 +2045,86 @@ class _PdfThumbnailViewState extends State<PdfThumbnailView>
   Offset? _dragPointer;
   int? _dragFrom;
 
+  // Rectangle selection: with the mouse, a drag that starts on empty space
+  // (a gap or the area under the last row) draws a rectangle and selects
+  // every page it touches; Ctrl/Cmd/Shift adds to the current selection.
+  final GlobalKey _marqueeKey = GlobalKey();
+
+  /// Where the rectangle started, in the scrolled content's coordinates, so
+  /// it stays on the same spot when the grid scrolls. Null with no drag.
+  Offset? _marqueeAnchor;
+
+  /// The pointer now, in the coordinates of the area under [_marqueeKey].
+  Offset? _marqueeNow;
+  bool _marqueeMoved = false;
+  Set<int> _marqueeBase = const {};
+
+  double get _marqueeScroll => _scroll.hasClients ? _scroll.offset : 0.0;
+
+  RenderBox? get _marqueeArea {
+    final box = _marqueeKey.currentContext?.findRenderObject();
+    return box is RenderBox && box.attached && box.hasSize ? box : null;
+  }
+
+  Rect? _cellRect(int index, RenderBox area) {
+    final box = _tileKeys[index]?.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero, ancestor: area) & box.size;
+  }
+
+  void _marqueeDown(PointerDownEvent event) {
+    if (event.kind != PointerDeviceKind.mouse ||
+        event.buttons != kPrimaryMouseButton) {
+      return;
+    }
+    final area = _marqueeArea;
+    if (area == null) return;
+    final count = widget.controller.document.pageCount;
+    for (var i = 0; i < count; i++) {
+      final rect = _cellRect(i, area);
+      if (rect != null && rect.contains(event.localPosition)) return;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    final additive = keyboard.isControlPressed ||
+        keyboard.isMetaPressed ||
+        keyboard.isShiftPressed;
+    _marqueeAnchor = event.localPosition + Offset(0, _marqueeScroll);
+    _marqueeNow = event.localPosition;
+    _marqueeMoved = false;
+    _marqueeBase =
+        additive ? widget.controller.selectedPages.toSet() : <int>{};
+  }
+
+  void _marqueeMove(PointerMoveEvent event) {
+    final anchor = _marqueeAnchor;
+    final area = _marqueeArea;
+    if (anchor == null || area == null) return;
+    final rect = Rect.fromPoints(
+        anchor - Offset(0, _marqueeScroll), event.localPosition);
+    if (!_marqueeMoved && rect.longestSide < kTouchSlop) return;
+    final hit = <int>{..._marqueeBase};
+    final count = widget.controller.document.pageCount;
+    for (var i = 0; i < count; i++) {
+      final cell = _cellRect(i, area);
+      if (cell != null && cell.overlaps(rect)) hit.add(i);
+    }
+    setState(() {
+      _marqueeMoved = true;
+      _marqueeNow = event.localPosition;
+    });
+    widget.controller.selectPages(hit);
+  }
+
+  void _marqueeEnd([PointerEvent? event]) {
+    if (_marqueeAnchor == null) return;
+    final moved = _marqueeMoved;
+    _marqueeAnchor = null;
+    _marqueeNow = null;
+    _marqueeMoved = false;
+    _marqueeBase = const {};
+    if (moved && mounted) setState(() {});
+  }
+
   /// Slides every cell from where it was to where a reorder drop put it.
   late final AnimationController _reorderSlide = AnimationController(
     vsync: this,
@@ -2692,7 +2772,14 @@ class _PdfThumbnailViewState extends State<PdfThumbnailView>
                       Expanded(
                         child: Stack(children: [
                           Positioned.fill(
-                            child: _reorderTarget(ScrollConfiguration(
+                            child: _reorderTarget(Listener(
+                              key: _marqueeKey,
+                              behavior: HitTestBehavior.translucent,
+                              onPointerDown: _marqueeDown,
+                              onPointerMove: _marqueeMove,
+                              onPointerUp: _marqueeEnd,
+                              onPointerCancel: _marqueeEnd,
+                              child: ScrollConfiguration(
                               // replaced by the viewer-style bar below
                               behavior: ScrollConfiguration.of(context)
                                   .copyWith(scrollbars: false),
@@ -2789,7 +2876,7 @@ class _PdfThumbnailViewState extends State<PdfThumbnailView>
                                   ],
                                 ),
                               ),
-                            )),
+                            ))),
                           ),
                           Positioned(
                             top: 0,
@@ -2801,6 +2888,24 @@ class _PdfThumbnailViewState extends State<PdfThumbnailView>
                                   'pdf-thumbnail-view-scrollbar-thumb'),
                             ),
                           ),
+                          if (_marqueeMoved &&
+                              _marqueeAnchor != null &&
+                              _marqueeNow != null)
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: CustomPaint(
+                                  key: const ValueKey(
+                                      'pdf-thumbnail-view-marquee'),
+                                  painter: _MarqueePainter(
+                                    Rect.fromPoints(
+                                        _marqueeAnchor! -
+                                            Offset(0, _marqueeScroll),
+                                        _marqueeNow!),
+                                    Theme.of(context).colorScheme.primary,
+                                  ),
+                                ),
+                              ),
+                            ),
                           // the grid reads as the drop target while a file
                           // drag hovers it
                           if (dropIndex != null)
@@ -4770,4 +4875,29 @@ class _ViewportPainter extends CustomPainter {
   @override
   bool shouldRepaint(_ViewportPainter old) =>
       old.region != region || old.color != color;
+}
+
+/// The rectangle a mouse drag over the thumbnail grid selects with: a
+/// translucent fill and a thin outline in the theme's primary colour.
+class _MarqueePainter extends CustomPainter {
+  const _MarqueePainter(this.rect, this.color);
+
+  final Rect rect;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(rect, Paint()..color = color.withValues(alpha: 0.14));
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_MarqueePainter old) =>
+      old.rect != rect || old.color != color;
 }

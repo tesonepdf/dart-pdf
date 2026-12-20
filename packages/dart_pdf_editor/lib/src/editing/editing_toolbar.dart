@@ -2009,6 +2009,17 @@ class _PdfEditingToolbarState extends State<PdfEditingToolbar> {
     return [
       if (tool == PdfEditTool.ink || tool == PdfEditTool.highlight)
         _guideLinesButton(context),
+      if (tool == PdfEditTool.ink || tool == PdfEditTool.highlight)
+        IconButton(
+          key: const ValueKey('pdf-ink-hold-shape'),
+          icon: const Icon(Icons.crop_square),
+          tooltip: Localizations.localeOf(context).languageCode == 'it'
+              ? 'Forme: tieni fermo a fine tratto'
+              : 'Shapes: hold still at the end of a stroke',
+          isSelected: controller.preferences.inkHoldShape,
+          onPressed: () => controller.preferences.inkHoldShape =
+              !controller.preferences.inkHoldShape,
+        ),
       if ((tool == PdfEditTool.ink ||
               tool == PdfEditTool.highlight ||
               tool == PdfEditTool.eraser) &&

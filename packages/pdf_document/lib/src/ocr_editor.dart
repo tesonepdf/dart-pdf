@@ -77,11 +77,13 @@ extension PdfOcrEditing on PdfEditor {
           span,
     ];
     if (accepted.isEmpty) return 0;
+    final rotation = page.rotation;
+    final lined = alignOcrLines(accepted,
+        quarterTurn: rotation == 90 || rotation == 270);
 
     final fontName = _ensureOcrFont(page, font);
-    final rotation = page.rotation;
     final writer = ContentWriter()..save();
-    for (final span in accepted) {
+    for (final span in lined) {
       final box = span.bounds;
       // The box's extent across and along the visual reading direction:
       // on a quarter-turned page a word's on-screen width is user-space y.
@@ -124,7 +126,7 @@ extension PdfOcrEditing on PdfEditor {
     }
     writer.restore();
     _appendContent(pageIndex, page, writer.takeBytes());
-    return accepted.length;
+    return lined.length;
   }
 
   /// Ensures the page's /Font resources carry a WinAnsi base-14 [font] with
@@ -178,4 +180,82 @@ extension PdfOcrEditing on PdfEditor {
     _updater.markChanged(page.dict);
     return name;
   }
+}
+
+/// Gives the words of one line the same extent across the reading direction.
+///
+/// An engine boxes each word tightly, so "ago" (no ascender) comes out shorter
+/// than "Italia" next to it, and the run sized from that box makes the
+/// selection and the search highlight step up and down along the line. Words
+/// whose boxes sit on the same line (their centres within half a line height
+/// of each other) take the line's median bottom and top; a word whose own
+/// height is far from the line's (a dot, a dash, a stray big glyph) keeps its
+/// box. Along the reading direction nothing moves. On a quarter-turned page
+/// the extent across the reading direction is user-space x.
+List<PdfOcrSpan> alignOcrLines(List<PdfOcrSpan> spans,
+    {bool quarterTurn = false}) {
+  if (spans.length < 2) return spans;
+  double lo(PdfRect r) => quarterTurn ? r.left : r.bottom;
+  double hi(PdfRect r) => quarterTurn ? r.right : r.top;
+  final order = [for (var i = 0; i < spans.length; i++) i]..sort((a, b) {
+      final ca = (lo(spans[a].bounds) + hi(spans[a].bounds)) / 2;
+      final cb = (lo(spans[b].bounds) + hi(spans[b].bounds)) / 2;
+      return ca.compareTo(cb);
+    });
+  double median(List<double> values) {
+    final sorted = [...values]..sort();
+    final mid = sorted.length ~/ 2;
+    return sorted.length.isOdd
+        ? sorted[mid]
+        : (sorted[mid - 1] + sorted[mid]) / 2;
+  }
+
+  final result = [...spans];
+  var line = <int>[];
+  double lineCentre = 0;
+  double lineHeight = 0;
+
+  void flush() {
+    if (line.length >= 2) {
+      final low = median([for (final i in line) lo(spans[i].bounds)]);
+      final high = median([for (final i in line) hi(spans[i].bounds)]);
+      final height = high - low;
+      if (height > 0) {
+        for (final i in line) {
+          final box = spans[i].bounds;
+          final own = hi(box) - lo(box);
+          // a dot, a dash or a stray huge glyph keeps its own box
+          if (own < height * 0.45 || own > height * 1.6) continue;
+          final aligned = quarterTurn
+              ? PdfRect(low, box.bottom, high, box.top)
+              : PdfRect(box.left, low, box.right, high);
+          result[i] = PdfOcrSpan(
+            text: spans[i].text,
+            bounds: aligned,
+            confidence: spans[i].confidence,
+          );
+        }
+      }
+    }
+    line = <int>[];
+  }
+
+  for (final i in order) {
+    final box = spans[i].bounds;
+    final centre = (lo(box) + hi(box)) / 2;
+    final height = hi(box) - lo(box);
+    if (line.isNotEmpty &&
+        (centre - lineCentre).abs() <= 0.5 * math.max(lineHeight, height)) {
+      line.add(i);
+      lineCentre = (lineCentre * (line.length - 1) + centre) / line.length;
+      lineHeight = math.max(lineHeight, height);
+    } else {
+      flush();
+      line.add(i);
+      lineCentre = centre;
+      lineHeight = height;
+    }
+  }
+  flush();
+  return result;
 }

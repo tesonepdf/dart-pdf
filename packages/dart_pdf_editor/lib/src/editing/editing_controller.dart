@@ -6076,6 +6076,27 @@ class PdfEditingController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Replaces the page selection with [pages] (indices outside the document
+  /// are dropped) - the rectangle selection of the thumbnail grid. The
+  /// anchor moves to the lowest page so a following shift-click extends from
+  /// the rectangle. Notifies only when the selection actually changes.
+  void selectPages(Iterable<int> pages) {
+    final next = {
+      for (final page in pages)
+        if (page >= 0 && page < _document.pageCount) page,
+    };
+    if (next.length == _selectedPages.length &&
+        next.every(_selectedPages.contains)) {
+      return;
+    }
+    _selectedPages
+      ..clear()
+      ..addAll(next);
+    _pageSelectionAnchor =
+        next.isEmpty ? null : next.reduce((a, b) => a < b ? a : b);
+    notifyListeners();
+  }
+
   /// Clears the page selection.
   void clearPageSelection() {
     if (_selectedPages.isEmpty) return;

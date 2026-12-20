@@ -174,6 +174,7 @@ class PdfEditingPreferences extends ChangeNotifier
   double _cornerRadius = 0;
   double _eraserRadius = 14;
   bool _eraserWholeStroke = false;
+  bool _inkHoldShape = false;
   bool _showVerticalCursorGuide = false;
   bool _showHorizontalCursorGuide = false;
   bool _smartAlignmentGuides = true;
@@ -331,6 +332,8 @@ class PdfEditingPreferences extends ChangeNotifier
           store.getDouble('${_prefix}eraserRadius') ?? _eraserRadius;
       _eraserWholeStroke =
           store.getBool('${_prefix}eraserWholeStroke') ?? _eraserWholeStroke;
+      _inkHoldShape =
+          store.getBool('${_prefix}inkHoldShape') ?? _inkHoldShape;
       _showVerticalCursorGuide =
           store.getBool('${_prefix}showVerticalCursorGuide') ??
               _showVerticalCursorGuide;
@@ -1140,6 +1143,18 @@ class PdfEditingPreferences extends ChangeNotifier
     _eraserRadius = value;
     _write((s) => s.setDouble('${_prefix}eraserRadius', value));
     _recordScoped('eraserRadius', value);
+    notifyListeners();
+  }
+
+  /// Penna: true raddrizza il tratto a mano libera in una linea, un'ellisse o
+  /// un rettangolo quando si tiene fermo il dito o la penna a fine tratto.
+  /// Spento di default: il tratto resta com'e' finche' non lo si accende.
+  bool get inkHoldShape => _inkHoldShape;
+
+  set inkHoldShape(bool value) {
+    if (value == _inkHoldShape) return;
+    _inkHoldShape = value;
+    _write((s) => s.setBool('${_prefix}inkHoldShape', value));
     notifyListeners();
   }
 
