@@ -1212,12 +1212,15 @@ class _EditorScreenState extends State<EditorScreen>
             version: identity)) {
           return;
         }
-        await _updateInstaller.prefetch(
+        final ready = await _updateInstaller.prefetch(
           url: url,
           assetName: name,
           expectedSize: _updates.downloadAssetSize,
           version: identity,
         );
+        // Niente da scaricare su questa piattaforma o con questi dati: non
+        // si annuncia un aggiornamento "pronto" che non c'e'.
+        if (!ready) return;
         AppLog.instance.ok('Aggiornamenti',
             'Aggiornamento ${release.displayVersion} scaricato in background');
         if (!mounted) return;

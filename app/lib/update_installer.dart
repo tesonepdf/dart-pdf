@@ -108,7 +108,12 @@ class UpdateInstaller {
   /// Scarica da solo l'aggiornamento completo, senza installarlo, e lo tiene
   /// sul telefono. Se si interrompe (si cambia app, cade la rete) riprende da
   /// dove era arrivato. Alla fine sale [readyChanges].
-  Future<void> prefetch({
+  ///
+  /// Dice se l'aggiornamento completo e' sul telefono (gia' c'era, o appena
+  /// scaricato). `false` se non c'era nulla da scaricare su questa
+  /// piattaforma o con questi dati: chi la chiama non deve annunciare che e'
+  /// pronto.
+  Future<bool> prefetch({
     required String url,
     required String assetName,
     required int? expectedSize,
@@ -119,11 +124,13 @@ class UpdateInstaller {
         _resumable == null ||
         expectedSize == null ||
         expectedSize <= 0) {
-      return;
+      return false;
     }
     final uri = Uri.tryParse(url);
-    if (uri == null || uri.scheme != 'https') return;
-    if (await _completeFile(assetName, expectedSize, version) != null) return;
+    if (uri == null || uri.scheme != 'https') return false;
+    if (await _completeFile(assetName, expectedSize, version) != null) {
+      return true;
+    }
     await _downloadToFile(
       url: url,
       assetName: assetName,
@@ -132,6 +139,7 @@ class UpdateInstaller {
       onProgress: onProgress,
     );
     readyChanges.value++;
+    return true;
   }
 
   /// How [assetName] would be applied on the current platform, without
