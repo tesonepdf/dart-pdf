@@ -6234,6 +6234,27 @@ class PdfEditingController extends ChangeNotifier {
     return changed;
   }
 
+  /// Ritaglia l'area visibile delle pagine di [boxes] (indice -> rettangolo
+  /// nello spazio non ruotato della pagina, vedi [PdfPageCropping.cropPages])
+  /// in una sola modifica, quindi un solo annulla. Torna false se nessuna
+  /// pagina cambia. Gli indici non si spostano, la selezione delle pagine
+  /// resta; quella delle annotazioni si azzera perche' la vista e' cambiata.
+  bool cropPages(Map<int, PdfRect> boxes) {
+    final valid = {
+      for (final e in boxes.entries)
+        if (e.key >= 0 && e.key < _document.pageCount) e.key: e.value,
+    };
+    if (valid.isEmpty) return false;
+    final changed = apply((e) {
+      e.cropPages(valid);
+    });
+    if (changed && _selected.isNotEmpty) {
+      _selected.clear();
+      notifyListeners();
+    }
+    return changed;
+  }
+
   /// Rotates the selected pages clockwise by [degrees] (default: 90; pass
   /// -90 to turn counterclockwise) in one edit. A no-op (returns false)
   /// when nothing is selected in the strip. The page selection is

@@ -99,7 +99,10 @@ import 'update.dart';
 import 'update_install_flow.dart';
 import 'save_folder.dart';
 import 'page_choice.dart';
+import 'page_crop.dart';
 import 'page_numbers.dart';
+import 'page_tiles.dart';
+import 'pdf_repair.dart';
 import 'comic_book.dart';
 import 'epub_book.dart';
 import 'markdown_book.dart';
@@ -4174,7 +4177,8 @@ class _EditorScreenState extends State<EditorScreen>
                       : readPdfAtPath(file.path!, bookmark: file.bookmark))
                   .then((b) => _asPdfBytes(b, file.name)),
           ]),
-          perSheet: perSheet);
+          perSheet: perSheet,
+          titles: [for (final file in files) file.name]);
       if (!mounted) return;
       final tab = DocumentTab.document(
         title: title,
@@ -7927,6 +7931,81 @@ class _EditorScreenState extends State<EditorScreen>
             : 'Le pagine hanno già la stessa misura');
       }
 
+      // Ritaglia le pagine guardando l'immagine di ognuna: al contenuto
+      // (toglie i margini vuoti) o senza intestazioni e piè di pagina. Una
+      // sola modifica, quindi un solo Annulla.
+      Future<void> cropAll(PageCropKind kind) async {
+        final count = session.document.pageCount;
+        _toast('Guardo le pagine…', duration: const Duration(seconds: 6));
+        try {
+          final boxes = await cropPagesByImage(session.document, kind);
+          if (!mounted) return;
+          final changed = boxes.isNotEmpty && session.cropPages(boxes);
+          _toast(changed
+              ? (kind == PageCropKind.content
+                  ? 'Ritagliate ${boxes.length} pagine su $count'
+                  : 'Tolti intestazione e piè di pagina su ${boxes.length} pagine')
+              : (kind == PageCropKind.content
+                  ? 'Niente da ritagliare'
+                  : 'Nessuna intestazione o piè di pagina trovati'));
+        } catch (e) {
+          AppDevTools.instance
+              .addLog('crop failed: $e', level: DevLogLevel.error);
+          if (mounted) _toast('Ritaglio non riuscito');
+        }
+      }
+
+      // Riscrive il documento in un file pulito (tabella nuova, niente
+      // oggetti orfani) e lo apre in una scheda, da salvare.
+      Future<void> repair() async {
+        session.finishInk();
+        final bytes = Uint8List.fromList(session.bytes);
+        _toast('Riparo il file…', duration: const Duration(seconds: 6));
+        try {
+          final result = await compute(repairPdfBytes, bytes);
+          if (!mounted) return;
+          _readOnly = false;
+          _addTab(
+              DocumentTab.document(
+                title: '${tab.title} (riparato)',
+                bytes: result.bytes,
+                preferences: _prefs,
+                initiallyDirty: true,
+              ),
+              createdKind: 'Riparato');
+          _toast('File riparato: ${result.pages} pagine, '
+              '${result.bytesBefore ~/ 1024} KB prima, '
+              '${result.bytes.length ~/ 1024} KB dopo');
+        } catch (e) {
+          AppDevTools.instance
+              .addLog('repair failed: $e', level: DevLogLevel.error);
+          if (mounted) _toast('Non sono riuscito a riparare il file');
+        }
+      }
+
+      // La pagina che si guarda diventa un PDF nuovo con un foglio per
+      // tassello, aperto in una scheda.
+      void tiles(int cols, int rows) {
+        final count = session.document.pageCount;
+        final current =
+            (tab.viewer?.currentPage ?? 0).clamp(0, count - 1).toInt();
+        try {
+          final bytes = pageToTilesPdf(session.document, current, cols, rows);
+          _readOnly = false;
+          _addTab(
+              DocumentTab.document(
+                title: '${tab.title} (pagina ${current + 1}, tasselli)',
+                bytes: bytes,
+                preferences: _prefs,
+              ),
+              createdKind: 'Tasselli');
+        } catch (e) {
+          AppDevTools.instance
+              .addLog('tiles failed: $e', level: DevLogLevel.error);
+          _toast('Tasselli non creati');
+        }
+      }
+
       add(
         AppCommand(
           id: 'menu-resize-page',
@@ -7970,6 +8049,59 @@ class _EditorScreenState extends State<EditorScreen>
         'pages',
         section: 'Ritoccare le pagine',
       );
+      add(
+        AppCommand(
+          id: 'menu-crop-content',
+          label: 'Ritaglia al contenuto',
+          icon: Icons.crop,
+          source: l.paletteSourceMenu,
+          searchTerms: const ['ritaglia', 'margini', 'bordi', 'contenuto'],
+          run: () => unawaited(cropAll(PageCropKind.content)),
+        ),
+        'pages',
+        section: 'Ritoccare le pagine',
+      );
+      add(
+        AppCommand(
+          id: 'menu-crop-header-footer',
+          label: 'Togli intestazioni e piè di pagina',
+          icon: Icons.vertical_align_center,
+          source: l.paletteSourceMenu,
+          searchTerms: const ['ritaglia', 'intestazione', 'piè', 'pie', 'sopra'],
+          run: () => unawaited(cropAll(PageCropKind.headerFooter)),
+        ),
+        'pages',
+        section: 'Ritoccare le pagine',
+      );
+      add(
+        AppCommand(
+          id: 'menu-repair-pdf',
+          label: 'Ripara il PDF',
+          icon: Icons.build_outlined,
+          source: l.paletteSourceMenu,
+          searchTerms: const ['ripara', 'rovinato', 'danneggiato', 'corrotto'],
+          run: () => unawaited(repair()),
+        ),
+        'pages',
+        section: 'Ritoccare le pagine',
+      );
+      for (final split in tileSplitsFor(
+        session.pageAt(0).cropBox.width,
+        session.pageAt(0).cropBox.height,
+      )) {
+        add(
+          AppCommand(
+            id: 'menu-tiles-${split.cols}x${split.rows}',
+            label: 'Esporta la pagina a tasselli: ${split.label}',
+            icon: Icons.grid_view,
+            source: l.paletteSourceMenu,
+            searchTerms: const ['tasselli', 'poster', 'dividi', 'fogli', 'stampa'],
+            run: () => tiles(split.cols, split.rows),
+          ),
+          'pages',
+          section: 'Ritoccare le pagine',
+        );
+      }
     }
 
     // Guide, griglia, righelli e foglio diviso: stanno nel menu e nella

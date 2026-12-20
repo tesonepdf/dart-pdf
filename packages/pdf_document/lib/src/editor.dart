@@ -75,6 +75,7 @@ part 'page_insert.dart';
 part 'page_arrange.dart';
 part 'layers_editor.dart';
 part 'page_resize.dart';
+part 'page_crop.dart';
 part 'page_compose.dart';
 part 'document_merge.dart';
 part 'fdf_codec.dart';

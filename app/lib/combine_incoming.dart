@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pdf_document/pdf_document.dart';
 
 import 'incoming_file.dart';
+import 'merge_index.dart';
 import 'l10n/app_l10n.dart';
 
 /// What to do with several PDFs the OS opened at once.
@@ -145,13 +146,33 @@ Future<({IncomingFilesAction action, List<IncomingFile> files, int perSheet})?>
 /// tutti insieme con 0. Su ogni foglio va la pagina n di ciascun documento del
 /// gruppo (la prima pagina di ognuno sul primo foglio, la seconda sul
 /// secondo, e così via).
-Future<Uint8List> combinePdfs(List<Uint8List> pdfs, {int perSheet = 1}) =>
+///
+/// Con [titles] (un nome per documento, nello stesso ordine) e documenti in
+/// pagine diverse, davanti si mette l'indice e ogni documento diventa un
+/// segnalibro (vedi [addMergeIndex]).
+Future<Uint8List> combinePdfs(List<Uint8List> pdfs,
+        {int perSheet = 1, List<String>? titles}) =>
     perSheet == 1 || pdfs.length < 2
-        ? compute(_merge, pdfs, debugLabel: 'combine PDFs')
+        ? (titles != null && pdfs.length >= 2 && titles.length == pdfs.length
+            ? compute(_mergeWithIndex, (pdfs: pdfs, titles: titles),
+                debugLabel: 'combine PDFs with index')
+            : compute(_merge, pdfs, debugLabel: 'combine PDFs'))
         : compute(_mergeOnSheets, (pdfs: pdfs, perSheet: perSheet),
             debugLabel: 'combine PDFs on sheets');
 
 Uint8List _merge(List<Uint8List> pdfs) => PdfMerger.merge(pdfs);
+
+Uint8List _mergeWithIndex(({List<Uint8List> pdfs, List<String> titles}) args) {
+  final merged = PdfMerger.merge(args.pdfs);
+  try {
+    return addMergeIndex(merged, args.titles, [
+      for (final bytes in args.pdfs) PdfDocument.open(bytes).pageCount,
+    ]);
+  } on Object {
+    // l'indice e' un di piu': se non si riesce il PDF unito resta com'e'
+    return merged;
+  }
+}
 
 Uint8List _mergeOnSheets(({List<Uint8List> pdfs, int perSheet}) args) {
   final docs = [for (final bytes in args.pdfs) PdfDocument.open(bytes)];

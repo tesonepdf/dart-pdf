@@ -114,10 +114,13 @@ void main() {
             .widget<PdfEditorView>(find.byType(PdfEditorView))
             .controller!;
         final document = controller.document;
-        expect(document.pageCount, 3);
+        // davanti c'e' la pagina dell'indice, della misura della prima
+        expect(document.pageCount, 4);
         expect(document.page(0).mediaBox.width,
             closeTo(PdfPageSize.a4.width, 0.5));
         expect(document.page(1).mediaBox.width,
+            closeTo(PdfPageSize.a4.width, 0.5));
+        expect(document.page(2).mediaBox.width,
             closeTo(PdfPageSize.letter.width, 0.5));
       });
     });
@@ -160,7 +163,7 @@ void main() {
         final controller = tester
             .widget<PdfEditorView>(find.byType(PdfEditorView))
             .controller!;
-        expect(controller.document.pageCount, 3);
+        expect(controller.document.pageCount, 4); // con l'indice
         expect(controller.document.page(0).mediaBox.width,
             closeTo(PdfPageSize.a4.width, 0.5));
       });
