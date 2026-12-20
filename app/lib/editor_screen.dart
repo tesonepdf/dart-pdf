@@ -6387,6 +6387,38 @@ class _EditorScreenState extends State<EditorScreen>
     }
   }
 
+  /// Salva il documento come file CSV (`.csv`): le righe e le colonne del file
+  /// Excel, una dopo l'altra, campi separati da punto e virgola. Se nel PDF non
+  /// c'è testo (una scansione) propone prima l'OCR.
+  Future<void> _exportCsv(DocumentTab tab) async {
+    final session = tab.session;
+    if (session == null) return;
+    try {
+      _toast('Preparo il file CSV…', duration: const Duration(seconds: 4));
+      final result = await pdfToCsv(session.document);
+      if (!mounted) return;
+      if (result.cells == 0) {
+        await _offerOcrBeforeText();
+        return;
+      }
+      final saved = await saveCsvAs(
+          context, result.text, csvExportFileName(tab.title),
+          typeLabel: 'File CSV');
+      if (!mounted) return;
+      final unread = result.failedPages.isEmpty
+          ? ''
+          : 'Pagine non lette: ${result.failedPages.map((i) => i + 1).join(', ')}.';
+      final message = [if (saved.message != null) saved.message!, unread]
+          .where((m) => m.isNotEmpty)
+          .join('\n');
+      if (message.isNotEmpty) _toast(message);
+    } catch (e) {
+      AppDevTools.instance.addLog('csv export failed: ${tab.title} - $e',
+          level: DevLogLevel.error);
+      if (mounted) _toast(appL10n(context).editorCouldNotExport(tab.title));
+    }
+  }
+
   /// Salva come file Excel (`.xlsx`) solo una zona di una pagina: si sceglie
   /// la pagina e si disegna il rettangolo (o si prende la pagina intera), e
   /// righe e colonne si cercano solo lì dentro. Molto più preciso del
@@ -7284,6 +7316,16 @@ class _EditorScreenState extends State<EditorScreen>
         },
       ),
       _MenuAction(
+        id: 'export-csv',
+        requiresDocument: true,
+        icon: Icons.table_rows_outlined,
+        title: 'Esporta come CSV (.csv)…',
+        run: () {
+          final tab = _active;
+          if (tab != null) unawaited(_exportCsv(tab));
+        },
+      ),
+      _MenuAction(
         id: 'open-in-excel',
         requiresDocument: true,
         icon: Icons.open_in_new,
@@ -7586,6 +7628,7 @@ class _EditorScreenState extends State<EditorScreen>
       'export-word' ||
       'export-excel' ||
       'export-excel-zone' ||
+      'export-csv' ||
       'open-in-word' ||
       'open-in-excel' =>
         'export',
@@ -7621,7 +7664,8 @@ class _EditorScreenState extends State<EditorScreen>
         'export-image' || 'export-text' => 'Immagini e testo',
         'export-word' ||
         'export-excel' ||
-        'export-excel-zone' =>
+        'export-excel-zone' ||
+        'export-csv' =>
           'Word ed Excel',
         'open-in-word' || 'open-in-excel' => 'In un\'altra app',
         'print' || 'deferred-print' => 'Stampare',
@@ -9698,6 +9742,7 @@ class _EditorScreenState extends State<EditorScreen>
     'export-word': 'Converti in Word',
     'export-excel': 'Converti in Excel',
     'export-excel-zone': 'Converti in Excel una zona scelta',
+    'export-csv': 'Salva le tabelle e il testo come CSV',
     'open-in-word': 'Apri una copia in Word',
     'open-in-excel': 'Apri una copia in Excel',
     'print': 'Stampa il documento',

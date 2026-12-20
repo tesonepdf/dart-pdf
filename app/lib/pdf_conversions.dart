@@ -1696,6 +1696,92 @@ Future<XlsxResult> pdfToXlsx(
   );
 }
 
+// --- PDF in CSV ----------------------------------------------------------------
+// Le stesse righe e colonne del file Excel ([pageSheet]), scritte come testo:
+// una riga per riga, i campi separati da punto e virgola. Il punto e virgola
+// perche' l'Excel italiano usa la virgola per i decimali e apre cosi' il file
+// senza chiedere niente.
+
+/// Il separatore dei campi del CSV.
+const String kCsvSeparator = ';';
+
+/// Il nome proposto per il file CSV: il titolo senza `.pdf`, piu' `.csv`.
+String csvExportFileName(String title) {
+  final txt = textExportFileName(title);
+  return '${txt.substring(0, txt.length - 4)}.csv';
+}
+
+/// Una cella del CSV. Va tra virgolette se contiene il separatore, delle
+/// virgolette o un a capo; le virgolette dentro si raddoppiano.
+String csvField(String text, {String separator = kCsvSeparator}) {
+  final needsQuotes = text.contains(separator) ||
+      text.contains('"') ||
+      text.contains('\n') ||
+      text.contains('\r');
+  return needsQuotes ? '"${text.replaceAll('"', '""')}"' : text;
+}
+
+/// Le righe [rows] come testo CSV: i campi separati da [separator], le righe
+/// da `\r\n`.
+String csvFromRows(List<List<String>> rows,
+        {String separator = kCsvSeparator}) =>
+    rows
+        .map((row) =>
+            row.map((cell) => csvField(cell, separator: separator)).join(separator))
+        .join('\r\n');
+
+/// Il risultato di [pdfToCsv]: il testo (vuoto se nessuna pagina ha testo), le
+/// righe, le celle con del contenuto e le pagine (da 0) che non si sono
+/// riuscite a leggere.
+typedef CsvResult = ({
+  String text,
+  int rows,
+  int cells,
+  List<int> failedPages,
+});
+
+/// Legge ogni pagina di [document] come [pdfToXlsx] e ne mette le righe una
+/// dopo l'altra in un solo CSV. Una pagina che non si legge viene saltata e
+/// riportata in `failedPages`. [onPage] riceve la pagina che sta per essere
+/// letta (da 0) e il numero di pagine.
+Future<CsvResult> pdfToCsv(
+  PdfDocument document, {
+  void Function(int page, int pageCount)? onPage,
+}) async {
+  final count = document.pageCount;
+  final rows = <List<String>>[];
+  final failed = <int>[];
+  var cells = 0;
+  for (var i = 0; i < count; i++) {
+    onPage?.call(i, count);
+    try {
+      final runs = PdfTextExtractor.extract(document, i).runs;
+      PdfPageShapes? shapes;
+      try {
+        shapes = PdfPageShapes.extract(document, i);
+      } catch (_) {
+        // Senza sfondi e bordi il testo si porta lo stesso.
+      }
+      final grid = pageSheet(runs, shapes: shapes).rows;
+      for (final row in grid) {
+        rows.add(row);
+        for (final text in row) {
+          if (text.trim().isNotEmpty) cells++;
+        }
+      }
+    } catch (_) {
+      failed.add(i);
+    }
+    await Future<void>.delayed(Duration.zero);
+  }
+  return (
+    text: cells == 0 ? '' : csvFromRows(rows),
+    rows: rows.length,
+    cells: cells,
+    failedPages: failed,
+  );
+}
+
 /// Il nome proposto per il file Excel di una zona della pagina [page] (da 0):
 /// `Titolo (pagina 2).xlsx`.
 String xlsxZoneFileName(String title, int page) {

@@ -1048,6 +1048,30 @@ Future<SaveResult> saveXlsxAs(
         extension: '.xlsx',
         typeGroup: excelTypeGroup(typeLabel));
 
+/// CSV files (`.csv`), for "Export as CSV".
+XTypeGroup csvTypeGroup(String label) => XTypeGroup(
+      label: label,
+      extensions: const ['csv'],
+      mimeTypes: const ['text/csv'],
+      uniformTypeIdentifiers: const ['public.comma-separated-values-text'],
+    );
+
+/// Save-as for a CSV file ([text]), with the same platform behaviour as
+/// [saveXlsxAs]. [name] should carry `.csv`. The file is UTF-8 with a byte
+/// order mark, so Excel reads the accented letters right.
+Future<SaveResult> saveCsvAs(
+  BuildContext context,
+  String text,
+  String name, {
+  required String typeLabel,
+}) =>
+    _saveOfficeFileAs(
+        context, Uint8List.fromList([0xEF, 0xBB, 0xBF, ...utf8.encode(text)]),
+        name,
+        mimeType: 'text/csv',
+        extension: '.csv',
+        typeGroup: csvTypeGroup(typeLabel));
+
 Future<SaveResult> _saveOfficeFileAs(
   BuildContext context,
   Uint8List bytes,
