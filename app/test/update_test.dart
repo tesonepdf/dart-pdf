@@ -1044,4 +1044,30 @@ Nightly build.
       expect(service.status, UpdateStatus.upToDate);
     });
   });
+  group('APK completo di una release', () {
+    ReleaseInfo withNotes(String notes) => ReleaseInfo(
+          version: const AppVersion(1, 0, 0),
+          tagName: 't',
+          name: 'n',
+          notes: notes,
+          htmlUrl: 'https://example.test',
+          assets: const {},
+        );
+
+    test('in una release a patch non e\' la versione offerta', () {
+      final release =
+          withNotes('Build #735\n<!-- update-kind: patch -->\n<!-- app-build: 735 -->');
+      expect(release.updateKind, 'patch');
+      expect(release.fullApkIsCurrent, isFalse);
+    });
+
+    test('in una release completa lo e\'', () {
+      final release = withNotes('Build #736\n<!-- update-kind: full -->');
+      expect(release.fullApkIsCurrent, isTrue);
+    });
+
+    test('nelle note vecchie, senza il tipo, si tratta come completo', () {
+      expect(withNotes('Build #700').fullApkIsCurrent, isTrue);
+    });
+  });
 }

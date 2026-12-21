@@ -87,6 +87,7 @@ Future<void> startUpdateInstall(
       assetName: assetName!,
       expectedSize: updates.downloadAssetSize,
       version: version,
+      fullIsCurrent: updates.latest?.fullApkIsCurrent ?? true,
     );
     final patched = alreadyDownloaded
         ? _PatchStep.plainDownload
@@ -96,6 +97,19 @@ Future<void> startUpdateInstall(
             progress: progress,
             isCancelled: () => cancelled,
           );
+    AppLog.instance.info(
+        'Aggiornamenti',
+        'Aggiornamento ${updates.latest?.displayVersion ?? "?"}: '
+            'tipo ${updates.latest?.updateKind ?? "?"}, '
+            'APK completo gia\' sul telefono: $alreadyDownloaded, '
+            'patch: ${patched.name}');
+    if (!(updates.latest?.fullApkIsCurrent ?? true) &&
+        patched != _PatchStep.handedOff) {
+      AppLog.instance.info(
+          'Aggiornamenti',
+          'La patch non e\' partita: si prova l\'APK completo della release, '
+              'che e\' la base delle patch (una build piu\' vecchia)');
+    }
     if (patched == _PatchStep.handedOff) {
       outcome = UpdateInstallOutcome.handedOff;
     } else {

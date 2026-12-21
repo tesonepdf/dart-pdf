@@ -1209,7 +1209,8 @@ class _EditorScreenState extends State<EditorScreen>
         if (await _updateInstaller.isDownloaded(
             assetName: name,
             expectedSize: _updates.downloadAssetSize,
-            version: identity)) {
+            version: identity,
+            fullIsCurrent: release.fullApkIsCurrent)) {
           return;
         }
         final ready = await _updateInstaller.prefetch(
@@ -1217,6 +1218,7 @@ class _EditorScreenState extends State<EditorScreen>
           assetName: name,
           expectedSize: _updates.downloadAssetSize,
           version: identity,
+          fullIsCurrent: release.fullApkIsCurrent,
         );
         // Niente da scaricare su questa piattaforma o con questi dati: non
         // si annuncia un aggiornamento "pronto" che non c'e'.

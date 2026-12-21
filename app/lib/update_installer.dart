@@ -99,8 +99,17 @@ class UpdateInstaller {
 
   /// Vero se l'aggiornamento completo e' gia' sul telefono, pronto da
   /// installare senza scaricare ancora.
-  Future<bool> isDownloaded(
-      {required String assetName, int? expectedSize, String? version}) async {
+  ///
+  /// [fullIsCurrent] e' falso quando la release e' una patch: l'APK completo
+  /// sulla release e' la base delle patch, di una build piu' vecchia, e non va
+  /// mai considerato "gia' scaricato".
+  Future<bool> isDownloaded({
+    required String assetName,
+    int? expectedSize,
+    String? version,
+    bool fullIsCurrent = true,
+  }) async {
+    if (!fullIsCurrent) return false;
     if (modeFor(assetName) != UpdateApplyMode.openArtifact) return false;
     return await _completeFile(assetName, expectedSize, version) != null;
   }
@@ -118,12 +127,26 @@ class UpdateInstaller {
     required String assetName,
     required int? expectedSize,
     String? version,
+    bool fullIsCurrent = true,
     void Function(int received, int? total)? onProgress,
   }) async {
     if (modeFor(assetName) != UpdateApplyMode.openArtifact ||
         _resumable == null ||
         expectedSize == null ||
         expectedSize <= 0) {
+      return false;
+    }
+    if (!fullIsCurrent) {
+      // Release a patch: l'APK completo e' piu' vecchio, non si scarica. Se una
+      // versione precedente dell'app l'ha gia' messo sotto il nome di questa
+      // release, si toglie: non deve passare per "gia' scaricato".
+      try {
+        final path = await _artifactPath(assetName, version);
+        await _resumable!.deleteArtifact(path);
+        await _resumable!.deleteArtifact('$path.part');
+      } catch (_) {
+        // pulizia facoltativa
+      }
       return false;
     }
     final uri = Uri.tryParse(url);

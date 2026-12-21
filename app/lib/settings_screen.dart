@@ -1079,6 +1079,7 @@ class _OwnUpdatePanel extends StatelessWidget {
                       assetName: updates.downloadAssetName ?? '',
                       expectedSize: updates.downloadAssetSize,
                       version: updates.latest?.identity,
+                      fullIsCurrent: updates.latest?.fullApkIsCurrent ?? true,
                     ),
                     builder: (context, snapshot) {
                       final ready = snapshot.data ?? false;

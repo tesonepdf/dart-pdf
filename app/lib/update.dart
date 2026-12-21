@@ -192,6 +192,12 @@ class ReleaseInfo {
   /// "patch" o "full", come scritto dalla build nelle note; null nelle note vecchie.
   String? get updateKind => _kindMarker.firstMatch(notes)?.group(1);
 
+  /// Vero se l'APK completo sulla release e' proprio questa versione. In una
+  /// release "patch" l'APK intero resta quello della build di base delle
+  /// patch, piu' vecchio: scaricarlo e installarlo sopra la versione in uso e'
+  /// un declassamento e Android lo rifiuta ("App non installata").
+  bool get fullApkIsCurrent => updateKind != 'patch';
+
   /// Il testo leggibile delle note (cosa cambia e tipo di aggiornamento), senza
   /// l'intestazione "Build #N" e senza i marcatori. Vuoto nelle note vecchie.
   String get updateSummary {

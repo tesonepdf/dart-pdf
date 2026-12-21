@@ -463,6 +463,54 @@ void main() {
       expect(ops.files['/downloads/v2-$apk'], full);
       expect(ops.files.containsKey('/downloads/v1-$apk'), isFalse);
     });
+
+    test('in una release a patch l\'APK completo non conta come scaricato',
+        () async {
+      // sul telefono c'e' l'APK della base delle patch, sotto il nome della
+      // versione offerta: Android lo rifiuterebbe come declassamento
+      final ops = newOps();
+      ops.files['/downloads/v1-$apk'] = full;
+      final installer = UpdateInstaller(ops: ops, clientFactory: rangeClient([]));
+
+      expect(
+          await installer.isDownloaded(
+              assetName: apk, expectedSize: 1000, version: 'v1'),
+          isTrue);
+      expect(
+          await installer.isDownloaded(
+              assetName: apk,
+              expectedSize: 1000,
+              version: 'v1',
+              fullIsCurrent: false),
+          isFalse);
+    });
+
+    test('in una release a patch il download in background non parte e toglie '
+        'il file vecchio', () async {
+      final ops = newOps();
+      ops.files['/downloads/v1-$apk'] = full;
+      ops.files['/downloads/v1-$apk.part'] = full.sublist(0, 10);
+      var requests = 0;
+      final installer = UpdateInstaller(
+        ops: ops,
+        clientFactory: () => MockClient.streaming((request, bodyStream) async {
+          requests++;
+          return http.StreamedResponse(Stream.value(full), 200);
+        }),
+      );
+
+      final ready = await installer.prefetch(
+          url: 'https://example.test/a.apk',
+          assetName: apk,
+          expectedSize: 1000,
+          version: 'v1',
+          fullIsCurrent: false);
+
+      expect(ready, isFalse);
+      expect(requests, 0);
+      expect(ops.files.containsKey('/downloads/v1-$apk'), isFalse);
+      expect(ops.files.containsKey('/downloads/v1-$apk.part'), isFalse);
+    });
   });
 }
 
