@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'app_info.dart';
+import 'app_log.dart';
 import 'app_log_dialog.dart';
 import 'statistiche_screen.dart';
 import 'bottom_bar_setting.dart';
@@ -969,6 +970,18 @@ class _OwnUpdatePanel extends StatelessWidget {
         installer: installer ?? UpdateInstaller(),
       );
 
+  /// "Scarica di nuovo": svuota la cache dell'aggiornamento e lo scarica da
+  /// zero. Per chi non sa cosa fare quando il file scaricato non si installa.
+  Future<void> _redownload(BuildContext context) async {
+    final inst = installer ?? UpdateInstaller();
+    final removed = await inst.clearCache();
+    AppLog.instance.info(
+        'Aggiornamenti', 'Scarica di nuovo: cache svuotata ($removed file)');
+    UpdateInstaller.readyChanges.value++;
+    if (!context.mounted) return;
+    await startUpdateInstall(context, updates: updates, installer: inst);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1105,6 +1118,12 @@ class _OwnUpdatePanel extends StatelessWidget {
                   ),
                 ),
               ),
+              if (defaultTargetPlatform == TargetPlatform.android)
+                TextButton(
+                  key: const ValueKey('settings-redownload-update'),
+                  onPressed: () => _redownload(context),
+                  child: Text(_t(context, 'Scarica di nuovo', 'Download again')),
+                ),
               if (!updates.isVersionSkipped)
                 TextButton(
                   key: const ValueKey('settings-skip-update'),

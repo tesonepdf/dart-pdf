@@ -96,6 +96,7 @@ import 'tab_drag.dart';
 import 'unsaved_changes.dart';
 import 'unsaved_changes_store.dart';
 import 'update.dart';
+import 'update_handoff.dart';
 import 'update_install_flow.dart';
 import 'save_folder.dart';
 import 'page_choice.dart';
@@ -1130,6 +1131,7 @@ class _EditorScreenState extends State<EditorScreen>
       return;
     }
     final release = _updates.latest!;
+    unawaited(_checkFailedUpdateHandoff());
     _prefetchUpdate();
     if (_updateBannerFor == release.identity) return;
     _updateBannerFor = release.identity;
@@ -1191,6 +1193,64 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   String? _prefetchedFor;
+
+  bool _handoffBusy = false;
+
+  /// Android non dice se un'installazione consegnata e' riuscita ("App non
+  /// installata" lo scrive il sistema): lo si capisce dalla versione in uso. Se
+  /// non e' cambiata l'app si svuota da sola la cache dell'aggiornamento e lo
+  /// riscarica da zero; dalla seconda volta di fila compare anche il pulsante
+  /// "Scarica di nuovo".
+  Future<void> _checkFailedUpdateHandoff() async {
+    if (defaultTargetPlatform != TargetPlatform.android || _handoffBusy) return;
+    _handoffBusy = true;
+    try {
+      final check = await UpdateHandoff.check(
+          currentBuild: int.tryParse(AppInfo.buildNumber) ?? 0);
+      if (check.result == HandoffResult.installed) {
+        final removed = await _updateInstaller.clearCache();
+        AppLog.instance.ok('Aggiornamenti',
+            'Aggiornamento alla build ${check.targetBuild} installato; tolti $removed file della cache');
+        return;
+      }
+      if (check.result != HandoffResult.failed) return;
+      AppLog.instance.info(
+          'Aggiornamenti',
+          'L\'installazione della build ${check.targetBuild} non e\' andata a '
+              'buon fine (in uso la ${AppInfo.buildNumber}, tentativo '
+              '${check.failures}): svuoto la cache dell\'aggiornamento e riparto da zero');
+      final removed = await _updateInstaller.clearCache();
+      AppLog.instance.info('Aggiornamenti', 'Cache svuotata: $removed file tolti');
+      _prefetchedFor = null;
+      if (!mounted) return;
+      _prefetchUpdate();
+      if (check.failures >= 2) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          key: const ValueKey('update-failed-again'),
+          duration: const Duration(seconds: 20),
+          content: const Text(
+              'L\'aggiornamento non si e\' installato. Puoi scaricarlo di nuovo.'),
+          action: SnackBarAction(
+            label: 'Scarica di nuovo',
+            onPressed: () => unawaited(_redownloadUpdate()),
+          ),
+        ));
+      }
+    } finally {
+      _handoffBusy = false;
+    }
+  }
+
+  /// "Scarica di nuovo": svuota la cache dell'aggiornamento e lo scarica e
+  /// installa da zero.
+  Future<void> _redownloadUpdate() async {
+    final removed = await _updateInstaller.clearCache();
+    AppLog.instance.info(
+        'Aggiornamenti', 'Scarica di nuovo: cache svuotata ($removed file)');
+    _prefetchedFor = null;
+    if (!mounted) return;
+    await _installUpdateAsking();
+  }
 
   /// Android: appena si trova una versione nuova la scarica da sola, anche se
   /// si passa ad altre app (riprende da dove era arrivata). Finito, avvisa
@@ -1457,6 +1517,7 @@ class _EditorScreenState extends State<EditorScreen>
           DateTime.now().difference(lastPull) > const Duration(seconds: 30)) {
         unawaited(_pullMenuLayout());
       }
+      unawaited(_checkFailedUpdateHandoff());
       if (defaultTargetPlatform == TargetPlatform.android &&
           _updates.autoCheckAllowed(resume: true)) {
         _checkUpdatesAfterResume();

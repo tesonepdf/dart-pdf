@@ -10,6 +10,7 @@ import 'l10n/app_localizations.dart';
 import 'patch_manifest.dart' show PatchStepInfo;
 import 'patch_update_stub.dart' if (dart.library.io) 'patch_update_io.dart';
 import 'update.dart';
+import 'update_handoff.dart';
 import 'update_installer.dart';
 import 'update_platform.dart';
 import 'windows_update_stub.dart'
@@ -165,6 +166,10 @@ Future<void> startUpdateInstall(
   if (outcome == UpdateInstallOutcome.handedOff) {
     AppLog.instance.ok('Aggiornamenti',
         'Aggiornamento scaricato e passato all\'installazione di Android');
+    // Android non dice se l'installazione e' riuscita: si annota la build
+    // consegnata e, al ritorno dell'app, si guarda se la versione e' cambiata.
+    final target = int.tryParse(updates.latest?.buildNumber ?? '');
+    if (target != null) await UpdateHandoff.record(targetBuild: target);
     messenger.showSnackBar(SnackBar(
       key: const ValueKey('update-handed-off'),
       content: Text(l10n.updateHandedOff),

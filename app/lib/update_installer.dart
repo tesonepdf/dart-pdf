@@ -114,6 +114,33 @@ class UpdateInstaller {
     return await _completeFile(assetName, expectedSize, version) != null;
   }
 
+  /// Svuota la cartella dell'aggiornamento sul telefono: gli APK interi, i
+  /// pezzi a meta' e i file delle patch. Serve quando un'installazione non e'
+  /// andata a buon fine: si riparte da zero, da soli, senza chiedere all'utente
+  /// di svuotare la cache. Solo Android (li' la cartella e' solo dell'app: sugli
+  /// altri sistemi e' la cartella Download dell'utente e non si tocca). Torna
+  /// quanti file ha tolto.
+  Future<int> clearCache() async {
+    final resumable = _resumable;
+    if (resumable == null || _ops.platform != TargetPlatform.android) return 0;
+    var removed = 0;
+    try {
+      final dir = await _ops.downloadDirectory();
+      for (final path in await resumable.listArtifacts(dir)) {
+        final lower = path.toLowerCase();
+        if (lower.endsWith('.apk') ||
+            lower.endsWith('.part') ||
+            lower.endsWith('.dpat')) {
+          await resumable.deleteArtifact(path);
+          removed++;
+        }
+      }
+    } catch (_) {
+      // pulizia facoltativa: se non riesce, il download si riprova lo stesso
+    }
+    return removed;
+  }
+
   /// Scarica da solo l'aggiornamento completo, senza installarlo, e lo tiene
   /// sul telefono. Se si interrompe (si cambia app, cade la rete) riprende da
   /// dove era arrivato. Alla fine sale [readyChanges].

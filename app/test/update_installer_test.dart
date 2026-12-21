@@ -464,6 +464,24 @@ void main() {
       expect(ops.files.containsKey('/downloads/v1-$apk'), isFalse);
     });
 
+    test('svuota la cache: tolti APK, pezzi e patch, il resto resta', () async {
+      final ops = newOps();
+      ops.files['/downloads/v1-$apk'] = full;
+      ops.files['/downloads/v2-$apk.part'] = full.sublist(0, 10);
+      ops.files['/downloads/patch-1-2.dpat'] = full.sublist(0, 20);
+      ops.files['/downloads/altro.txt'] = full.sublist(0, 5);
+      final installer = UpdateInstaller(ops: ops, clientFactory: rangeClient([]));
+
+      final removed = await installer.clearCache();
+
+      expect(removed, 3);
+      expect(ops.files.keys, ['/downloads/altro.txt']);
+      expect(
+          await installer.isDownloaded(
+              assetName: apk, expectedSize: 1000, version: 'v1'),
+          isFalse);
+    });
+
     test('in una release a patch l\'APK completo non conta come scaricato',
         () async {
       // sul telefono c'e' l'APK della base delle patch, sotto il nome della
