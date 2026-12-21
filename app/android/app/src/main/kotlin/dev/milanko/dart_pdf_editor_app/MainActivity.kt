@@ -182,6 +182,27 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
                 }
             }
 
+        // Download aggiornamento in background: servizio in primo piano con notifica.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.milanko.dartpdf/update_service")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "start" -> {
+                        askNotificationPermissionOnce()
+                        ScaricoService.avvia(this)
+                        result.success(null)
+                    }
+                    "progress" -> {
+                        ScaricoService.avanzamento(this, call.argument<Int>("percent") ?: -1)
+                        result.success(null)
+                    }
+                    "stop" -> {
+                        ScaricoService.ferma(this)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
         // OCR in background: servizio in primo piano con notifica di avanzamento.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.milanko.dartpdf/ocr_service")
             .setMethodCallHandler { call, result ->
@@ -380,10 +401,20 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
                         if (path == null) {
                             result.error("bad_args", "installApk requires a path", null)
                         } else {
-                            try {
-                                result.success(installUpdateApk(path))
-                            } catch (e: Exception) {
-                                result.error("install_error", e.message, null)
+                            // In secondo piano Android non apre l'installatore:
+                            // si avvisa e si aspetta che l'app torni davanti.
+                            val install = {
+                                try {
+                                    result.success(installUpdateApk(path))
+                                } catch (e: Exception) {
+                                    result.error("install_error", e.message, null)
+                                }
+                            }
+                            if (inPrimoPiano) {
+                                install()
+                            } else {
+                                pendingInstall = install
+                                ScaricoService.pronto(this)
                             }
                         }
                     }
@@ -443,6 +474,24 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
         device != null && !device.isVirtual &&
             (Build.VERSION.SDK_INT < 27 || device.isEnabled) &&
             device.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
+    }
+
+    private var inPrimoPiano = true
+    private var pendingInstall: (() -> Unit)? = null
+
+    override fun onStart() {
+        super.onStart()
+        inPrimoPiano = true
+        ScaricoService.togliPronto(this)
+        pendingInstall?.let {
+            pendingInstall = null
+            it()
+        }
+    }
+
+    override fun onStop() {
+        inPrimoPiano = false
+        super.onStop()
     }
 
     private fun installUpdateApk(path: String): Boolean {

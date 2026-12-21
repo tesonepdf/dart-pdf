@@ -12,6 +12,7 @@ import 'patch_update_stub.dart' if (dart.library.io) 'patch_update_io.dart';
 import 'update.dart';
 import 'update_handoff.dart';
 import 'update_installer.dart';
+import 'update_keep_alive.dart';
 import 'update_platform.dart';
 import 'windows_update_stub.dart'
     if (dart.library.io) 'windows_update_io.dart';
@@ -71,6 +72,10 @@ Future<void> startUpdateInstall(
           'a ${updates.latest?.displayVersion ?? "?"}',
     ),
   );
+
+  void notifyProgress() => UpdateKeepAlive.progress(progress.value.fraction);
+  progress.addListener(notifyProgress);
+  UpdateKeepAlive.start();
 
   UpdateInstallOutcome? outcome;
   Object? failure;
@@ -137,6 +142,8 @@ Future<void> startUpdateInstall(
     AppLog.instance.info('Aggiornamenti', 'Aggiornamento annullato dall\'utente');
   } catch (e) {
     failure = e;
+  } finally {
+    UpdateKeepAlive.stop();
   }
 
   // Dismiss the progress dialog. (An AppImage relaunch already exited the

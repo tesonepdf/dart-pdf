@@ -79,6 +79,7 @@ import 'read_aloud.dart';
 import 'reduce_file_size.dart';
 import 'rename_document.dart';
 import 'session_store.dart';
+import 'update_keep_alive.dart';
 import 'window_sessions.dart';
 import 'tesone_bar.dart';
 import 'tesone_style_strip.dart';
@@ -1273,13 +1274,16 @@ class _EditorScreenState extends State<EditorScreen>
             fullIsCurrent: release.fullApkIsCurrent)) {
           return;
         }
+        UpdateKeepAlive.start();
         final ready = await _updateInstaller.prefetch(
           url: url,
           assetName: name,
           expectedSize: _updates.downloadAssetSize,
           version: identity,
           fullIsCurrent: release.fullApkIsCurrent,
-        );
+          onProgress: (received, total) => UpdateKeepAlive.progress(
+              total != null && total > 0 ? received / total : null),
+        ).whenComplete(UpdateKeepAlive.stop);
         // Niente da scaricare su questa piattaforma o con questi dati: non
         // si annuncia un aggiornamento "pronto" che non c'e'.
         if (!ready) return;

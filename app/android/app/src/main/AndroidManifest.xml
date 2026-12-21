@@ -261,6 +261,10 @@
             android:exported="false" />
         <!-- Tiene vivo il lavoro dell'OCR quando l'app non è più davanti. -->
         <service
+            android:name=".ScaricoService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
             android:name=".OcrForegroundService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
