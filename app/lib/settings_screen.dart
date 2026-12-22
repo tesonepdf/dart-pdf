@@ -327,12 +327,11 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                         _TextRecognitionSection(setting: widget.autoOcr),
                     ],
                   ),
-                if (PacedPrintSettings.platformSupported)
-                  _SettingsSection(
-                    title: 'Stampa a fogli',
-                    initiallyExpanded: widget.initialSection == 'Stampa a fogli',
-                    children: const [PacedPrintSettingsSection()],
-                  ),
+                _SettingsSection(
+                  title: 'Stampa a fogli',
+                  initiallyExpanded: widget.initialSection == 'Stampa a fogli',
+                  children: const [PacedPrintSettingsSection()],
+                ),
                 _SettingsSection(
                   title: 'Sistema',
                   initiallyExpanded: widget.initialSection == 'Sistema',

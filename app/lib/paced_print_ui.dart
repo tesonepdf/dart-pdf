@@ -84,6 +84,19 @@ class _PacedPrintSettingsSectionState extends State<PacedPrintSettingsSection> {
 
   @override
   Widget build(BuildContext context) {
+    // Le voci si vedono sempre: dove non si puo' usare (computer, web) restano
+    // in grigio chiaro con il motivo.
+    if (!PacedPrintSettings.platformSupported) {
+      return const SwitchListTile(
+        key: ValueKey('settings-paced-print-unavailable'),
+        contentPadding: EdgeInsets.zero,
+        secondary: Icon(Icons.print_outlined),
+        title: Text('Stampa un foglio alla volta'),
+        subtitle: Text('Disponibile solo su Android e iPhone.'),
+        value: false,
+        onChanged: null,
+      );
+    }
     if (!_loaded) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

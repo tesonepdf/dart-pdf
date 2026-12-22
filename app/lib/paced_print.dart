@@ -229,8 +229,8 @@ class PacedPrint {
     _cancel = false;
     var sheet = 0;
     var total = 0;
-    _set(const PacedPrintStatus(PacedPrintPhase.preparing), notifier);
     notifier?.begin();
+    _set(const PacedPrintStatus(PacedPrintPhase.preparing), notifier);
     var title0 = 'Stampa a fogli';
     var text0 = '';
     try {
