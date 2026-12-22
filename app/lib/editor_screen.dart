@@ -98,6 +98,7 @@ import 'unsaved_changes.dart';
 import 'unsaved_changes_store.dart';
 import 'update.dart';
 import 'paced_print.dart';
+import 'paced_print_ui.dart';
 import 'update_handoff.dart';
 import 'update_install_flow.dart';
 import 'save_folder.dart';
@@ -6008,10 +6009,18 @@ class _EditorScreenState extends State<EditorScreen>
   /// The app previews and prepares the chosen physical sheets on every
   /// platform, so page ranges, scaling, markup choices and sheet layout also
   /// work with backends that accept only a complete PDF.
-  Future<void> _print(DocumentTab tab) async {
+  Future<void> _print(DocumentTab tab, {bool pacedOnly = false}) async {
     final session = tab.session;
     if (session == null) return;
     try {
+      // "Stampa a fogli…": gia' pronta per un foglio alla volta, senza
+      // toccare le impostazioni. Se l'indirizzo della stampante non c'e' o non
+      // va, lo si chiede ora, una volta sola.
+      PacedPrintSettings? pacedSetup;
+      if (pacedOnly) {
+        pacedSetup = await _ensurePacedSettings();
+        if (pacedSetup == null || !mounted) return;
+      }
       // Finish visible drafts before the preview detaches its print source.
       // Keyboard shortcuts can arrive while inline text still owns focus,
       // and recently lifted ink strokes may still await their commit timer.
@@ -6041,10 +6050,10 @@ class _EditorScreenState extends State<EditorScreen>
           twoSided: job.destination != null &&
               job.destination!.duplex != PrintDuplex.simplex);
       final injected = widget.printDocument;
-      final paced =
-          PacedPrintSettings.platformSupported && injected == null
+      final paced = pacedSetup ??
+          (PacedPrintSettings.platformSupported && injected == null
               ? await PacedPrintSettings.load()
-              : const PacedPrintSettings();
+              : const PacedPrintSettings());
       if (paced.usable) {
         // Un foglio alla volta, con pausa: parte da solo e va avanti anche
         // fuori da questa pagina e, su Android, con l'app in secondo piano.
@@ -6058,6 +6067,7 @@ class _EditorScreenState extends State<EditorScreen>
           settings: paced,
           notifier: const AndroidPacedPrintNotifier(),
         ));
+        _watchPacedPrint();
         _toast('Stampa a fogli avviata: un foglio ogni ${paced.pauseSeconds} '
             'secondi. Puoi lasciare l\'app.');
       } else if (injected != null) {
@@ -6077,6 +6087,33 @@ class _EditorScreenState extends State<EditorScreen>
           level: DevLogLevel.error);
       if (mounted) _toast(appL10n(context).editorCouldNotPrint(tab.title));
     }
+  }
+
+  /// Le impostazioni della stampa a fogli pronte all'uso: se manca l'indirizzo
+  /// della stampante (o non e' valido) lo chiede e lo salva. Null se si annulla.
+  Future<PacedPrintSettings?> _ensurePacedSettings() async {
+    final saved = await PacedPrintSettings.load();
+    final ready = saved.copyWith(enabled: true);
+    if (ready.usable) return ready;
+    if (!mounted) return null;
+    final entered = await showPacedPrintSetupDialog(context, ready);
+    if (entered == null) return null;
+    await entered.save();
+    return entered;
+  }
+
+  /// Dice com'e' finita la stampa a fogli se l'app e' ancora aperta: finita,
+  /// fermata o interrotta (con il motivo).
+  void _watchPacedPrint() {
+    final status = PacedPrint.instance.status;
+    void listener() {
+      final s = status.value;
+      if (s.running || s.phase == PacedPrintPhase.idle) return;
+      status.removeListener(listener);
+      if (mounted) _toast(s.text);
+    }
+
+    status.addListener(listener);
   }
 
   /// "Salva PDF" dalla finestra di stampa: i fogli composti (pagine scelte,
@@ -7246,6 +7283,26 @@ class _EditorScreenState extends State<EditorScreen>
         run: () => unawaited(_openDeferredPrint()),
       ),
       _MenuAction(
+        id: 'print-paced',
+        requiresDocument: true,
+        icon: Icons.format_list_numbered,
+        title: 'Stampa a fogli…',
+        enabled: PacedPrintSettings.platformSupported,
+        unavailableReason: 'Solo su Android e iPhone',
+        searchTerms: const [
+          'stampa',
+          'fogli',
+          'pagina',
+          'una alla volta',
+          'pausa',
+          'inceppa',
+        ],
+        run: () {
+          final tab = _active;
+          if (tab != null) unawaited(_print(tab, pacedOnly: true));
+        },
+      ),
+      _MenuAction(
         id: 'photos-one-sheet',
         icon: Icons.photo_library_outlined,
         title: 'Foto su un solo foglio…',
@@ -7743,7 +7800,7 @@ class _EditorScreenState extends State<EditorScreen>
       'open-in-word' ||
       'open-in-excel' =>
         'export',
-      'print' || 'deferred-print' => 'share',
+      'print' || 'deferred-print' || 'print-paced' => 'share',
       'settings' || 'updates' => 'app',
       _ => 'other',
     };
@@ -7779,7 +7836,7 @@ class _EditorScreenState extends State<EditorScreen>
         'export-csv' =>
           'Word ed Excel',
         'open-in-word' || 'open-in-excel' => 'In un\'altra app',
-        'print' || 'deferred-print' => 'Stampare',
+        'print' || 'deferred-print' || 'print-paced' => 'Stampare',
         'share' || 'whatsapp' || 'whatsapp-contact' => 'Inviare',
         'settings' => 'Preferenze',
         'updates' => 'Novita\'',
@@ -9985,6 +10042,7 @@ class _EditorScreenState extends State<EditorScreen>
     'open-in-word': 'Apri una copia in Word',
     'open-in-excel': 'Apri una copia in Excel',
     'print': 'Stampa il documento',
+    'print-paced': 'Stampa un foglio alla volta, con pausa, sulla stampante in rete',
     'deferred-print': 'Metti in coda per stampare dopo',
     'share': 'Condividi il file',
     'whatsapp': 'Invia su WhatsApp',

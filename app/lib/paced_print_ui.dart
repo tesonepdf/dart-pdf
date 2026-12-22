@@ -105,11 +105,10 @@ class _PacedPrintSettingsSectionState extends State<PacedPrintSettingsSection> {
           key: const ValueKey('settings-paced-print'),
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(Icons.print_outlined),
-          title: const Text('Stampa un foglio alla volta'),
+          title: const Text('Usa i fogli uno alla volta anche con "Stampa…"'),
           subtitle: const Text(
-              'Manda i fogli alla stampante uno alla volta, con una pausa: '
-              'i fogli non si accavallano. Parte da sola, anche se esci '
-              'dall\'app.'),
+              'La voce Stampa e condividi > "Stampa a fogli…" funziona sempre '
+              'e usa l\'indirizzo e la pausa scelti qui sotto.'),
           value: _settings.enabled,
           onChanged: (value) => _update(_settings.copyWith(enabled: value)),
         ),
@@ -200,4 +199,86 @@ class _PacedPrintSettingsSectionState extends State<PacedPrintSettingsSection> {
       ],
     );
   }
+}
+
+/// La finestra che si apre la prima volta (o se l'indirizzo non va) da
+/// "Stampa a fogli…": indirizzo della stampante e pausa tra i fogli. Torna le
+/// impostazioni con quello che si e' scritto, o null se si annulla.
+Future<PacedPrintSettings?> showPacedPrintSetupDialog(
+  BuildContext context,
+  PacedPrintSettings current,
+) {
+  final host = TextEditingController(text: current.host);
+  var pause = PacedPrintSettings.pauseChoices.contains(current.pauseSeconds)
+      ? current.pauseSeconds
+      : 20;
+  String? error;
+  return showDialog<PacedPrintSettings>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) {
+        void confirm() {
+          if (IppClient.parseAddress(host.text) == null) {
+            setState(() => error =
+                'Scrivi l\'indirizzo della stampante, per esempio 192.168.1.57');
+            return;
+          }
+          Navigator.of(context).pop(
+              current.copyWith(host: host.text.trim(), pauseSeconds: pause));
+        }
+
+        return AlertDialog(
+          key: const ValueKey('paced-print-setup'),
+          title: const Text('Stampa a fogli'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                key: const ValueKey('paced-print-setup-host'),
+                controller: host,
+                autofocus: true,
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+                decoration: InputDecoration(
+                  labelText: 'Indirizzo della stampante',
+                  helperText: 'Lo scrivi una volta sola',
+                  errorText: error,
+                ),
+                onSubmitted: (_) => confirm(),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Expanded(child: Text('Pausa tra i fogli')),
+                  DropdownButton<int>(
+                    key: const ValueKey('paced-print-setup-pause'),
+                    value: pause,
+                    items: [
+                      for (final s in PacedPrintSettings.pauseChoices)
+                        DropdownMenuItem(value: s, child: Text('$s secondi')),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) setState(() => pause = value);
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Annulla'),
+            ),
+            FilledButton(
+              key: const ValueKey('paced-print-setup-ok'),
+              onPressed: confirm,
+              child: const Text('Continua'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
 }
