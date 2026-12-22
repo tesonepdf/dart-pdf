@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'ipp_client.dart';
+import 'mdns_printers.dart';
 import 'paced_print.dart';
 
 /// Impostazioni -> "Stampa a fogli": per le stampanti che inceppano quando i
@@ -45,6 +46,37 @@ class _PacedPrintSettingsSectionState extends State<PacedPrintSettingsSection> {
   void _update(PacedPrintSettings value) {
     setState(() => _settings = value);
     value.save();
+  }
+
+  /// Cerca le stampanti in rete e mette indirizzo e nome da sola.
+  Future<void> _search() async {
+    setState(() {
+      _testing = true;
+      _testResult = 'Cerco la stampante in rete…';
+    });
+    final found = await discoverIppPrinters();
+    FoundPrinter? pick;
+    if (found.length == 1) {
+      pick = found.first;
+    } else if (found.length > 1 && mounted) {
+      pick = await showPrinterChoiceDialog(context, found);
+    }
+    if (!mounted) return;
+    setState(() {
+      _testing = false;
+      if (found.isEmpty) {
+        _testResult = 'Non trovo nessuna stampante in rete. Controlla che '
+            'telefono e stampante siano sulla stessa Wi-Fi.';
+      } else if (pick != null) {
+        _host.text = pick.address;
+        _testResult = 'Trovata: ${pick.label}';
+      } else {
+        _testResult = null;
+      }
+    });
+    if (pick != null) {
+      _update(_settings.copyWith(host: pick.address, name: pick.name));
+    }
   }
 
   Future<void> _test() async {
@@ -121,8 +153,8 @@ class _PacedPrintSettingsSectionState extends State<PacedPrintSettingsSection> {
             autocorrect: false,
             decoration: const InputDecoration(
               labelText: 'Indirizzo della stampante',
-              helperText: 'Per esempio 192.168.1.50 (lo trovi sulla stampante '
-                  'o nelle impostazioni del router)',
+              helperText: 'Di solito si trova da sola: scrivilo a mano solo se '
+                  'la ricerca non la trova',
             ),
             onChanged: (value) =>
                 _update(_settings.copyWith(host: value.trim())),
@@ -148,6 +180,15 @@ class _PacedPrintSettingsSectionState extends State<PacedPrintSettingsSection> {
                 },
               ),
             ],
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton(
+              key: const ValueKey('settings-paced-print-search'),
+              onPressed: _testing ? null : _search,
+              child: const Text('Cerca la stampante'),
+            ),
           ),
           const SizedBox(height: 8),
           Align(
@@ -206,8 +247,9 @@ class _PacedPrintSettingsSectionState extends State<PacedPrintSettingsSection> {
 /// impostazioni con quello che si e' scritto, o null se si annulla.
 Future<PacedPrintSettings?> showPacedPrintSetupDialog(
   BuildContext context,
-  PacedPrintSettings current,
-) {
+  PacedPrintSettings current, {
+  String? note,
+}) {
   final host = TextEditingController(text: current.host);
   var pause = PacedPrintSettings.pauseChoices.contains(current.pauseSeconds)
       ? current.pauseSeconds
@@ -234,6 +276,11 @@ Future<PacedPrintSettings?> showPacedPrintSetupDialog(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (note != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(note),
+                ),
               TextField(
                 key: const ValueKey('paced-print-setup-host'),
                 controller: host,
@@ -242,7 +289,7 @@ Future<PacedPrintSettings?> showPacedPrintSetupDialog(
                 autocorrect: false,
                 decoration: InputDecoration(
                   labelText: 'Indirizzo della stampante',
-                  helperText: 'Lo scrivi una volta sola',
+                  helperText: 'Per esempio 192.168.1.57',
                   errorText: error,
                 ),
                 onSubmitted: (_) => confirm(),
@@ -279,6 +326,27 @@ Future<PacedPrintSettings?> showPacedPrintSetupDialog(
           ],
         );
       },
+    ),
+  );
+}
+
+/// Se in rete ci sono piu' stampanti: quale usare.
+Future<FoundPrinter?> showPrinterChoiceDialog(
+  BuildContext context,
+  List<FoundPrinter> found,
+) {
+  return showDialog<FoundPrinter>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      key: const ValueKey('printer-choice'),
+      title: const Text('Che stampante usi?'),
+      children: [
+        for (final printer in found)
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(context).pop(printer),
+            child: Text(printer.label),
+          ),
+      ],
     ),
   );
 }

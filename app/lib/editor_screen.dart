@@ -6093,13 +6093,29 @@ class _EditorScreenState extends State<EditorScreen>
   /// della stampante (o non e' valido) lo chiede e lo salva. Null se si annulla.
   Future<PacedPrintSettings?> _ensurePacedSettings() async {
     final saved = await PacedPrintSettings.load();
-    final ready = saved.copyWith(enabled: true);
-    if (ready.usable) return ready;
+    final resolution = await resolvePacedPrinter(
+      saved,
+      onSearching: () {
+        if (mounted) _toast('Cerco la stampante in rete…');
+      },
+      choose: (found) async =>
+          mounted ? showPrinterChoiceDialog(context, found) : null,
+    );
     if (!mounted) return null;
-    final entered = await showPacedPrintSetupDialog(context, ready);
-    if (entered == null) return null;
-    await entered.save();
-    return entered;
+    var result = resolution.settings;
+    if (result == null) {
+      if (!resolution.noneFound) return null; // ha annullato la scelta
+      // Nessuna stampante trovata da sola: ultima possibilita', a mano.
+      result = await showPacedPrintSetupDialog(
+        context,
+        saved.copyWith(enabled: true),
+        note: 'Non trovo la stampante in rete. Controlla che telefono e '
+            'stampante siano sulla stessa Wi-Fi, oppure scrivi l\'indirizzo.',
+      );
+      if (result == null) return null;
+    }
+    await result.save();
+    return result;
   }
 
   /// Dice com'e' finita la stampa a fogli se l'app e' ancora aperta: finita,

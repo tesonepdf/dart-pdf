@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_log.dart';
 import 'ipp_client.dart';
+import 'mdns_printers.dart';
 
 /// Le scelte per "Stampa un foglio alla volta": acceso o spento, l'indirizzo
 /// della stampante in rete e i secondi di pausa tra un foglio e l'altro.
@@ -16,10 +17,15 @@ class PacedPrintSettings {
   const PacedPrintSettings({
     this.enabled = false,
     this.host = '',
+    this.name = '',
     this.pauseSeconds = 20,
   });
 
   final bool enabled;
+
+  /// Il nome con cui la stampante si annuncia in rete (`Pantum M7100DW
+  /// Series`): serve a ritrovarla da sola se cambia l'indirizzo.
+  final String name;
 
   /// L'indirizzo della stampante, come lo scrive l'utente (`192.168.1.50`).
   final String host;
@@ -30,6 +36,7 @@ class PacedPrintSettings {
 
   static const _enabledKey = 'print.paced.enabled';
   static const _hostKey = 'print.paced.host';
+  static const _nameKey = 'print.paced.name';
   static const _pauseKey = 'print.paced.pause';
 
   /// Solo telefoni: sul computer la stampa dalla coda di Windows ha gia' le
@@ -42,10 +49,16 @@ class PacedPrintSettings {
   /// Acceso e con un indirizzo valido: la stampa usa i fogli uno alla volta.
   bool get usable => enabled && IppClient.parseAddress(host) != null;
 
-  PacedPrintSettings copyWith({bool? enabled, String? host, int? pauseSeconds}) =>
+  PacedPrintSettings copyWith({
+    bool? enabled,
+    String? host,
+    String? name,
+    int? pauseSeconds,
+  }) =>
       PacedPrintSettings(
         enabled: enabled ?? this.enabled,
         host: host ?? this.host,
+        name: name ?? this.name,
         pauseSeconds: pauseSeconds ?? this.pauseSeconds,
       );
 
@@ -54,6 +67,7 @@ class PacedPrintSettings {
     return PacedPrintSettings(
       enabled: prefs.getBool(_enabledKey) ?? false,
       host: prefs.getString(_hostKey) ?? '',
+      name: prefs.getString(_nameKey) ?? '',
       pauseSeconds: prefs.getInt(_pauseKey) ?? 20,
     );
   }
@@ -62,7 +76,66 @@ class PacedPrintSettings {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_enabledKey, enabled);
     await prefs.setString(_hostKey, host.trim());
+    await prefs.setString(_nameKey, name);
     await prefs.setInt(_pauseKey, pauseSeconds);
+  }
+}
+
+/// Com'e' andata la ricerca della stampante da usare.
+class PacedPrinterResolution {
+  const PacedPrinterResolution(this.settings, {this.noneFound = false});
+
+  /// Le impostazioni pronte (con indirizzo e nome), o null.
+  final PacedPrintSettings? settings;
+
+  /// Vero se in rete non si e' trovata nessuna stampante (se invece e'
+  /// null senza questo, l'utente ha annullato la scelta).
+  final bool noneFound;
+}
+
+/// Trova da sola la stampante da usare, come fa "Stampa…": prova quella
+/// salvata; se non risponde (l'indirizzo e' cambiato, o e' la prima volta) la
+/// cerca in rete. Se ne trova una sola la usa; se ne trova di piu' ritrova
+/// quella col nome salvato o, se non c'e', fa scegliere con [choose].
+Future<PacedPrinterResolution> resolvePacedPrinter(
+  PacedPrintSettings saved, {
+  required Future<FoundPrinter?> Function(List<FoundPrinter> found) choose,
+  void Function()? onSearching,
+  Future<List<FoundPrinter>> Function()? discover,
+  Future<bool> Function(Uri uri)? probe,
+}) async {
+  final ready = saved.copyWith(enabled: true);
+  final uri = IppClient.parseAddress(ready.host);
+  if (uri != null && await (probe ?? _probePrinter)(uri)) {
+    return PacedPrinterResolution(ready);
+  }
+  onSearching?.call();
+  final found = await (discover ?? discoverIppPrinters)();
+  if (found.isEmpty) return const PacedPrinterResolution(null, noneFound: true);
+  final wanted = ready.name.toLowerCase();
+  final sameName = [
+    for (final f in found)
+      if (wanted.isNotEmpty && f.name.toLowerCase() == wanted) f,
+  ];
+  final FoundPrinter? pick = sameName.length == 1
+      ? sameName.first
+      : found.length == 1
+          ? found.first
+          : await choose(found);
+  if (pick == null) return const PacedPrinterResolution(null);
+  return PacedPrinterResolution(
+      ready.copyWith(host: pick.address, name: pick.name));
+}
+
+Future<bool> _probePrinter(Uri uri) async {
+  final client = IppClient(uri, timeout: const Duration(seconds: 4));
+  try {
+    await client.printerInfo();
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    client.close();
   }
 }
 
