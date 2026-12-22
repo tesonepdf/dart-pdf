@@ -14,7 +14,8 @@
         android:label="${appLabel}"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round">
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:usesCleartextTraffic="true">
         <meta-data
             android:name="io.flutter.embedding.android.EnableImpeller"
             android:value="true" />
@@ -262,6 +263,11 @@
         <!-- Tiene vivo il lavoro dell'OCR quando l'app non è più davanti. -->
         <service
             android:name=".ScaricoService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <!-- Stampa un foglio alla volta con la pausa: tiene viva l'app. -->
+        <service
+            android:name=".StampaService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <service

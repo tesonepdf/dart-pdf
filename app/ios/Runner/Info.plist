@@ -99,6 +99,13 @@
 	<false/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>DartPDF si collega alla stampante in rete per stampare un foglio alla volta.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>DartPDF uses the camera to scan documents into a PDF.</string>
 </dict>

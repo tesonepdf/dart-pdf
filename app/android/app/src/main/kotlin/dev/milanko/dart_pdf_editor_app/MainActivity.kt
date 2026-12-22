@@ -203,6 +203,35 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
                 }
             }
 
+        // Stampa un foglio alla volta con la pausa: servizio in primo piano con notifica.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.milanko.dartpdf/print_service")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "start" -> {
+                        askNotificationPermissionOnce()
+                        StampaService.avvia(this)
+                        result.success(null)
+                    }
+                    "update" -> {
+                        StampaService.aggiorna(this, call.argument<String>("text") ?: "")
+                        result.success(null)
+                    }
+                    "end" -> {
+                        StampaService.fine(
+                            this,
+                            call.argument<String>("title") ?: "Stampa a fogli",
+                            call.argument<String>("text") ?: ""
+                        )
+                        result.success(null)
+                    }
+                    "stop" -> {
+                        StampaService.ferma(this)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
         // OCR in background: servizio in primo piano con notifica di avanzamento.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.milanko.dartpdf/ocr_service")
             .setMethodCallHandler { call, result ->

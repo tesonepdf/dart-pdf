@@ -20,6 +20,8 @@ import 'l10n/app_localizations.dart';
 import 'language_names.dart';
 import 'measure_scale_setting.dart';
 import 'ocr.dart';
+import 'paced_print.dart';
+import 'paced_print_ui.dart';
 import 'ocr_auto.dart';
 import 'performance_screen.dart';
 import 'open_with_rank.dart';
@@ -324,6 +326,12 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                       if (OnDeviceOcr.isSupported)
                         _TextRecognitionSection(setting: widget.autoOcr),
                     ],
+                  ),
+                if (PacedPrintSettings.platformSupported)
+                  _SettingsSection(
+                    title: 'Stampa a fogli',
+                    initiallyExpanded: widget.initialSection == 'Stampa a fogli',
+                    children: const [PacedPrintSettingsSection()],
                   ),
                 _SettingsSection(
                   title: 'Sistema',

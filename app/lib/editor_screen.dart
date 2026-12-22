@@ -97,6 +97,7 @@ import 'tab_drag.dart';
 import 'unsaved_changes.dart';
 import 'unsaved_changes_store.dart';
 import 'update.dart';
+import 'paced_print.dart';
 import 'update_handoff.dart';
 import 'update_install_flow.dart';
 import 'save_folder.dart';
@@ -6040,7 +6041,26 @@ class _EditorScreenState extends State<EditorScreen>
           twoSided: job.destination != null &&
               job.destination!.duplex != PrintDuplex.simplex);
       final injected = widget.printDocument;
-      if (injected != null) {
+      final paced =
+          PacedPrintSettings.platformSupported && injected == null
+              ? await PacedPrintSettings.load()
+              : const PacedPrintSettings();
+      if (paced.usable) {
+        // Un foglio alla volta, con pausa: parte da solo e va avanti anche
+        // fuori da questa pagina e, su Android, con l'app in secondo piano.
+        if (PacedPrint.instance.running) {
+          _toast('C\'e\' gia\' una stampa a fogli in corso');
+          return;
+        }
+        unawaited(PacedPrint.instance.start(
+          sheets: await _asSeenOnScreen(bytes),
+          title: tab.title,
+          settings: paced,
+          notifier: const AndroidPacedPrintNotifier(),
+        ));
+        _toast('Stampa a fogli avviata: un foglio ogni ${paced.pauseSeconds} '
+            'secondi. Puoi lasciare l\'app.');
+      } else if (injected != null) {
         await injected(bytes: bytes, title: tab.title);
       } else {
         await printPdfWithProgress(context,
