@@ -61,6 +61,15 @@ void main() {
     expect(find.text('Apri un fumetto (.cbz)…'), findsOneWidget);
     expect(find.byKey(const ValueKey('menu-open-epub')), findsOneWidget);
     expect(find.text('Apri un libro (.epub)…'), findsOneWidget);
+    // "Stampa a fogli…" sta sotto "Stampa differita…".
+    expect(find.byKey(const ValueKey('menu-deferred-print')), findsOneWidget);
+    expect(find.byKey(const ValueKey('menu-print-paced')), findsOneWidget);
+    expect(find.text('Stampa a fogli…'), findsOneWidget);
+    final deferredY =
+        tester.getTopLeft(find.byKey(const ValueKey('menu-deferred-print'))).dy;
+    final pacedY =
+        tester.getTopLeft(find.byKey(const ValueKey('menu-print-paced'))).dy;
+    expect(pacedY, greaterThan(deferredY));
   });
 
   testWidgets('senza documento non c\'è Esporta come testo ma c\'è Foto in PDF',

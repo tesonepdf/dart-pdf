@@ -7303,8 +7303,9 @@ class _EditorScreenState extends State<EditorScreen>
         requiresDocument: true,
         icon: Icons.format_list_numbered,
         title: 'Stampa a fogli…',
-        enabled: PacedPrintSettings.platformSupported,
-        unavailableReason: 'Solo su Android e iPhone',
+        unavailableReason: PacedPrintSettings.platformSupported
+            ? null
+            : 'Solo su Android e iPhone',
         searchTerms: const [
           'stampa',
           'fogli',
