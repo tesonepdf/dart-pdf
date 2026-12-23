@@ -6017,6 +6017,11 @@ class _EditorScreenState extends State<EditorScreen>
       // toccare le impostazioni. Se l'indirizzo della stampante non c'e' o non
       // va, lo si chiede ora, una volta sola.
       PacedPrintSettings? pacedSetup;
+      if (pacedOnly && !PacedPrintSettings.platformSupported) {
+        // La voce c'e' su ogni sistema; dove non si puo' dice perche'.
+        _toast('La stampa a fogli funziona solo su Android e iPhone');
+        return;
+      }
       if (pacedOnly) {
         pacedSetup = await _ensurePacedSettings();
         if (pacedSetup == null || !mounted) return;
@@ -7303,9 +7308,6 @@ class _EditorScreenState extends State<EditorScreen>
         requiresDocument: true,
         icon: Icons.format_list_numbered,
         title: 'Stampa a fogli…',
-        unavailableReason: PacedPrintSettings.platformSupported
-            ? null
-            : 'Solo su Android e iPhone',
         searchTerms: const [
           'stampa',
           'fogli',

@@ -265,6 +265,14 @@
             android:name=".ScaricoService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- Aggiornamento finito: notifica "DartPDF aggiornato". -->
+        <receiver
+            android:name=".AggiornatoReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <!-- Stampa un foglio alla volta con la pausa: tiene viva l'app. -->
         <service
             android:name=".StampaService"
