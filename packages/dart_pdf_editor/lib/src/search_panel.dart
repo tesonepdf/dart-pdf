@@ -721,6 +721,29 @@ class _PdfSearchResultsPanelState extends State<PdfSearchResultsPanel> {
             ),
           ]),
         ),
+        // La spunta che sceglie tutte le parole trovate: apre anche la
+        // sezione "Marca", cosi' si evidenziano con un tocco.
+        if (widget.editing != null)
+          CheckboxListTile(
+            key: const ValueKey('pdf-search-pick-all'),
+            dense: true,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text(Localizations.localeOf(context).languageCode == 'it'
+                ? 'Seleziona tutti'
+                : 'Select all'),
+            tristate: true,
+            value: _pickedNow.isEmpty
+                ? false
+                : (_pickedNow.length == results.length ? true : null),
+            onChanged: (_) => setState(() {
+              if (_pickedNow.length == results.length) {
+                _pickedNow.clear();
+              } else {
+                _pickedNow.addAll([for (var i = 0; i < results.length; i++) i]);
+                _markExpanded = true;
+              }
+            }),
+          ),
         Expanded(
           child: ScrollConfiguration(
             behavior:
