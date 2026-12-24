@@ -8955,7 +8955,7 @@ class _EditorScreenState extends State<EditorScreen>
                   // aside, so the field and the "more" button stay visible
                   // il numero di pagina sta nella pastiglia sotto la barra
                   if (toolPart != null) toolPart,
-                  if (phone && undoRedo != null && !_readOnly)
+                  if (phone && undoRedo != null)
                     hideWhileSearching(undoRedo),
                   if (searchPart != null) searchPart,
                 ],
@@ -10253,8 +10253,9 @@ class _EditorScreenState extends State<EditorScreen>
                   tab.readMode = false;
                   _readOnlyChoice = false;
                 }),
-              ))
-            else if (session != null) ...[
+              )),
+            // Annulla e Ripeti ci sono sempre, anche in sola lettura
+            if (session != null) ...[
               button(history('tesone-undo', 'Annulla', Icons.undo,
                   () => session.canUndo, session.undo)),
               button(history('tesone-redo', 'Ripeti', Icons.redo,
