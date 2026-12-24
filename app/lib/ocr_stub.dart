@@ -26,6 +26,8 @@ class OnDeviceOcr {
   bool get isBusy => false;
 
   void cancel() {}
+
+  void switchToFast() {}
   Future<void> acknowledgeResult(Uint8List result) async {}
   Future<void> recover(
     BuildContext context, {
