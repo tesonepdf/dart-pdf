@@ -130,6 +130,43 @@ abstract final class PdfOcrModels {
     'https://raw.githubusercontent.com/tesonepdf/dart-pdf/main/packages/pdf_ocr_ondevice/assets/ocr/',
   );
 
+  /// PP-OCRv6 *medium* (~34.5M parameters, ~139 MB): the precise tier. The
+  /// files are PaddlePaddle's own ONNX exports, pinned to a revision; the
+  /// dictionary is the `character_dict` of the recognizer's `inference.yml`.
+  static final PdfOcrModel ppOcrV6Medium = PdfOcrModel(
+    id: 'pp-ocrv6-medium',
+    displayName: 'PP-OCRv6 medium',
+    description: 'Precise on-device OCR (PaddleOCR PP-OCRv6 medium).',
+    languages: const ['it', 'en'],
+    detectionSideLimit: 3200,
+    detection: PdfOcrModelFile(
+      name: 'det.onnx',
+      url: Uri.parse('https://huggingface.co/PaddlePaddle/'
+          'PP-OCRv6_medium_det_onnx/resolve/'
+          '61323801669c338b7891481ec7bac61ce31b576a/inference.onnx'),
+      sha256:
+          'eb13b44b25bb36f89528b68720af8a61d9cf381176107f465db1757b65d086e1',
+      sizeBytes: 62032837,
+    ),
+    recognition: PdfOcrModelFile(
+      name: 'rec.onnx',
+      url: Uri.parse('https://huggingface.co/PaddlePaddle/'
+          'PP-OCRv6_medium_rec_onnx/resolve/'
+          '50c7eacafc52fa7bcf4194e8cd08e46f8558504b/inference.onnx'),
+      sha256:
+          '9c09abf0957f7968c7586464b7397b84ad2387a0497a351af40e9acc71b673ba',
+      sizeBytes: 76554979,
+    ),
+    dictionary: PdfOcrModelFile(
+      name: 'rec.yml',
+      url: Uri.parse('https://huggingface.co/PaddlePaddle/'
+          'PP-OCRv6_medium_rec_onnx/resolve/'
+          '50c7eacafc52fa7bcf4194e8cd08e46f8558504b/inference.yml'),
+      sha256:
+          '991b700facf5b50a7de193468207d5f4255b538dde0d312ae3b7c7a9b6873129',
+    ),
+  );
+
   /// PP-OCRv5 *mobile* - the small (~5M-parameter, ~21 MB total) classic
   /// detect+recognize pipeline. Runs on CPU on every supported platform; the
   /// recommended offline default. Multilingual dictionary (CJK + Latin), so

@@ -66,6 +66,7 @@ import 'keyless_signing.dart';
 import 'l10n/app_l10n.dart';
 import 'new_document.dart';
 import 'ocr.dart';
+import 'ocr_fast.dart';
 import 'ocr_jobs.dart' show ocrStableKey;
 import 'ocr_auto.dart';
 import 'ocr_cache.dart';
@@ -1821,6 +1822,31 @@ class _EditorScreenState extends State<EditorScreen>
           level: DevLogLevel.error);
       return null;
     }
+  }
+
+  /// La X dell'OCR: su Android si puo' passare al veloce invece di annullare.
+  Future<void> _onOcrCancel() async {
+    if (!FastOcr.isSupported || FastOcr.selected) return _ocr.cancel();
+    final choice = await showPdfDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('OCR preciso in corso'),
+        children: [
+          for (final (id, label) in const [
+            ('keep', 'Continua preciso'),
+            ('fast', 'Passa a OCR veloce (ML Kit)'),
+            ('stop', 'Annulla OCR'),
+          ])
+            SimpleDialogOption(
+              key: ValueKey('ocr-choice-$id'),
+              onPressed: () => Navigator.of(dialogContext).pop(id),
+              child: Text(label),
+            ),
+        ],
+      ),
+    );
+    if (choice == 'fast') _ocr.switchToFast();
+    if (choice == 'stop') _ocr.cancel();
   }
 
   Future<void> _preloadOcr(DocumentTab tab) async {
@@ -9492,7 +9518,7 @@ class _EditorScreenState extends State<EditorScreen>
         builder: (context, status, _) => status == null ||
                 (_quietOcrTab != null && !identical(_active, _quietOcrTab))
             ? const SizedBox.shrink()
-            : OcrStatusChip(status: status, onCancel: _ocr.cancel),
+            : OcrStatusChip(status: status, onCancel: _onOcrCancel),
       ),
       if (_reading(tab))
         IconButton(

@@ -9,6 +9,7 @@ import 'package:pdf_ocr_ondevice/pdf_ocr_ondevice.dart';
 
 import 'l10n/app_l10n.dart';
 import 'l10n/app_localizations.dart';
+import 'ocr_fast.dart';
 import 'ocr_background.dart';
 import 'ocr_cache.dart';
 import 'ocr_jobs.dart';
@@ -36,7 +37,7 @@ class OnDeviceOcr {
         _cacheOverride = cache;
 
   final PdfOcrModelManager _manager = PdfOcrModelManager();
-  final PdfOcrModel _model = PdfOcrModels.ppOcrV5Mobile;
+  final PdfOcrModel _model = PdfOcrModels.ppOcrV6Medium;
 
   /// The current job's progress, or null when nothing is running. The app bar
   /// listens to this to show a progress chip with a cancel button.
@@ -159,9 +160,11 @@ class OnDeviceOcr {
         final recognized = await _jobs.recognized(job);
         // Il testo letto resta in memoria: alla prossima apertura dello
         // stesso file non si rifà la scansione.
-        await cache.saveQuietly(job.sourceHash, job.pageCount, recognized);
+        if (!FastOcr.selected) {
+          await cache.saveQuietly(job.sourceHash, job.pageCount, recognized);
+        }
         final stable = job.stableKey;
-        if (stable != null) {
+        if (stable != null && !FastOcr.selected) {
           await cache.saveQuietly(stable, job.pageCount, recognized);
         }
         onRecognized(recognized);
@@ -172,9 +175,11 @@ class OnDeviceOcr {
         final result = await _delivery.take(job);
         if (result == null) return;
         final recognized = await _jobs.recognized(job);
-        await cache.saveQuietly(job.sourceHash, job.pageCount, recognized);
+        if (!FastOcr.selected) {
+          await cache.saveQuietly(job.sourceHash, job.pageCount, recognized);
+        }
         final stable = job.stableKey;
-        if (stable != null) {
+        if (stable != null && !FastOcr.selected) {
           await cache.saveQuietly(stable, job.pageCount, recognized);
         }
         final spans = recognized.values.fold<int>(0, (n, s) => n + s.length);
@@ -183,7 +188,7 @@ class OnDeviceOcr {
       }
     } else if (job.state == OcrJobState.cancelled) {
       await _jobs.delete(job.id);
-      onToast(l10n.ocrCancelled);
+      if (!_restartFast) onToast(l10n.ocrCancelled);
     } else if (job.state == OcrJobState.failed) {
       onToast(l10n.ocrFailed(job.error ?? 'OCR worker stopped'));
     }
@@ -254,6 +259,9 @@ class OnDeviceOcr {
       return;
     }
     _cancelled = false;
+    // Si parte sempre precisi; il veloce si sceglie dalla X.
+    FastOcr.selected = false;
+    _restartFast = false;
     _status(OcrJobStatus(phase: OcrPhase.preparing, title: title));
 
     // Make sure the model is present (download it on first use).
@@ -286,18 +294,35 @@ class OnDeviceOcr {
     }
 
     try {
-      final job = await _jobs.create(bytes, title, automatic: automatic);
-      await _runSaved(job,
-          l10n: l10n,
-          onToast: onToast,
-          onComplete: onComplete,
-          onRecognized: onRecognized);
+      while (true) {
+        final job = await _jobs.create(bytes, title, automatic: automatic);
+        await _runSaved(job,
+            l10n: l10n,
+            onToast: onToast,
+            onComplete: onComplete,
+            onRecognized: onRecognized);
+        if (!_restartFast || _disposed) break;
+        _restartFast = false;
+        _cancelled = false;
+        FastOcr.selected = true;
+        _status(OcrJobStatus(phase: OcrPhase.preparing, title: title));
+      }
     } catch (e) {
       if (!_disposed) onToast(l10n.ocrFailed(e.toString()));
     } finally {
+      FastOcr.selected = false;
       _jobId = null;
       _status(null);
     }
+  }
+
+  bool _restartFast = false;
+
+  /// Ferma il lavoro preciso e lo rifa' con l'OCR veloce.
+  void switchToFast() {
+    if (!isBusy) return;
+    _restartFast = true;
+    cancel();
   }
 
   Future<bool?> _confirmDownload(BuildContext context) {

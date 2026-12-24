@@ -107,7 +107,10 @@ class CtcDecoder {
 /// line). A trailing space token is appended when the file does not already
 /// end with one, matching PP-OCR's `use_space_char` default.
 List<String> parseDictionary(String contents, {bool addSpace = true}) {
-  final lines = contents.split('\n');
+  // PP-OCRv6 ships the dictionary inside `inference.yml`.
+  final lines = contents.contains('character_dict:')
+      ? _yamlCharacters(contents)
+      : contents.split('\n');
   // Drop a single trailing empty line from the final newline.
   if (lines.isNotEmpty && lines.last.isEmpty) lines.removeLast();
   final out = [
@@ -115,4 +118,40 @@ List<String> parseDictionary(String contents, {bool addSpace = true}) {
   ];
   if (addSpace && (out.isEmpty || out.last != ' ')) out.add(' ');
   return out;
+}
+
+List<String> _yamlCharacters(String yaml) {
+  final item = RegExp(r'^ *- ');
+  final out = <String>[];
+  var inside = false;
+  for (var line in yaml.split('\n')) {
+    if (line.endsWith('\r')) line = line.substring(0, line.length - 1);
+    if (!inside) {
+      inside = line.trim() == 'character_dict:';
+      continue;
+    }
+    final match = item.firstMatch(line);
+    if (match == null) break;
+    out.add(_yamlScalar(line.substring(match.end)));
+  }
+  return out;
+}
+
+String _yamlScalar(String value) {
+  if (value.length < 2) return value;
+  final body = value.substring(1, value.length - 1);
+  if (value.startsWith("'") && value.endsWith("'")) {
+    return body.replaceAll("''", "'");
+  }
+  if (value.startsWith('"') && value.endsWith('"')) {
+    return body.replaceAllMapped(
+        RegExp(r'\\(?:u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8})|x([0-9A-Fa-f]{2})|(.))'),
+        (m) {
+      final hex = m[1] ?? m[2] ?? m[3];
+      return hex != null
+          ? String.fromCharCode(int.parse(hex, radix: 16))
+          : m[4]!;
+    });
+  }
+  return value;
 }

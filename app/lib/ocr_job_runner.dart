@@ -4,6 +4,7 @@ import 'package:pdf_document/pdf_document.dart';
 import 'package:dart_pdf_editor/dart_pdf_editor.dart';
 import 'package:pdf_graphics/pdf_graphics.dart' show pdfPageLooksScanned;
 import 'package:pdf_ocr_ondevice/pdf_ocr_ondevice.dart';
+import 'ocr_fast.dart';
 import 'ocr_jobs.dart';
 import 'ocr_status.dart';
 
@@ -19,6 +20,7 @@ Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
     OcrCancellation? cancellation}) async {
   final manager = PdfOcrModelManager();
   OnDeviceOcrEngine? engine;
+  final fast = FastOcr.selected;
   // Cache delle immagini decodificate solo per questo OCR: la cache condivisa
   // col visualizzatore non si riempie di scansioni, e le texture di ogni
   // pagina si rilasciano appena la pagina e' letta (utile soprattutto su
@@ -32,13 +34,13 @@ Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
       throw const FormatException(
           'OCR job page count does not match its snapshot');
     }
-    if (!await manager.isDownloaded(PdfOcrModels.ppOcrV5Mobile)) {
+    if (!fast && !await manager.isDownloaded(PdfOcrModels.ppOcrV6Medium)) {
       job.workPhase = OcrPhase.downloading;
       await jobs.save(job);
       onProgress?.call(job);
       // Annullando non si aspetta la fine dello scaricamento: continua da solo
       // in secondo piano e il modello resta pronto per la prossima volta.
-      final download = manager.download(PdfOcrModels.ppOcrV5Mobile);
+      final download = manager.download(PdfOcrModels.ppOcrV6Medium);
       await (cancellation == null ? download : cancellation.guard(download));
     }
     if ((cancellation?.isCancelled ?? false) ||
@@ -49,8 +51,11 @@ Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
     }
     job.workPhase = OcrPhase.preparing;
     await jobs.save(job);
-    engine = await OnDeviceOcrEngine.fromDownloadedModel(
-        manager, PdfOcrModels.ppOcrV5Mobile);
+    if (!fast) {
+      engine = await OnDeviceOcrEngine.fromDownloadedModel(
+          manager, PdfOcrModels.ppOcrV6Medium);
+    }
+    final PdfOcrEngine reader = engine ?? MlKitOcrEngine();
     if (cancellation?.isCancelled ?? false) {
       job.state = OcrJobState.cancelled;
       await jobs.save(job);
@@ -68,7 +73,7 @@ Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
           return [];
         }
         try {
-          return await editor.recognizeOcr(i, engine!,
+          return await editor.recognizeOcr(i, reader,
               pixelRatio:
                   OcrRunnerEngine.pixelRatioFor(editor.document.page(i)),
               rasterizer: rasterizer);

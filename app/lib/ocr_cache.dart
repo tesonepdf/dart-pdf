@@ -25,7 +25,7 @@ class OcrCache {
   final int maxEntries;
 
   static const _indexKey = 'cache_index';
-  static const _version = 1;
+  static const _version = 2;
 
   /// L'impronta del file: la chiave con cui si ritrova il suo OCR.
   static String keyFor(Uint8List bytes) => sha256.convert(bytes).toString();

@@ -78,6 +78,7 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MlKitOcr.register(flutterEngine.dartExecutor.binaryMessenger)
         keyboardChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger, "dev.milanko.dartpdf/keyboard"
         ).also { keyboard ->

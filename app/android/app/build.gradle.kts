@@ -102,6 +102,8 @@ kotlin {
 }
 
 dependencies {
+    // OCR veloce (alfabeto latino, modello incluso nell'app).
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16")
 }
