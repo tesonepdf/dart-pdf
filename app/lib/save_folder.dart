@@ -120,24 +120,47 @@ class SaveFolder {
       folder = await pick();
       if (folder == null) return SaveResult.cancelled;
     }
-    final name = fileNameFor(suggestedName);
-    try {
-      final savedUri = await _channel.invokeMethod<String>('save', {
-        'treeUri': folder.uri,
-        'name': name,
-        'bytes': bytes,
-      });
-      AppLog.instance.ok('Salvataggio documento',
-          'Scritto "$name" nella cartella "${folder.name}"');
-      // Il nativo risponde con l'indirizzo del file; le versioni vecchie con
-      // "ok", che non e' un indirizzo.
-      final fileUri = (savedUri != null && savedUri.contains('://'))
-          ? savedUri
-          : null;
-      return SaveResult.savedInFolder(folder.name, name, uri: fileUri);
-    } catch (e, s) {
-      AppLog.instance.error('Salvataggio documento', e, s);
-      return SaveResult.failed(e);
+    var target = folder;
+    var name = fileNameFor(suggestedName);
+    var retried = false;
+    while (true) {
+      try {
+        final savedUri = await _channel.invokeMethod<String>('save', {
+          'treeUri': target.uri,
+          'name': name,
+          'bytes': bytes,
+        });
+        AppLog.instance.ok('Salvataggio documento',
+            'Scritto "$name" nella cartella "${target.name}"');
+        // Il nativo risponde con l'indirizzo del file; le versioni vecchie con
+        // "ok", che non e' un indirizzo.
+        final fileUri = (savedUri != null && savedUri.contains('://'))
+            ? savedUri
+            : null;
+        return SaveResult.savedInFolder(target.name, name, uri: fileUri);
+      } catch (e, s) {
+        AppLog.instance.error('Salvataggio documento', e, s);
+        if (retried || !_permissionLost(e)) return SaveResult.failed(e);
+        retried = true;
+        // Android non concede piu' la cartella (app reinstallata, cartella
+        // spostata o eliminata): la si fa riscegliere e si riprova.
+        await clear();
+        if (!context.mounted || !await _askToChoose(context)) {
+          return SaveResult.cancelled;
+        }
+        final again = await pick();
+        if (again == null) return SaveResult.cancelled;
+        target = again;
+        // Nella cartella appena scelta non si sovrascrive senza aver chiesto.
+        final base = name.substring(0, name.length - 4);
+        for (var i = 2; await exists(name); i++) {
+          name = '$base ($i).pdf';
+        }
+      }
     }
   }
+
+  static bool _permissionLost(Object e) =>
+      e is PlatformException &&
+      (e.message ?? '').contains('java.lang.SecurityException');
 }
