@@ -75,7 +75,23 @@ class OcrResultDelivery {
 String ocrStableKey(Uint8List bytes, int pageCount) {
   const prefix = 1024 * 1024;
   final head = bytes.length > prefix ? bytes.sublist(0, prefix) : bytes;
-  return '${sha256.convert(head)}_$pageCount';
+  // Ruotare una pagina aggiunge solo in coda: senza il verso delle pagine si
+  // riprendeva il testo letto quando erano coricate. Con le pagine dritte
+  // l'impronta resta quella di prima.
+  var turns = const <int>[];
+  try {
+    final document = PdfDocument.open(bytes);
+    final rotations = [
+      for (var i = 0; i < document.pageCount; i++) document.page(i).rotation,
+    ];
+    if (rotations.any((r) => r != 0)) turns = rotations;
+  } catch (_) {
+    // File non leggibile qui (per esempio cifrato): vale la sola testa.
+  }
+  final digest = turns.isEmpty
+      ? sha256.convert(head)
+      : sha256.convert([...head, ...utf8.encode(turns.join(','))]);
+  return '${digest}_$pageCount';
 }
 
 class OcrSavedJob {

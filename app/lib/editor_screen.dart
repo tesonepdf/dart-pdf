@@ -5066,7 +5066,10 @@ class _EditorScreenState extends State<EditorScreen>
           ocrStableKey(controller.bytes, pageCount),
           pageCount: pageCount,
         );
-    if (spans == null) return false;
+    // Una lettura andata a vuoto non vale come "gia' letto": si riprova.
+    if (spans == null || spans.values.every((page) => page.isEmpty)) {
+      return false;
+    }
     if (!mounted || !_tabs.contains(tab) || tab.session != controller) {
       return true;
     }
