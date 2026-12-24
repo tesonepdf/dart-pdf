@@ -8114,6 +8114,62 @@ class _EditorScreenState extends State<EditorScreen>
             : 'Le pagine hanno già la stessa misura');
       }
 
+      // Una sola voce per misura e verso del foglio.
+      Future<void> resizeMenu() async {
+        final count = session.document.pageCount;
+        final current =
+            (tab.viewer?.currentPage ?? 0).clamp(0, count - 1).toInt();
+        var turnAll = false;
+        final choice = await showPdfDialog<String>(
+          context: this.context,
+          builder: (dialogContext) => StatefulBuilder(
+            builder: (dialogContext, setDialogState) {
+              Widget option(String id, IconData icon, String label) => ListTile(
+                    key: ValueKey('resize-$id'),
+                    leading: Icon(icon),
+                    title: Text(label),
+                    onTap: () => Navigator.of(dialogContext).pop(id),
+                  );
+              return SimpleDialog(
+                title: const Text('Ridimensiona'),
+                children: [
+                  option('page', Icons.aspect_ratio, 'Misura di questa pagina…'),
+                  if (count > 1) ...[
+                    option(
+                        'all', Icons.aspect_ratio, 'Misura di tutte le pagine…'),
+                    option('same', Icons.copy_all_outlined,
+                        'Tutte uguali a questa'),
+                  ],
+                  const Divider(),
+                  option('left', Icons.rotate_left, 'Gira a sinistra'),
+                  option('right', Icons.rotate_right, 'Gira a destra'),
+                  option('half', Icons.cached, 'Capovolgi (180°)'),
+                  if (count > 1)
+                    CheckboxListTile(
+                      key: const ValueKey('resize-turn-all'),
+                      title: const Text('Gira tutte le pagine'),
+                      value: turnAll,
+                      onChanged: (v) =>
+                          setDialogState(() => turnAll = v ?? false),
+                    ),
+                ],
+              );
+            },
+          ),
+        );
+        if (choice == null || !mounted) return;
+        final degrees = {'left': -90, 'right': 90, 'half': 180}[choice];
+        if (degrees != null) {
+          session.rotatePages(
+              turnAll ? [for (var i = 0; i < count; i++) i] : [current],
+              degrees);
+        } else if (choice == 'same') {
+          await sameSize();
+        } else {
+          await resize(all: choice == 'all');
+        }
+      }
+
       // Ritaglia le pagine guardando l'immagine di ognuna: al contenuto
       // (toglie i margini vuoti) o senza intestazioni e piè di pagina. Una
       // sola modifica, quindi un solo Annulla.
@@ -8191,43 +8247,24 @@ class _EditorScreenState extends State<EditorScreen>
 
       add(
         AppCommand(
-          id: 'menu-resize-page',
-          label: 'Ridimensiona la pagina…',
-          icon: Icons.aspect_ratio,
-          source: l.paletteSourceMenu,
-          searchTerms: const ['misura', 'carta', 'A4', 'formato', 'adatta'],
-          run: () => unawaited(resize(all: false)),
-        ),
-        'pages',
-        section: 'Ritoccare le pagine',
-      );
-      add(
-        AppCommand(
-          id: 'menu-resize-pages',
-          label: 'Ridimensiona tutte le pagine…',
-          icon: Icons.aspect_ratio,
-          source: l.paletteSourceMenu,
-          searchTerms: const ['misura', 'carta', 'A4', 'formato', 'adatta'],
-          run: () => unawaited(resize(all: true)),
-        ),
-        'pages',
-        section: 'Ritoccare le pagine',
-      );
-      add(
-        AppCommand(
-          id: 'menu-same-size-pages',
-          label: 'Tutte le pagine della stessa misura',
+          id: 'menu-resize',
+          label: 'Ridimensiona…',
           icon: Icons.aspect_ratio,
           source: l.paletteSourceMenu,
           searchTerms: const [
             'misura',
+            'carta',
+            'A4',
+            'formato',
+            'adatta',
             'uguali',
             'stessa',
-            'formato',
             'uniforma',
-            'carta',
+            'ruota',
+            'gira',
+            'capovolgi',
           ],
-          run: () => unawaited(sameSize()),
+          run: () => unawaited(resizeMenu()),
         ),
         'pages',
         section: 'Ritoccare le pagine',
