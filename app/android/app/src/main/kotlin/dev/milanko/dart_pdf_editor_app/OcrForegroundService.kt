@@ -78,7 +78,8 @@ class OcrForegroundService : Service() {
         /// Vero mentre il servizio è attivo: evita che un aggiornamento in
         /// ritardo rimetta la notifica dopo lo stop.
         @Volatile
-        private var running = false
+        var running = false
+            private set
 
         fun intent(context: Context, title: String, page: Int, pageCount: Int): Intent =
             Intent(context, OcrForegroundService::class.java)

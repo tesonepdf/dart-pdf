@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:pdf_document/pdf_document.dart';
 import 'package:dart_pdf_editor/dart_pdf_editor.dart';
 import 'package:pdf_ocr_ondevice/pdf_ocr_ondevice.dart';
+import 'ocr_background.dart';
 import 'ocr_fast.dart';
 import 'ocr_jobs.dart';
 import 'ocr_report.dart';
@@ -23,7 +24,11 @@ Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
   final fast = FastOcr.selected;
   FastOcr.engine.value = 'Paddle';
   FastOcr.resetReport();
-  final report = OcrReport(fast: fast, pageCount: job.pageCount);
+  final report = OcrReport(
+      fast: fast,
+      pageCount: job.pageCount,
+      done: job.nextPage,
+      background: OcrBackgroundService.active);
   // Cache delle immagini decodificate solo per questo OCR: la cache condivisa
   // col visualizzatore non si riempie di scansioni, e le texture di ogni
   // pagina si rilasciano appena la pagina e' letta (utile soprattutto su

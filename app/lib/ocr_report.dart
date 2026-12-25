@@ -11,8 +11,13 @@ import 'ocr_fast.dart';
 /// motore senza screenshot. Contiene conteggi e le parole ripetute, non il
 /// testo del documento.
 class OcrReport {
-  OcrReport({required this.fast, required this.pageCount}) {
-    _send('INIZIATO');
+  OcrReport(
+      {required this.fast,
+      required this.pageCount,
+      int done = 0,
+      bool background = false}) {
+    _send('INIZIATO, pagine gia\' lette: $done, '
+        'servizio in background: ${background ? 'si' : 'NO'}');
   }
 
   final bool fast;
@@ -20,7 +25,10 @@ class OcrReport {
   final Stopwatch _time = Stopwatch()..start();
   final List<String> _pages = [];
 
-  void page(String line) => _pages.add(line);
+  void page(String line) {
+    _pages.add(line);
+    _send('IN CORSO');
+  }
 
   void finished(Map<int, List<PdfOcrSpan>> spans) {
     final words = <String, int>{};
@@ -33,10 +41,12 @@ class OcrReport {
         }
       }
     }
-    final repeated = words.entries.where((e) => e.value >= 5).toList()
+    final repeated = words.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     _send('FINITO\n'
-        'Parole ripetute: '
+        'Testi: ${spans.values.fold(0, (n, p) => n + p.length)}, '
+        'parole diverse: ${words.length}\n'
+        'Parole piu\' frequenti: '
         '${repeated.take(30).map((e) => '${e.key} ${e.value}').join(', ')}');
   }
 

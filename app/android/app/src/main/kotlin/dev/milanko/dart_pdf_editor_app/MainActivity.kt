@@ -519,6 +519,16 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
         }
     }
 
+    /// Con l'OCR in corso "Indietro" non chiude l'app (si fermerebbe anche la
+    /// lettura): la mette solo da parte.
+    override fun popSystemNavigator(): Boolean {
+        if (OcrForegroundService.running) {
+            moveTaskToBack(true)
+            return true
+        }
+        return super.popSystemNavigator()
+    }
+
     override fun onStop() {
         inPrimoPiano = false
         super.onStop()
