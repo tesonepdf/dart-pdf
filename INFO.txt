@@ -1,0 +1,4 @@
+commit=c5c3e32395c43f76cbbb375e75e09f5f41dea535
+run_id=51834661604
+run_number=588
+esito_job=success
