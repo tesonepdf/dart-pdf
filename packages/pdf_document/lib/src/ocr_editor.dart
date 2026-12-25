@@ -33,6 +33,47 @@ class PdfOcrSpan {
 
 /// Writing an OCR text layer onto a page.
 extension PdfOcrEditing on PdfEditor {
+  /// Removes the text layers an earlier [injectTextLayer] left on page
+  /// [pageIndex], returning how many, so a new OCR replaces the old one
+  /// instead of piling up on it. Only content streams that are wholly such a
+  /// layer are dropped: invisible text in the OCR fonts, nothing painted.
+  int removeTextLayer(int pageIndex) {
+    final page = document.page(pageIndex);
+    final cos = document.cos;
+    final contents = cos.resolve(page.dict['Contents']);
+    if (contents is! CosArray) return 0;
+    final strings = RegExp(r'\((?:\\.|[^\\()])*\)');
+    final fonts = RegExp(r'/(\S+)\s+\S+\s+Tf');
+    bool isLayer(CosObject item) {
+      final stream = cos.resolve(item);
+      if (stream is! CosStream) return false;
+      final String text;
+      try {
+        text = String.fromCharCodes(cos.decodeStreamData(stream))
+            .replaceAll(strings, '()');
+      } on Exception {
+        return false;
+      }
+      final used = fonts.allMatches(text).toList();
+      return used.isNotEmpty &&
+          used.every((m) => m[1]!.startsWith('OcrF')) &&
+          text.contains('3 Tr') &&
+          !RegExp(r'\s(Do|BI|re|f|S)\s').hasMatch(text);
+    }
+
+    final kept = [
+      for (final item in contents.items)
+        if (!isLayer(item)) item,
+    ];
+    final removed = contents.items.length - kept.length;
+    if (removed == 0) return 0;
+    page.dict['Contents'] = CosArray(kept);
+    _wrappedPages.remove(page.dict);
+    _updater.markChanged(page.dict);
+    _markContent([pageIndex]);
+    return removed;
+  }
+
   /// Injects a text layer for page [pageIndex] from already-recognized
   /// [spans], returning how many were written.
   ///

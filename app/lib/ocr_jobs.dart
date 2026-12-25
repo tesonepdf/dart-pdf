@@ -230,6 +230,20 @@ class OcrJobs {
   Future<void> save(OcrSavedJob job) =>
       storage.write('${job.id}_job', job.encode());
 
+  /// Butta i lavori non finiti su questo documento: un OCR chiesto a mano
+  /// riparte da capo, senza riprendere pagine lette prima.
+  Future<void> forget(Uint8List source) async {
+    final hash = sha256.convert(source).toString();
+    final stable =
+        ocrStableKey(source, PdfDocument.open(source).pageCount);
+    for (final job in await list()) {
+      if ((job.sourceHash == hash || job.stableKey == stable) &&
+          job.state != OcrJobState.complete) {
+        await delete(job.id);
+      }
+    }
+  }
+
   Future<OcrSavedJob> create(Uint8List source, String title,
       {required bool automatic}) async {
     // Repeating a failed/interrupted request for the same snapshot resumes it.

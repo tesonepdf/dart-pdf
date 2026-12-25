@@ -297,6 +297,7 @@ class OnDeviceOcr {
     }
 
     try {
+      if (!automatic) await _jobs.forget(bytes);
       while (true) {
         final job = await _jobs.create(bytes, title, automatic: automatic);
         await _runSaved(job,

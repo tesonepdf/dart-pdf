@@ -35,6 +35,21 @@ void main() {
     );
   }
 
+  test('removeTextLayer drops the earlier OCR and nothing else', () {
+    final editor = PdfEditor(PdfDocument.open(buildMultiPagePdf(1)));
+    final before =
+        latin1.decode(editor.document.page(0).contentBytes()).trim();
+    editor.injectTextLayer(0, [
+      const PdfOcrSpan(text: 'Old (1)', bounds: PdfRect(10, 10, 80, 24)),
+    ]);
+    final reopened = PdfEditor(PdfDocument.open(editor.save()));
+    expect(reopened.removeTextLayer(0), 1);
+    final after = latin1
+        .decode(PdfDocument.open(reopened.save()).page(0).contentBytes());
+    expect(after, isNot(contains('OcrF')));
+    expect(after, contains(before));
+  });
+
   test('an unrotated page keeps the Td form', () {
     final run = ocrRun(0);
     expect(run.size, closeTo(30, 1e-6));

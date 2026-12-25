@@ -280,6 +280,8 @@ class OnDeviceOcr {
         },
         finish: (recognized) async {
           for (final entry in recognized.entries) {
+            // Il testo di un OCR precedente si cancella, non si somma.
+            if (entry.value.isNotEmpty) editor.removeTextLayer(entry.key);
             editor.injectTextLayer(entry.key, entry.value);
           }
           return editor.save();
