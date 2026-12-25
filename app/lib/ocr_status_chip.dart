@@ -28,9 +28,13 @@ class OcrStatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final background = fast ? Colors.red.shade700 : Colors.green.shade700;
     const foreground = Colors.white;
-    final label = status.phase == OcrPhase.recognising && status.pageCount > 0
-        ? '${fast ? 'Veloce' : 'Lento'} ${status.page}/${status.pageCount}'
-        : ocrStatusLabel(appL10n(context), status);
+    // Con una pagina sola niente "1/1", che sembrerebbe gia' finito.
+    final mode = fast ? 'Veloce' : 'Lento';
+    final label = status.phase != OcrPhase.recognising
+        ? ocrStatusLabel(appL10n(context), status)
+        : status.pageCount > 1
+            ? '$mode ${status.page}/${status.pageCount}'
+            : '$mode…';
     final fraction = status.fraction;
     return Tooltip(
       message: appL10n(context).editorOcrTooltip(status.title),

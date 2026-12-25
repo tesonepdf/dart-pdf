@@ -39,7 +39,7 @@ void main() {
         pageCount: 1,
       ),
     );
-    expect(find.text('Reading text…'), findsOneWidget);
+    expect(find.text('Lento…'), findsOneWidget);
     expect(find.text('OCR 1/1'), findsNothing);
     expect(spinner(tester).value, isNull, reason: 'always turning');
     expect(bar(tester).value, 0);
