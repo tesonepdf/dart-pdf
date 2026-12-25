@@ -10,7 +10,13 @@ import 'ocr_status_label.dart';
 /// (determinate when the job knows how far along it is, sweeping otherwise).
 class OcrStatusChip extends StatelessWidget {
   const OcrStatusChip(
-      {super.key, required this.status, required this.onCancel});
+      {super.key,
+      required this.status,
+      required this.onCancel,
+      this.fast = false});
+
+  /// ML Kit (veloce, rosso) invece di Paddle (lento, verde).
+  final bool fast;
 
   /// The running job's progress.
   final OcrJobStatus status;
@@ -20,7 +26,11 @@ class OcrStatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final background = fast ? Colors.red.shade700 : Colors.green.shade700;
+    const foreground = Colors.white;
+    final label = status.phase == OcrPhase.recognising && status.pageCount > 0
+        ? '${fast ? 'ML Kit' : 'Paddle'} ${status.page}/${status.pageCount}'
+        : ocrStatusLabel(appL10n(context), status);
     final fraction = status.fraction;
     return Tooltip(
       message: appL10n(context).editorOcrTooltip(status.title),
@@ -28,7 +38,7 @@ class OcrStatusChip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Material(
           key: const ValueKey('ocr-status-chip'),
-          color: scheme.secondaryContainer,
+          color: background,
           borderRadius: BorderRadius.circular(20),
           clipBehavior: Clip.antiAlias,
           child: Stack(
@@ -44,14 +54,15 @@ class OcrStatusChip extends StatelessWidget {
                       child: CircularProgressIndicator(
                         key: ValueKey('ocr-status-spinner'),
                         strokeWidth: 2,
+                        color: foreground,
                       ),
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      ocrStatusLabel(appL10n(context), status),
+                      label,
                       style: TextStyle(
                         fontSize: 12,
-                        color: scheme.onSecondaryContainer,
+                        color: foreground,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -59,6 +70,7 @@ class OcrStatusChip extends StatelessWidget {
                       key: const ValueKey('ocr-status-cancel'),
                       visualDensity: VisualDensity.compact,
                       iconSize: 18,
+                      color: foreground,
                       icon: const Icon(Icons.close),
                       tooltip: appL10n(context).editorCancelOcr,
                       onPressed: onCancel,
@@ -75,6 +87,7 @@ class OcrStatusChip extends StatelessWidget {
                         key: ValueKey('ocr-status-progress'),
                         minHeight: 3,
                         backgroundColor: Colors.transparent,
+                        color: foreground,
                       )
                     : TweenAnimationBuilder<double>(
                         // Ease between updates so page steps glide instead
@@ -86,6 +99,7 @@ class OcrStatusChip extends StatelessWidget {
                           value: value,
                           minHeight: 3,
                           backgroundColor: Colors.transparent,
+                        color: foreground,
                         ),
                       ),
               ),

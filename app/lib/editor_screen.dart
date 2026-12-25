@@ -4841,7 +4841,9 @@ class _EditorScreenState extends State<EditorScreen>
     }
   }
 
-  Future<void> _runOcr() async {
+  Future<void> _runOcr({bool fast = false}) async {
+    // Con il lento gia' in corso, scegliere il veloce lo sostituisce.
+    if (fast && _ocr.isBusy && !FastOcr.selected) return _ocr.switchToFast();
     if (!OnDeviceOcr.isSupported) {
       AppLog.instance.error('OCR',
           'Non disponibile su questo sistema (${defaultTargetPlatform.name})');
@@ -4862,6 +4864,7 @@ class _EditorScreenState extends State<EditorScreen>
       // the first-use model prompt is open. Freeze the requested revision.
       bytes: Uint8List.fromList(bytes),
       title: title,
+      fast: fast,
       onToast: (message) {
         if (mounted) _toast(message);
       },
@@ -7709,9 +7712,17 @@ class _EditorScreenState extends State<EditorScreen>
         id: 'ocr',
         requiresDocument: true,
         icon: Icons.document_scanner_outlined,
-        title: l.editorMenuOcr,
+        title: FastOcr.isSupported ? 'OCR lento (Paddle)…' : l.editorMenuOcr,
         run: () => unawaited(_runOcr()),
       ),
+      if (FastOcr.isSupported)
+        _MenuAction(
+          id: 'ocr-fast',
+          requiresDocument: true,
+          icon: Icons.bolt,
+          title: 'OCR veloce (ML Kit)…',
+          run: () => unawaited(_runOcr(fast: true)),
+        ),
       _MenuAction(
         id: 'open-without-ocr',
         requiresDocument: true,
@@ -7838,7 +7849,7 @@ class _EditorScreenState extends State<EditorScreen>
       'import-form-data' ||
       'make-fillable' =>
         'sign',
-      'ocr' || 'open-without-ocr' => 'ocr',
+      'ocr' || 'ocr-fast' || 'open-without-ocr' => 'ocr',
       'export-image' ||
       'export-text' ||
       'export-word' ||
@@ -9518,7 +9529,10 @@ class _EditorScreenState extends State<EditorScreen>
         builder: (context, status, _) => status == null ||
                 (_quietOcrTab != null && !identical(_active, _quietOcrTab))
             ? const SizedBox.shrink()
-            : OcrStatusChip(status: status, onCancel: _onOcrCancel),
+            : OcrStatusChip(
+                    status: status,
+                    fast: FastOcr.selected,
+                    onCancel: _onOcrCancel),
       ),
       if (_reading(tab))
         IconButton(

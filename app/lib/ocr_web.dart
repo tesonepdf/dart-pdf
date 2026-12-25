@@ -140,6 +140,7 @@ class OnDeviceOcr {
     void Function(Uint8List result)? onComplete,
     void Function(Map<int, List<PdfOcrSpan>> spans)? onRecognized,
     bool automatic = false,
+    bool fast = false,
   }) async {
     return _start(context,
         bytes: bytes,

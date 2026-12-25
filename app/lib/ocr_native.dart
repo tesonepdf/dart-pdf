@@ -248,6 +248,7 @@ class OnDeviceOcr {
     void Function(Uint8List result)? onComplete,
     void Function(Map<int, List<PdfOcrSpan>> spans)? onRecognized,
     bool automatic = false,
+    bool fast = false,
   }) async {
     final l10n = appL10n(context);
     if (isBusy) {
@@ -259,8 +260,8 @@ class OnDeviceOcr {
       return;
     }
     _cancelled = false;
-    // Si parte sempre precisi; il veloce si sceglie dalla X.
-    FastOcr.selected = false;
+    // Di serie si parte precisi; il veloce si sceglie dal menu o dalla X.
+    FastOcr.selected = fast;
     _restartFast = false;
     _status(OcrJobStatus(phase: OcrPhase.preparing, title: title));
 
