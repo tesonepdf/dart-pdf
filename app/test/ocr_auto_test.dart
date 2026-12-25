@@ -54,6 +54,7 @@ class _FakeOcr extends OnDeviceOcr {
     void Function(Uint8List result)? onComplete,
     void Function(Map<int, List<PdfOcrSpan>> spans)? onRecognized,
     bool automatic = false,
+    bool fast = false,
   }) async {
     calls.add((automatic: automatic, length: bytes.length));
     onRecognized?.call({
