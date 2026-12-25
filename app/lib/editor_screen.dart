@@ -1833,8 +1833,8 @@ class _EditorScreenState extends State<EditorScreen>
         title: Text('OCR ${fast ? 'veloce' : 'lento'} in corso'),
         children: [
           for (final (id, label) in [
-            ('slow', fast ? 'Passa a lento' : 'Continua lento'),
-            ('fast', fast ? 'Continua veloce' : 'Passa a veloce'),
+            ('slow', fast ? '🟩 Passa a lento' : '🟩 Continua lento'),
+            ('fast', fast ? '🟥 Continua veloce' : '🟥 Passa a veloce'),
             ('stop', 'Annulla OCR'),
           ])
             SimpleDialogOption(
@@ -4875,6 +4875,7 @@ class _EditorScreenState extends State<EditorScreen>
       },
       onComplete: (result) {
         if (mounted) {
+          if (FastOcr.isSupported) _toast(FastOcr.report);
           unawaited(_openOcrResult(result, title));
         }
       },
@@ -7717,14 +7718,14 @@ class _EditorScreenState extends State<EditorScreen>
         id: 'ocr',
         requiresDocument: true,
         icon: Icons.document_scanner_outlined,
-        title: 'OCR lento…',
+        title: '🟩 OCR lento…',
         run: () => unawaited(_runOcr()),
       ),
       _MenuAction(
         id: 'ocr-fast',
         requiresDocument: true,
         icon: Icons.bolt,
-        title: 'OCR veloce…',
+        title: '🟥 OCR veloce…',
         run: () => unawaited(_runOcr(fast: true)),
       ),
       _MenuAction(

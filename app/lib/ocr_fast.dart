@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:pdf_document/pdf_document.dart' show PdfDocument, PdfOcrSpan;
 import 'package:pdf_graphics/pdf_graphics.dart' show pdfPageLooksScanned;
 
+import 'app_log.dart';
+
 /// La scelta lento/veloce e il motore ML Kit (solo Android).
 abstract final class FastOcr {
   /// Vero solo per il lavoro in cui l'utente ha scelto "veloce". In lento
@@ -14,6 +16,22 @@ abstract final class FastOcr {
 
   /// L'OCR al lavoro in questo momento: lo mostra il riquadro in alto.
   static final ValueNotifier<String> engine = ValueNotifier('Paddle');
+
+  /// Testi letti da Paddle e parole aggiunte da ML Kit nell'ultimo lavoro,
+  /// e i motori che non sono riusciti: il resoconto mostrato alla fine.
+  static int paddleTexts = 0;
+  static int mlKitWords = 0;
+  static final Set<String> failed = {};
+
+  static void resetReport() {
+    paddleTexts = 0;
+    mlKitWords = 0;
+    failed.clear();
+  }
+
+  static String get report =>
+      'OCR finito. Paddle: ${failed.contains('Paddle') ? 'ERRORE' : '$paddleTexts testi'}. '
+      'ML Kit: ${failed.contains('ML Kit') ? 'ERRORE' : '$mlKitWords parole in più'}.';
 
   static bool get isSupported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -29,9 +47,24 @@ class AllOcrEngines implements PdfOcrEngine {
   @override
   Future<List<PdfOcrSpan>> recognize(PdfOcrPageImage page) async {
     final out = <PdfOcrSpan>[];
+    Object? error;
+    var working = 0;
     for (final engine in engines) {
-      FastOcr.engine.value = engine is MlKitOcrEngine ? 'ML Kit' : 'Paddle';
-      for (final span in await engine.recognize(page)) {
+      final name = engine is MlKitOcrEngine ? 'ML Kit' : 'Paddle';
+      FastOcr.engine.value = name;
+      // Se un motore fallisce, l'altro legge lo stesso.
+      final List<PdfOcrSpan> spans;
+      try {
+        spans = await engine.recognize(page);
+        working++;
+      } catch (e, stack) {
+        error = e;
+        FastOcr.failed.add(name);
+        AppLog.instance.error('OCR $name', e, stack);
+        continue;
+      }
+      final before = out.length;
+      for (final span in spans) {
         final x = (span.bounds.left + span.bounds.right) / 2;
         final y = (span.bounds.bottom + span.bounds.top) / 2;
         final word = span.text.toLowerCase();
@@ -43,7 +76,13 @@ class AllOcrEngines implements PdfOcrEngine {
             other.text.toLowerCase().contains(word));
         if (!known) out.add(span);
       }
+      if (engine is MlKitOcrEngine) {
+        FastOcr.mlKitWords += out.length - before;
+      } else {
+        FastOcr.paddleTexts += out.length - before;
+      }
     }
+    if (working == 0 && error != null) throw error;
     return out;
   }
 }

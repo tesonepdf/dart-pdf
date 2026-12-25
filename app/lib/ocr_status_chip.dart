@@ -16,7 +16,7 @@ class OcrStatusChip extends StatelessWidget {
       required this.onCancel,
       this.fast = false});
 
-  /// Veloce (verde) invece di lento (rosso).
+  /// Veloce (rosso) invece di lento (verde).
   final bool fast;
 
   /// The running job's progress.
@@ -27,7 +27,7 @@ class OcrStatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final background = fast ? Colors.green.shade700 : Colors.red.shade700;
+    final background = fast ? Colors.red.shade700 : Colors.green.shade700;
     const foreground = Colors.white;
     final fraction = status.fraction;
     return Tooltip(

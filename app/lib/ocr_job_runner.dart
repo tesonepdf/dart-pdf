@@ -21,6 +21,7 @@ Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
   OnDeviceOcrEngine? engine;
   final fast = FastOcr.selected;
   FastOcr.engine.value = 'Paddle';
+  FastOcr.resetReport();
   // Cache delle immagini decodificate solo per questo OCR: la cache condivisa
   // col visualizzatore non si riempie di scansioni, e le texture di ogni
   // pagina si rilasciano appena la pagina e' letta (utile soprattutto su
