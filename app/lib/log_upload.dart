@@ -73,6 +73,19 @@ Future<String> uploadErrorLog(String token, List<AppLogEntry> errors) {
       '${AppInfo.displayVersion}_${_stamp(now)}_errori.txt', b.toString());
 }
 
+/// Il resoconto di un OCR (solo conteggi), in dart-pdf/log/ocr. Parte da
+/// solo, col token gia' salvato; senza token non parte niente.
+Future<void> uploadOcrReport(String text) async {
+  try {
+    final token = await savedLogToken();
+    if (token == null) return;
+    await _upload(token, '/repos/note1977/note/contents/dart-pdf/log/ocr',
+        '${AppInfo.displayVersion}_${_stamp(DateTime.now())}_ocr.txt', text);
+  } catch (e) {
+    AppLog.instance.info('OCR', 'Resoconto non inviato: $e');
+  }
+}
+
 const _menuLayoutPath = '/repos/note1977/note/contents/dart-pdf/menu/menu-layout.json';
 
 /// Scrive la disposizione del menu ([json]) in note1977/note,

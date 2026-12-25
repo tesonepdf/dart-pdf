@@ -5,6 +5,7 @@ import 'package:dart_pdf_editor/dart_pdf_editor.dart';
 import 'package:pdf_ocr_ondevice/pdf_ocr_ondevice.dart';
 import 'ocr_fast.dart';
 import 'ocr_jobs.dart';
+import 'ocr_report.dart';
 import 'ocr_status.dart';
 
 typedef NativeOcrJobRunner = Future<void> Function(
@@ -22,6 +23,7 @@ Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
   final fast = FastOcr.selected;
   FastOcr.engine.value = 'Paddle';
   FastOcr.resetReport();
+  final report = OcrReport(fast: fast, pageCount: job.pageCount);
   // Cache delle immagini decodificate solo per questo OCR: la cache condivisa
   // col visualizzatore non si riempie di scansioni, e le texture di ogni
   // pagina si rilasciano appena la pagina e' letta (utile soprattutto su
@@ -76,17 +78,29 @@ Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
         if (job.automatic && !pageNeedsOcr(editor.document, i)) {
           return [];
         }
+        final hadText = !pageNeedsOcr(editor.document, i);
+        final paddleBefore = FastOcr.paddleTexts;
+        final mlKitBefore = FastOcr.mlKitWords;
+        final time = Stopwatch()..start();
         try {
-          return await editor.recognizeOcr(i, reader,
+          final spans = await editor.recognizeOcr(i, reader,
               // Il lento legge la pagina piu' grande.
               pixelRatio: OcrRunnerEngine.pixelRatioFor(editor.document.page(i),
                   target: fast ? 3 : 4),
               rasterizer: rasterizer);
+          report.page('Pagina ${i + 1}: '
+              '${hadText ? 'AVEVA GIA\' TESTO, ' : ''}'
+              'Paddle ${FastOcr.paddleTexts - paddleBefore} testi, '
+              'ML Kit ${FastOcr.mlKitWords - mlKitBefore} parole in più, '
+              '${FastOcr.failed.isEmpty ? '' : 'ERRORE ${FastOcr.failed.join(' e ')}, '}'
+              '${time.elapsed.inSeconds} s');
+          return spans;
         } finally {
           ocrImages.clear();
         }
       },
       finish: (recognized) async {
+        report.finished(recognized);
         for (final entry in recognized.entries) {
           editor.injectTextLayer(entry.key, entry.value);
         }
@@ -94,9 +108,11 @@ Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
       },
     );
   } on OcrJobCancelled {
+    report.cancelled();
     job.state = OcrJobState.cancelled;
     await jobs.save(job);
   } catch (error) {
+    report.failed(error);
     job
       ..state = OcrJobState.failed
       ..error = error.toString();
