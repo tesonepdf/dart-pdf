@@ -27,7 +27,7 @@ class OnDeviceOcr {
 
   void cancel() {}
 
-  void switchToFast() {}
+  void switchMode({required bool fast}) {}
   Future<void> acknowledgeResult(Uint8List result) async {}
   Future<void> recover(
     BuildContext context, {

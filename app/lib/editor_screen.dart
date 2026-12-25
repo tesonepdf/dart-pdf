@@ -1824,17 +1824,18 @@ class _EditorScreenState extends State<EditorScreen>
     }
   }
 
-  /// La X dell'OCR: su Android si puo' passare al veloce invece di annullare.
+  /// La X dell'OCR: si sceglie se andare lenti, veloci o fermarsi.
   Future<void> _onOcrCancel() async {
-    if (!FastOcr.isSupported || FastOcr.selected) return _ocr.cancel();
+    if (!FastOcr.isSupported) return _ocr.cancel();
+    final fast = FastOcr.selected;
     final choice = await showPdfDialog<String>(
       context: context,
       builder: (dialogContext) => SimpleDialog(
-        title: const Text('OCR preciso in corso'),
+        title: Text('OCR ${fast ? 'veloce' : 'lento'} in corso'),
         children: [
-          for (final (id, label) in const [
-            ('keep', 'Continua preciso'),
-            ('fast', 'Passa a OCR veloce (ML Kit)'),
+          for (final (id, label) in [
+            ('slow', fast ? 'Passa a lento' : 'Continua lento'),
+            ('fast', fast ? 'Continua veloce' : 'Passa a veloce'),
             ('stop', 'Annulla OCR'),
           ])
             SimpleDialogOption(
@@ -1845,8 +1846,11 @@ class _EditorScreenState extends State<EditorScreen>
         ],
       ),
     );
-    if (choice == 'fast') _ocr.switchToFast();
-    if (choice == 'stop') _ocr.cancel();
+    if (choice == 'stop') {
+      _ocr.cancel();
+    } else if (choice != null && (choice == 'fast') != fast) {
+      _ocr.switchMode(fast: choice == 'fast');
+    }
   }
 
   Future<void> _preloadOcr(DocumentTab tab) async {
@@ -4842,12 +4846,10 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   Future<void> _runOcr({bool fast = false}) async {
-    if (fast && !FastOcr.isSupported) {
-      _toast('L\'OCR veloce c\'è solo su Android.');
-      return;
+    // Con un OCR gia' in corso, scegliere l'altro lo sostituisce.
+    if (_ocr.isBusy && fast != FastOcr.selected) {
+      return _ocr.switchMode(fast: fast);
     }
-    // Con il lento gia' in corso, scegliere il veloce lo sostituisce.
-    if (fast && _ocr.isBusy && !FastOcr.selected) return _ocr.switchToFast();
     if (!OnDeviceOcr.isSupported) {
       AppLog.instance.error('OCR',
           'Non disponibile su questo sistema (${defaultTargetPlatform.name})');
@@ -7716,15 +7718,14 @@ class _EditorScreenState extends State<EditorScreen>
         id: 'ocr',
         requiresDocument: true,
         icon: Icons.document_scanner_outlined,
-        title: 'OCR lento (Paddle)…',
+        title: 'OCR lento…',
         run: () => unawaited(_runOcr()),
       ),
-      // Il menu e' uguale ovunque: dove ML Kit manca, la voce lo dice.
       _MenuAction(
         id: 'ocr-fast',
         requiresDocument: true,
         icon: Icons.bolt,
-        title: 'OCR veloce (ML Kit)…',
+        title: 'OCR veloce…',
         run: () => unawaited(_runOcr(fast: true)),
       ),
       _MenuAction(

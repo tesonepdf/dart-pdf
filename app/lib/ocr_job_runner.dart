@@ -34,13 +34,15 @@ Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
       throw const FormatException(
           'OCR job page count does not match its snapshot');
     }
-    if (!fast && !await manager.isDownloaded(PdfOcrModels.ppOcrV6Medium)) {
+    final model =
+        fast ? PdfOcrModels.ppOcrV5Mobile : PdfOcrModels.ppOcrV6Medium;
+    if (!await manager.isDownloaded(model)) {
       job.workPhase = OcrPhase.downloading;
       await jobs.save(job);
       onProgress?.call(job);
       // Annullando non si aspetta la fine dello scaricamento: continua da solo
       // in secondo piano e il modello resta pronto per la prossima volta.
-      final download = manager.download(PdfOcrModels.ppOcrV6Medium);
+      final download = manager.download(model);
       await (cancellation == null ? download : cancellation.guard(download));
     }
     if ((cancellation?.isCancelled ?? false) ||
@@ -51,11 +53,12 @@ Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
     }
     job.workPhase = OcrPhase.preparing;
     await jobs.save(job);
-    if (!fast) {
-      engine = await OnDeviceOcrEngine.fromDownloadedModel(
-          manager, PdfOcrModels.ppOcrV6Medium);
-    }
-    final PdfOcrEngine reader = engine ?? MlKitOcrEngine();
+    final paddle =
+        await OnDeviceOcrEngine.fromDownloadedModel(manager, model);
+    engine = paddle;
+    final PdfOcrEngine reader = FastOcr.isSupported
+        ? AllOcrEngines([paddle, MlKitOcrEngine(tiles: fast ? 1 : 3)])
+        : paddle;
     if (cancellation?.isCancelled ?? false) {
       job.state = OcrJobState.cancelled;
       await jobs.save(job);
@@ -74,8 +77,9 @@ Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
         }
         try {
           return await editor.recognizeOcr(i, reader,
-              pixelRatio:
-                  OcrRunnerEngine.pixelRatioFor(editor.document.page(i)),
+              // Il lento legge la pagina piu' grande.
+              pixelRatio: OcrRunnerEngine.pixelRatioFor(editor.document.page(i),
+                  target: fast ? 3 : 4),
               rasterizer: rasterizer);
         } finally {
           ocrImages.clear();

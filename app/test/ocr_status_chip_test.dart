@@ -56,7 +56,7 @@ void main() {
         pageCount: 4,
       ),
     );
-    expect(find.text('Paddle 2/4'), findsOneWidget);
+    expect(find.text('Lento 2/4'), findsOneWidget);
     expect(bar(tester).value, closeTo(0.25, 1e-9));
 
     await pumpChip(

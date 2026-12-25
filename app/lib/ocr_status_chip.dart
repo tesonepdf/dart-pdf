@@ -15,7 +15,7 @@ class OcrStatusChip extends StatelessWidget {
       required this.onCancel,
       this.fast = false});
 
-  /// ML Kit (veloce, rosso) invece di Paddle (lento, verde).
+  /// Veloce (rosso) invece di lento (verde).
   final bool fast;
 
   /// The running job's progress.
@@ -29,7 +29,7 @@ class OcrStatusChip extends StatelessWidget {
     final background = fast ? Colors.red.shade700 : Colors.green.shade700;
     const foreground = Colors.white;
     final label = status.phase == OcrPhase.recognising && status.pageCount > 0
-        ? '${fast ? 'ML Kit' : 'Paddle'} ${status.page}/${status.pageCount}'
+        ? '${fast ? 'Veloce' : 'Lento'} ${status.page}/${status.pageCount}'
         : ocrStatusLabel(appL10n(context), status);
     final fraction = status.fraction;
     return Tooltip(

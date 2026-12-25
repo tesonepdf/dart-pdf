@@ -111,8 +111,8 @@ class OnDeviceOcr {
     status.dispose();
   }
 
-  /// Sul web non c'e' il motore veloce.
-  void switchToFast() => cancel();
+  /// Sul web c'e' un solo modo.
+  void switchMode({required bool fast}) => cancel();
 
   /// Asks the running job to stop. It finishes the current page request and
   /// then bails without producing a result.

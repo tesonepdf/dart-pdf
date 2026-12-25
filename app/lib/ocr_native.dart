@@ -37,7 +37,9 @@ class OnDeviceOcr {
         _cacheOverride = cache;
 
   final PdfOcrModelManager _manager = PdfOcrModelManager();
-  final PdfOcrModel _model = PdfOcrModels.ppOcrV6Medium;
+  PdfOcrModel get _model => FastOcr.selected
+      ? PdfOcrModels.ppOcrV5Mobile
+      : PdfOcrModels.ppOcrV6Medium;
 
   /// The current job's progress, or null when nothing is running. The app bar
   /// listens to this to show a progress chip with a cancel button.
@@ -188,7 +190,7 @@ class OnDeviceOcr {
       }
     } else if (job.state == OcrJobState.cancelled) {
       await _jobs.delete(job.id);
-      if (!_restartFast) onToast(l10n.ocrCancelled);
+      if (_restartAsFast == null) onToast(l10n.ocrCancelled);
     } else if (job.state == OcrJobState.failed) {
       onToast(l10n.ocrFailed(job.error ?? 'OCR worker stopped'));
     }
@@ -260,9 +262,9 @@ class OnDeviceOcr {
       return;
     }
     _cancelled = false;
-    // Di serie si parte precisi; il veloce si sceglie dal menu o dalla X.
+    // Di serie si parte lenti; il veloce si sceglie dal menu o dalla X.
     FastOcr.selected = fast;
-    _restartFast = false;
+    _restartAsFast = null;
     _status(OcrJobStatus(phase: OcrPhase.preparing, title: title));
 
     // Make sure the model is present (download it on first use).
@@ -302,10 +304,11 @@ class OnDeviceOcr {
             onToast: onToast,
             onComplete: onComplete,
             onRecognized: onRecognized);
-        if (!_restartFast || _disposed) break;
-        _restartFast = false;
+        final next = _restartAsFast;
+        if (next == null || _disposed) break;
+        _restartAsFast = null;
         _cancelled = false;
-        FastOcr.selected = true;
+        FastOcr.selected = next;
         _status(OcrJobStatus(phase: OcrPhase.preparing, title: title));
       }
     } catch (e) {
@@ -317,12 +320,12 @@ class OnDeviceOcr {
     }
   }
 
-  bool _restartFast = false;
+  bool? _restartAsFast;
 
-  /// Ferma il lavoro preciso e lo rifa' con l'OCR veloce.
-  void switchToFast() {
+  /// Ferma il lavoro in corso e lo rifa' lento o veloce.
+  void switchMode({required bool fast}) {
     if (!isBusy) return;
-    _restartFast = true;
+    _restartAsFast = fast;
     cancel();
   }
 
