@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'l10n/app_l10n.dart';
+import 'ocr_fast.dart';
 import 'ocr_status.dart';
 import 'ocr_status_label.dart';
 
@@ -15,7 +16,7 @@ class OcrStatusChip extends StatelessWidget {
       required this.onCancel,
       this.fast = false});
 
-  /// Veloce (rosso) invece di lento (verde).
+  /// Veloce (verde) invece di lento (rosso).
   final bool fast;
 
   /// The running job's progress.
@@ -26,16 +27,8 @@ class OcrStatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final background = fast ? Colors.red.shade700 : Colors.green.shade700;
+    final background = fast ? Colors.green.shade700 : Colors.red.shade700;
     const foreground = Colors.white;
-    // Con una pagina sola niente "1/1", che sembrerebbe gia' finito.
-    final mode = fast ? 'Veloce' : 'Lento';
-    final label = status.phase != OcrPhase.recognising
-        ? ocrStatusLabel(appL10n(context), status)
-        : status.pageCount > 1
-            ? '$mode ${status.page}/${status.pageCount}'
-            : '$mode…';
-    final fraction = status.fraction;
     return Tooltip(
       message: appL10n(context).editorOcrTooltip(status.title),
       child: Padding(
@@ -62,12 +55,21 @@ class OcrStatusChip extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: foreground,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                    // Il nome dell'OCR al lavoro, che cambia a meta' pagina.
+                    ValueListenableBuilder<String>(
+                      valueListenable: FastOcr.engine,
+                      builder: (context, engine, _) => Text(
+                        status.phase != OcrPhase.recognising
+                            ? ocrStatusLabel(appL10n(context), status)
+                            // Con una pagina sola niente "1/1".
+                            : status.pageCount > 1
+                                ? '$engine ${status.page}/${status.pageCount}'
+                                : '$engine…',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: foreground,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
                     IconButton(

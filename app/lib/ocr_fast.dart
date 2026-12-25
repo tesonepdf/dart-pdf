@@ -3,13 +3,17 @@ import 'dart:ui' as ui;
 import 'package:dart_pdf_editor/dart_pdf_editor.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:pdf_document/pdf_document.dart' show PdfOcrSpan;
+import 'package:pdf_document/pdf_document.dart' show PdfDocument, PdfOcrSpan;
+import 'package:pdf_graphics/pdf_graphics.dart' show pdfPageLooksScanned;
 
 /// La scelta lento/veloce e il motore ML Kit (solo Android).
 abstract final class FastOcr {
   /// Vero solo per il lavoro in cui l'utente ha scelto "veloce". In lento
   /// e in veloce lavorano tutti e due gli OCR, Paddle e ML Kit.
   static bool selected = false;
+
+  /// L'OCR al lavoro in questo momento: lo mostra il riquadro in alto.
+  static final ValueNotifier<String> engine = ValueNotifier('Paddle');
 
   static bool get isSupported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -26,6 +30,7 @@ class AllOcrEngines implements PdfOcrEngine {
   Future<List<PdfOcrSpan>> recognize(PdfOcrPageImage page) async {
     final out = <PdfOcrSpan>[];
     for (final engine in engines) {
+      FastOcr.engine.value = engine is MlKitOcrEngine ? 'ML Kit' : 'Paddle';
       for (final span in await engine.recognize(page)) {
         final x = (span.bounds.left + span.bounds.right) / 2;
         final y = (span.bounds.bottom + span.bounds.top) / 2;
@@ -71,4 +76,19 @@ class MlKitOcrEngine implements PdfOcrEngine {
         ),
     ];
   }
+}
+
+/// Pagina su cui non si puo' cercare: una scansione, oppure un'immagine senza
+/// nessun testo anche se non riempie il foglio (una foto larga su un A4).
+bool pageNeedsOcr(PdfDocument document, int page) =>
+    pdfPageLooksScanned(document, page) ||
+    pdfPageLooksScanned(document, page,
+        minImageCoverage: 0.2, maxTextChars: 0);
+
+/// Basta una delle prime tre pagine.
+bool documentNeedsOcr(PdfDocument document) {
+  for (var i = 0; i < document.pageCount && i < 3; i++) {
+    if (pageNeedsOcr(document, i)) return true;
+  }
+  return false;
 }

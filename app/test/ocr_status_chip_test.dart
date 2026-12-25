@@ -39,7 +39,7 @@ void main() {
         pageCount: 1,
       ),
     );
-    expect(find.text('Lento…'), findsOneWidget);
+    expect(find.text('Paddle…'), findsOneWidget);
     expect(find.text('OCR 1/1'), findsNothing);
     expect(spinner(tester).value, isNull, reason: 'always turning');
     expect(bar(tester).value, 0);
@@ -56,7 +56,7 @@ void main() {
         pageCount: 4,
       ),
     );
-    expect(find.text('Lento 2/4'), findsOneWidget);
+    expect(find.text('Paddle 2/4'), findsOneWidget);
     expect(bar(tester).value, closeTo(0.25, 1e-9));
 
     await pumpChip(

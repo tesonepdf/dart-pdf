@@ -21,7 +21,6 @@ import 'package:image_picker/image_picker.dart' show ImagePicker;
 import 'package:pdf_cos/pdf_cos.dart' show CosPasswordException;
 import 'package:pdf_document/pdf_document.dart';
 import 'password_prompt.dart';
-import 'package:pdf_graphics/pdf_graphics.dart' show pdfDocumentLooksScanned;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'app_info.dart';
@@ -1868,7 +1867,7 @@ class _EditorScreenState extends State<EditorScreen>
       return;
     }
     tab.autoOcrChecked = true;
-    if (!pdfDocumentLooksScanned(controller.document)) return;
+    if (!documentNeedsOcr(controller.document)) return;
     if (await _applyCachedOcr(tab, controller) || !mounted) return;
     // Senza modello scaricato comparirebbe la richiesta: si fa quando si apre.
     if (!await _ocr.isModelReady() || !mounted || _ocr.isBusy) {
@@ -4883,7 +4882,7 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   /// Automatic OCR: the first time an editable tab is shown, a scanned
-  /// document ([pdfDocumentLooksScanned]) gets the same on-device OCR as the
+  /// document ([documentNeedsOcr]) gets the same on-device OCR as the
   /// menu item, in the background - unless the user turned it off in Settings
   /// ([AutoOcrSetting]). Unlike the menu item, the text layer lands in the same
   /// tab as one undoable edit, so the document the user opened simply becomes
@@ -4904,7 +4903,7 @@ class _EditorScreenState extends State<EditorScreen>
         tab.autoOcrChecked = false;
         return;
       }
-      if (!pdfDocumentLooksScanned(controller.document)) {
+      if (!documentNeedsOcr(controller.document)) {
         AppLog.instance.info('OCR',
             '"${tab.title}": ha gia\' un livello di testo, OCR non necessario');
         return;
