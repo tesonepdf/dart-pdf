@@ -4842,6 +4842,10 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   Future<void> _runOcr({bool fast = false}) async {
+    if (fast && !FastOcr.isSupported) {
+      _toast('L\'OCR veloce c\'è solo su Android.');
+      return;
+    }
     // Con il lento gia' in corso, scegliere il veloce lo sostituisce.
     if (fast && _ocr.isBusy && !FastOcr.selected) return _ocr.switchToFast();
     if (!OnDeviceOcr.isSupported) {
@@ -7712,17 +7716,17 @@ class _EditorScreenState extends State<EditorScreen>
         id: 'ocr',
         requiresDocument: true,
         icon: Icons.document_scanner_outlined,
-        title: FastOcr.isSupported ? 'OCR lento (Paddle)…' : l.editorMenuOcr,
+        title: 'OCR lento (Paddle)…',
         run: () => unawaited(_runOcr()),
       ),
-      if (FastOcr.isSupported)
-        _MenuAction(
-          id: 'ocr-fast',
-          requiresDocument: true,
-          icon: Icons.bolt,
-          title: 'OCR veloce (ML Kit)…',
-          run: () => unawaited(_runOcr(fast: true)),
-        ),
+      // Il menu e' uguale ovunque: dove ML Kit manca, la voce lo dice.
+      _MenuAction(
+        id: 'ocr-fast',
+        requiresDocument: true,
+        icon: Icons.bolt,
+        title: 'OCR veloce (ML Kit)…',
+        run: () => unawaited(_runOcr(fast: true)),
+      ),
       _MenuAction(
         id: 'open-without-ocr',
         requiresDocument: true,

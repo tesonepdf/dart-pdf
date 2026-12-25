@@ -38,7 +38,8 @@ void main() {
     await openAppMenu(tester);
 
     expect(find.byKey(const ValueKey('menu-ocr')), findsOneWidget);
-    expect(find.text('OCR…'), findsOneWidget);
+    expect(find.text('OCR lento (Paddle)…'), findsOneWidget);
+    expect(find.text('OCR veloce (ML Kit)…'), findsOneWidget);
   });
 
   testWidgets('no OCR entry without a document open', (tester) async {
