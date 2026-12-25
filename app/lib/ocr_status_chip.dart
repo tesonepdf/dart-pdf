@@ -29,6 +29,7 @@ class OcrStatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final background = fast ? Colors.green.shade700 : Colors.red.shade700;
     const foreground = Colors.white;
+    final fraction = status.fraction;
     return Tooltip(
       message: appL10n(context).editorOcrTooltip(status.title),
       child: Padding(
