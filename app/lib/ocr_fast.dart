@@ -3,8 +3,10 @@ import 'dart:ui' as ui;
 import 'package:dart_pdf_editor/dart_pdf_editor.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:pdf_document/pdf_document.dart' show PdfDocument, PdfOcrSpan;
-import 'package:pdf_graphics/pdf_graphics.dart' show pdfPageLooksScanned;
+import 'package:pdf_document/pdf_document.dart'
+    show PdfDocument, PdfEditor, PdfOcrEditing, PdfOcrSpan;
+import 'package:pdf_graphics/pdf_graphics.dart'
+    show PdfTextExtractor, pdfPageLooksScanned;
 
 import 'app_log.dart';
 
@@ -32,6 +34,10 @@ abstract final class FastOcr {
   static String get report =>
       'OCR finito. Paddle: ${failed.contains('Paddle') ? 'ERRORE' : '$paddleTexts testi'}. '
       'ML Kit: ${failed.contains('ML Kit') ? 'ERRORE' : '$mlKitWords parole in più'}.';
+
+  /// Vero con "Rifai OCR da capo": il risultato di prima si butta. Falso: il
+  /// nuovo OCR aggiunge solo quello che manca.
+  static bool redo = false;
 
   static bool get isSupported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -64,18 +70,7 @@ class AllOcrEngines implements PdfOcrEngine {
         continue;
       }
       final before = out.length;
-      for (final span in spans) {
-        final x = (span.bounds.left + span.bounds.right) / 2;
-        final y = (span.bounds.bottom + span.bounds.top) / 2;
-        final word = span.text.toLowerCase();
-        final known = out.any((other) =>
-            x >= other.bounds.left &&
-            x <= other.bounds.right &&
-            y >= other.bounds.bottom &&
-            y <= other.bounds.top &&
-            other.text.toLowerCase().contains(word));
-        if (!known) out.add(span);
-      }
+      addMissingSpans(out, spans);
       if (engine is MlKitOcrEngine) {
         FastOcr.mlKitWords += out.length - before;
       } else {
@@ -130,4 +125,38 @@ bool documentNeedsOcr(PdfDocument document) {
     if (pageNeedsOcr(document, i)) return true;
   }
   return false;
+}
+
+/// Aggiunge a [into] i testi di [spans] che in quel punto non ci sono gia'.
+void addMissingSpans(List<PdfOcrSpan> into, Iterable<PdfOcrSpan> spans) {
+  for (final span in spans) {
+    final x = (span.bounds.left + span.bounds.right) / 2;
+    final y = (span.bounds.bottom + span.bounds.top) / 2;
+    final word = span.text.trim().toLowerCase();
+    final known = into.any((other) =>
+        x >= other.bounds.left &&
+        x <= other.bounds.right &&
+        y >= other.bounds.bottom &&
+        y <= other.bounds.top &&
+        other.text.toLowerCase().contains(word));
+    if (!known) into.add(span);
+  }
+}
+
+/// Scrive il testo letto sulla pagina: da capo se l'ha chiesto l'utente,
+/// altrimenti solo cio' che ancora manca.
+void writeOcrPage(PdfEditor editor, int page, List<PdfOcrSpan> spans) {
+  if (spans.isEmpty) return;
+  if (FastOcr.redo) {
+    editor.removeTextLayer(page);
+    editor.injectTextLayer(page, spans);
+    return;
+  }
+  final present = [
+    for (final run in PdfTextExtractor.extract(editor.document, page).runs)
+      PdfOcrSpan(text: run.text, bounds: run.bounds),
+  ];
+  final before = present.length;
+  addMissingSpans(present, spans);
+  editor.injectTextLayer(page, present.sublist(before));
 }

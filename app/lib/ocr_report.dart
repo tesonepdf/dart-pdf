@@ -5,6 +5,7 @@ import 'package:pdf_document/pdf_document.dart' show PdfOcrSpan;
 import 'app_info.dart';
 import 'app_log.dart';
 import 'log_upload.dart';
+import 'ocr_fast.dart';
 
 /// Il resoconto di un lavoro OCR, per capire dal Log cosa ha letto ogni
 /// motore senza screenshot. Contiene conteggi e le parole ripetute, non il
@@ -46,7 +47,8 @@ class OcrReport {
   void _send(String state) {
     final text = [
       'DartPDF ${AppInfo.displayVersion}',
-      'OCR ${fast ? 'veloce' : 'lento'}, $pageCount pagine, '
+      'OCR ${fast ? 'veloce' : 'lento'} '
+          '${FastOcr.redo ? 'da capo' : 'in aggiunta'}, $pageCount pagine, '
           '${_time.elapsed.inSeconds} s: $state',
       ..._pages,
     ].join('\n');

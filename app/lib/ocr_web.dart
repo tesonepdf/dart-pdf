@@ -10,6 +10,7 @@ import 'package:pdf_graphics/pdf_graphics.dart' show pdfPageLooksScanned;
 import 'package:pdf_ocr_ondevice/pp_ocr.dart';
 
 import 'l10n/app_l10n.dart';
+import 'ocr_fast.dart';
 import 'ocr_cache.dart';
 import 'ocr_jobs.dart';
 import 'ocr_lifecycle.dart';
@@ -280,9 +281,7 @@ class OnDeviceOcr {
         },
         finish: (recognized) async {
           for (final entry in recognized.entries) {
-            // Il testo di un OCR precedente si cancella, non si somma.
-            if (entry.value.isNotEmpty) editor.removeTextLayer(entry.key);
-            editor.injectTextLayer(entry.key, entry.value);
+            writeOcrPage(editor, entry.key, entry.value);
           }
           return editor.save();
         },

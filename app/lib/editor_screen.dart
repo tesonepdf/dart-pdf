@@ -4844,9 +4844,11 @@ class _EditorScreenState extends State<EditorScreen>
     }
   }
 
-  Future<void> _runOcr({bool fast = false}) async {
-    // Con un OCR gia' in corso, scegliere l'altro lo sostituisce.
-    if (_ocr.isBusy && fast != FastOcr.selected) {
+  Future<void> _runOcr({bool fast = false, bool redo = false}) async {
+    // Con un OCR gia' in corso, scegliere l'altro o "da capo" lo sostituisce.
+    final restart = _ocr.isBusy && (redo || fast != FastOcr.selected);
+    if (!_ocr.isBusy || redo) FastOcr.redo = redo;
+    if (restart) {
       return _ocr.switchMode(fast: fast);
     }
     if (!OnDeviceOcr.isSupported) {
@@ -7729,6 +7731,13 @@ class _EditorScreenState extends State<EditorScreen>
         run: () => unawaited(_runOcr(fast: true)),
       ),
       _MenuAction(
+        id: 'ocr-redo',
+        requiresDocument: true,
+        icon: Icons.restart_alt,
+        title: 'Rifai OCR da capo…',
+        run: () => unawaited(_runOcr(redo: true)),
+      ),
+      _MenuAction(
         id: 'open-without-ocr',
         requiresDocument: true,
         unavailableReason:
@@ -7854,7 +7863,7 @@ class _EditorScreenState extends State<EditorScreen>
       'import-form-data' ||
       'make-fillable' =>
         'sign',
-      'ocr' || 'ocr-fast' || 'open-without-ocr' => 'ocr',
+      'ocr' || 'ocr-fast' || 'ocr-redo' || 'open-without-ocr' => 'ocr',
       'export-image' ||
       'export-text' ||
       'export-word' ||

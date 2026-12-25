@@ -162,12 +162,10 @@ class OnDeviceOcr {
         final recognized = await _jobs.recognized(job);
         // Il testo letto resta in memoria: alla prossima apertura dello
         // stesso file non si rifà la scansione.
-        if (!FastOcr.selected) {
-          await cache.saveQuietly(job.sourceHash, job.pageCount, recognized);
-        }
+        await _remember(cache, job.sourceHash, job.pageCount, recognized);
         final stable = job.stableKey;
-        if (stable != null && !FastOcr.selected) {
-          await cache.saveQuietly(stable, job.pageCount, recognized);
+        if (stable != null) {
+          await _remember(cache, stable, job.pageCount, recognized);
         }
         onRecognized(recognized);
         // Keep the established live-session revision guard. A completed live
@@ -177,12 +175,10 @@ class OnDeviceOcr {
         final result = await _delivery.take(job);
         if (result == null) return;
         final recognized = await _jobs.recognized(job);
-        if (!FastOcr.selected) {
-          await cache.saveQuietly(job.sourceHash, job.pageCount, recognized);
-        }
+        await _remember(cache, job.sourceHash, job.pageCount, recognized);
         final stable = job.stableKey;
-        if (stable != null && !FastOcr.selected) {
-          await cache.saveQuietly(stable, job.pageCount, recognized);
+        if (stable != null) {
+          await _remember(cache, stable, job.pageCount, recognized);
         }
         final spans = recognized.values.fold<int>(0, (n, s) => n + s.length);
         onComplete?.call(result);
@@ -264,6 +260,7 @@ class OnDeviceOcr {
     _cancelled = false;
     // Di serie si parte lenti; il veloce si sceglie dal menu o dalla X.
     FastOcr.selected = fast;
+    if (automatic) FastOcr.redo = false;
     _restartAsFast = null;
     _status(OcrJobStatus(phase: OcrPhase.preparing, title: title));
 
@@ -319,6 +316,24 @@ class OnDeviceOcr {
       _jobId = null;
       _status(null);
     }
+  }
+
+  /// Tiene in memoria il risultato: sommato a quello di prima, o al suo posto
+  /// se l'utente ha chiesto di rifare da capo.
+  Future<void> _remember(OcrCache cache, String key, int pageCount,
+      Map<int, List<PdfOcrSpan>> recognized) async {
+    final old = FastOcr.redo
+        ? null
+        : await cache.loadQuietly(key, pageCount: pageCount);
+    // Un veloce da solo non si ricorda: alla riapertura si rilegge lento.
+    if (old == null && FastOcr.selected && !FastOcr.redo) return;
+    final all = <int, List<PdfOcrSpan>>{
+      for (var i = 0; i < pageCount; i++) i: [...?old?[i]],
+    };
+    for (final MapEntry(key: page, value: spans) in recognized.entries) {
+      addMissingSpans(all[page] ??= [], spans);
+    }
+    await cache.saveQuietly(key, pageCount, all);
   }
 
   bool? _restartAsFast;

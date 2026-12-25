@@ -40,6 +40,7 @@ void main() {
     expect(find.byKey(const ValueKey('menu-ocr')), findsOneWidget);
     expect(find.text('🟩 OCR lento…'), findsOneWidget);
     expect(find.text('🟥 OCR veloce…'), findsOneWidget);
+    expect(find.text('Rifai OCR da capo…'), findsOneWidget);
   });
 
   testWidgets('no OCR entry without a document open', (tester) async {
