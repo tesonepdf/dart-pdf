@@ -93,12 +93,12 @@ jobs:
           fi
           # Numero build = numero del commit, lo stesso scritto in testa al
           # messaggio (hook .githooks/commit-msg) e quindi su Vercel:
-          # ufficiale = commit di main + 25 (allineato alle run di Actions);
+          # ufficiale = commit di main + 27 (allineato alle run di Actions);
           # prova     = 10013 + commit del ramo prova non ancora in main.
           if [[ "$GITHUB_REF_NAME" == prova-sviluppatore ]]; then
             number="$((10013 + $(git rev-list --count origin/main..HEAD)))"
           else
-            number="$(( $(git rev-list --count HEAD) + 25 ))"
+            number="$(( $(git rev-list --count HEAD) + 27 ))"
           fi
           if [[ "$subject" =~ ^[0-9]+\.[0-9]+\.[0-9]+#([0-9]+) && "${BASH_REMATCH[1]}" != "$number" ]]; then
             echo "::warning::Il numero nel messaggio del commit (${BASH_REMATCH[1]}) e' diverso dal numero build calcolato ($number)"

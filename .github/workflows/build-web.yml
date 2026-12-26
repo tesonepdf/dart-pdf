@@ -4,7 +4,7 @@ run-name: ${{ github.event.head_commit.message || 'Build Web a comando' }}
 
 # Build della web app separata dall'APK e da Windows: ha il suo nome, la sua
 # coda e il suo esito verde/rosso. Compila la web app con lo stesso numero
-# build degli altri (commit + 25) e tiene il risultato come file della build
+# build degli altri (commit + 27) e tiene il risultato come file della build
 # per 7 giorni. La web app online la pubblica Vercel; il job "Online" la mette
 # in linea (promuove il deploy di Vercel con lo stesso commit) solo quando questa
 # compilazione e' verde e Vercel ha finito senza errori.
@@ -55,8 +55,8 @@ jobs:
             version="${BASH_REMATCH[1]}"
           fi
           # Numero build = numero del commit (stesso di APK e Windows):
-          # commit di main + 25.
-          number="$(( $(git rev-list --count HEAD) + 25 ))"
+          # commit di main + 27.
+          number="$(( $(git rev-list --count HEAD) + 27 ))"
           if [[ "$subject" =~ ^[0-9]+\.[0-9]+\.[0-9]+#([0-9]+) && "${BASH_REMATCH[1]}" != "$number" ]]; then
             echo "::warning::Il numero nel messaggio del commit (${BASH_REMATCH[1]}) e' diverso dal numero build calcolato ($number)"
           fi

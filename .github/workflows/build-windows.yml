@@ -56,8 +56,8 @@ jobs:
             version="${BASH_REMATCH[1]}"
           fi
           # Numero build = numero del commit (stesso di APK e Web):
-          # commit di main + 25.
-          number="$(( $(git rev-list --count HEAD) + 25 ))"
+          # commit di main + 27.
+          number="$(( $(git rev-list --count HEAD) + 27 ))"
           if [[ "$subject" =~ ^[0-9]+\.[0-9]+\.[0-9]+#([0-9]+) && "${BASH_REMATCH[1]}" != "$number" ]]; then
             echo "::warning::Il numero nel messaggio del commit (${BASH_REMATCH[1]}) e' diverso dal numero build calcolato ($number)"
           fi

@@ -24,7 +24,7 @@ if [ -z "$id" ]; then
     base=$(git rev-parse --verify -q origin/main || git rev-parse --verify -q main)
     n=$(( 10013 + $(git rev-list --count "$base..HEAD" 2>/dev/null || echo 0) + 1 ))
   else
-    n=$(( $(git rev-list --count HEAD 2>/dev/null || echo 0) + 1 + 25 ))
+    n=$(( $(git rev-list --count HEAD 2>/dev/null || echo 0) + 1 + 27 ))
   fi
   id="#$n"
   printf '%s %s\n' "$id" "$first" > "$f.tmp"

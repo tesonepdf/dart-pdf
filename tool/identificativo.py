@@ -4,7 +4,8 @@
   VERSIONE = ultima cifra dell'anno . giorno dell'anno (3 cifre) . ora e minuti (Roma),
              presa dalla data del commit (GIT_COMMITTER_DATE se impostata, altrimenti adesso);
   BUILD    = numero della prossima build, lo stesso che calcola la CI:
-             main               -> commit del ramo + 1 + 25;
+             main               -> commit del ramo + 1 + 27 (27 e non 25: la numerazione
+             unica con l'APK privato, che era arrivato a 767);
              prova-sviluppatore -> 10013 + commit non ancora in main + 1.
 
 Esempio: 6.325.1049#487
@@ -61,7 +62,7 @@ def prossimo_numero():
         base = git("rev-parse", "--verify", "-q", "origin/main") or git("rev-parse", "--verify", "-q", "main")
         n = git("rev-list", "--count", f"{base}..HEAD") if base else "0"
         return 10013 + int(n or 0) + 1
-    return int(git("rev-list", "--count", "HEAD") or 0) + 1 + 25
+    return int(git("rev-list", "--count", "HEAD") or 0) + 1 + 27
 
 
 def main():
