@@ -156,7 +156,7 @@ class DartPdfPrintingLocalizationsVi extends DartPdfPrintingLocalizations {
   String get printOptionsScalePercent => 'Tỷ lệ (%)';
 
   @override
-  String get printOptionsMargin => 'Lề (pt)';
+  String get printOptionsMargin => 'Lề (cm)';
 
   @override
   String get printOptionsPagesPerSheet => 'Số trang mỗi tờ';
@@ -189,10 +189,10 @@ class DartPdfPrintingLocalizationsVi extends DartPdfPrintingLocalizations {
   String get printOptionsCenter => 'Căn giữa trên giấy';
 
   @override
-  String get printOptionsOffsetX => 'Dịch sang phải (pt)';
+  String get printOptionsOffsetX => 'Dịch sang phải (cm)';
 
   @override
-  String get printOptionsOffsetY => 'Dịch xuống (pt)';
+  String get printOptionsOffsetY => 'Dịch xuống (cm)';
 
   @override
   String get printOptionsContents => 'Nội dung cần in';
@@ -230,17 +230,17 @@ class DartPdfPrintingLocalizationsVi extends DartPdfPrintingLocalizations {
 
   @override
   String printOptionsAreaSize(String width, String height) {
-    return 'Vùng: $width × $height pt';
+    return 'Vùng: $width × $height cm';
   }
 
   @override
   String printOptionsSourceSize(String width, String height) {
-    return 'Trang gốc: $width × $height pt';
+    return 'Trang gốc: $width × $height cm';
   }
 
   @override
   String printOptionsSheetSize(String width, String height) {
-    return 'Tờ: $width × $height pt';
+    return 'Tờ: $width × $height cm';
   }
 
   @override
@@ -350,7 +350,7 @@ class DartPdfPrintingLocalizationsVi extends DartPdfPrintingLocalizations {
   @override
   String printOptionsPrinterMargins(
       String left, String top, String right, String bottom) {
-    return 'Viền gạch chéo nằm ngoài vùng in được của máy in (trái, trên, phải, dưới: $left, $top, $right, $bottom pt).';
+    return 'Viền gạch chéo nằm ngoài vùng in được của máy in (trái, trên, phải, dưới: $left, $top, $right, $bottom cm).';
   }
 
   @override

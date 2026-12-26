@@ -302,8 +302,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester
           .ensureVisible(find.byKey(const ValueKey('print-options-margin')));
+      // I campi sono in cm: 7 cm per lato non stanno sul foglio.
       await tester.enterText(
-          find.byKey(const ValueKey('print-options-margin')), '200');
+          find.byKey(const ValueKey('print-options-margin')), '7');
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('print-preview-print')));
       await tester.pumpAndSettle();
@@ -314,10 +315,10 @@ void main() {
               'This layout could not be prepared. Check the paper size, margins and scale.'),
           findsOneWidget);
       await tester.enterText(
-          find.byKey(const ValueKey('print-options-margin')), '10');
+          find.byKey(const ValueKey('print-options-margin')), '1');
       await tester.tap(find.byKey(const ValueKey('print-preview-print')));
       await tester.pumpAndSettle();
-      expect(result()!.settings.margin, 10);
+      expect(result()!.settings.margin, closeTo(72 / 2.54, 0.001));
     });
 
     testWidgets('failed additional files preserve the open job',

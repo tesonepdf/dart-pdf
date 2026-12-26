@@ -157,7 +157,7 @@ class DartPdfPrintingLocalizationsTr extends DartPdfPrintingLocalizations {
   String get printOptionsScalePercent => 'Ölçek (%)';
 
   @override
-  String get printOptionsMargin => 'Kenar boşlukları (pt)';
+  String get printOptionsMargin => 'Kenar boşlukları (cm)';
 
   @override
   String get printOptionsPagesPerSheet => 'Yaprak başına sayfa';
@@ -190,10 +190,10 @@ class DartPdfPrintingLocalizationsTr extends DartPdfPrintingLocalizations {
   String get printOptionsCenter => 'Kağıtta ortala';
 
   @override
-  String get printOptionsOffsetX => 'Sağa kaydırma (pt)';
+  String get printOptionsOffsetX => 'Sağa kaydırma (cm)';
 
   @override
-  String get printOptionsOffsetY => 'Aşağı kaydırma (pt)';
+  String get printOptionsOffsetY => 'Aşağı kaydırma (cm)';
 
   @override
   String get printOptionsContents => 'Yazdırılacak içerik';
@@ -232,17 +232,17 @@ class DartPdfPrintingLocalizationsTr extends DartPdfPrintingLocalizations {
 
   @override
   String printOptionsAreaSize(String width, String height) {
-    return 'Alan: $width × $height pt';
+    return 'Alan: $width × $height cm';
   }
 
   @override
   String printOptionsSourceSize(String width, String height) {
-    return 'Kaynak: $width × $height pt';
+    return 'Kaynak: $width × $height cm';
   }
 
   @override
   String printOptionsSheetSize(String width, String height) {
-    return 'Yaprak: $width × $height pt';
+    return 'Yaprak: $width × $height cm';
   }
 
   @override
@@ -352,7 +352,7 @@ class DartPdfPrintingLocalizationsTr extends DartPdfPrintingLocalizations {
   @override
   String printOptionsPrinterMargins(
       String left, String top, String right, String bottom) {
-    return 'Taralı kenarlar yazıcının yazdırılabilir alanının dışında (sol, üst, sağ, alt: $left, $top, $right, $bottom pt).';
+    return 'Taralı kenarlar yazıcının yazdırılabilir alanının dışında (sol, üst, sağ, alt: $left, $top, $right, $bottom cm).';
   }
 
   @override

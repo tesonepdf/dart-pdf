@@ -157,7 +157,7 @@ class DartPdfPrintingLocalizationsNl extends DartPdfPrintingLocalizations {
   String get printOptionsScalePercent => 'Schaal (%)';
 
   @override
-  String get printOptionsMargin => 'Marges (pt)';
+  String get printOptionsMargin => 'Marges (cm)';
 
   @override
   String get printOptionsPagesPerSheet => 'Pagina\'s per vel';
@@ -190,10 +190,10 @@ class DartPdfPrintingLocalizationsNl extends DartPdfPrintingLocalizations {
   String get printOptionsCenter => 'Centreren op papier';
 
   @override
-  String get printOptionsOffsetX => 'Verschuiving naar rechts (pt)';
+  String get printOptionsOffsetX => 'Verschuiving naar rechts (cm)';
 
   @override
-  String get printOptionsOffsetY => 'Verschuiving naar beneden (pt)';
+  String get printOptionsOffsetY => 'Verschuiving naar beneden (cm)';
 
   @override
   String get printOptionsContents => 'Af te drukken inhoud';
@@ -232,17 +232,17 @@ class DartPdfPrintingLocalizationsNl extends DartPdfPrintingLocalizations {
 
   @override
   String printOptionsAreaSize(String width, String height) {
-    return 'Gebied: $width × $height pt';
+    return 'Gebied: $width × $height cm';
   }
 
   @override
   String printOptionsSourceSize(String width, String height) {
-    return 'Bron: $width × $height pt';
+    return 'Bron: $width × $height cm';
   }
 
   @override
   String printOptionsSheetSize(String width, String height) {
-    return 'Vel: $width × $height pt';
+    return 'Vel: $width × $height cm';
   }
 
   @override
@@ -353,7 +353,7 @@ class DartPdfPrintingLocalizationsNl extends DartPdfPrintingLocalizations {
   @override
   String printOptionsPrinterMargins(
       String left, String top, String right, String bottom) {
-    return 'Gearceerde randen vallen buiten het afdrukbare gebied van de printer (links, boven, rechts, onder: $left, $top, $right, $bottom pt).';
+    return 'Gearceerde randen vallen buiten het afdrukbare gebied van de printer (links, boven, rechts, onder: $left, $top, $right, $bottom cm).';
   }
 
   @override

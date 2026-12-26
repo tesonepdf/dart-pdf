@@ -352,7 +352,7 @@ class DartPdfPrintingLocalizationsHi extends DartPdfPrintingLocalizations {
   @override
   String printOptionsPrinterMargins(
       String left, String top, String right, String bottom) {
-    return 'धारीदार किनारे प्रिंटर के प्रिंट योग्य क्षेत्र से बाहर हैं (बाएँ, ऊपर, दाएँ, नीचे: $left, $top, $right, $bottom pt)।';
+    return 'धारीदार किनारे प्रिंटर के प्रिंट योग्य क्षेत्र से बाहर हैं (बाएँ, ऊपर, दाएँ, नीचे: $left, $top, $right, $bottom cm)।';
   }
 
   @override

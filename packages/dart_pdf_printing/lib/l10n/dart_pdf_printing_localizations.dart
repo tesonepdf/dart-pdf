@@ -407,10 +407,10 @@ abstract class DartPdfPrintingLocalizations {
   /// **'Scale (%)'**
   String get printOptionsScalePercent;
 
-  /// Print settings dialog: Margins (pt)
+  /// Print settings dialog: Margins (cm)
   ///
   /// In en, this message translates to:
-  /// **'Margins (pt)'**
+  /// **'Margins (cm)'**
   String get printOptionsMargin;
 
   /// Print settings dialog: Pages per sheet
@@ -473,16 +473,16 @@ abstract class DartPdfPrintingLocalizations {
   /// **'Center on paper'**
   String get printOptionsCenter;
 
-  /// Print settings dialog: Offset right (pt)
+  /// Print settings dialog: Offset right (cm)
   ///
   /// In en, this message translates to:
-  /// **'Offset right (pt)'**
+  /// **'Offset right (cm)'**
   String get printOptionsOffsetX;
 
-  /// Print settings dialog: Offset down (pt)
+  /// Print settings dialog: Offset down (cm)
   ///
   /// In en, this message translates to:
-  /// **'Offset down (pt)'**
+  /// **'Offset down (cm)'**
   String get printOptionsOffsetY;
 
   /// Print settings dialog: Print contents
@@ -554,19 +554,19 @@ abstract class DartPdfPrintingLocalizations {
   /// Print settings preview label.
   ///
   /// In en, this message translates to:
-  /// **'Window: {width} × {height} pt'**
+  /// **'Window: {width} × {height} cm'**
   String printOptionsAreaSize(String width, String height);
 
   /// Print settings preview label.
   ///
   /// In en, this message translates to:
-  /// **'Source: {width} × {height} pt'**
+  /// **'Source: {width} × {height} cm'**
   String printOptionsSourceSize(String width, String height);
 
   /// Print settings preview label.
   ///
   /// In en, this message translates to:
-  /// **'Sheet: {width} × {height} pt'**
+  /// **'Sheet: {width} × {height} cm'**
   String printOptionsSheetSize(String width, String height);
 
   /// Print settings preview label.
@@ -758,7 +758,7 @@ abstract class DartPdfPrintingLocalizations {
   /// Legend for the hatched unprintable area in the print preview, with each edge's size in points.
   ///
   /// In en, this message translates to:
-  /// **'Hatched edges are outside this printer\'s printable area (left, top, right, bottom: {left}, {top}, {right}, {bottom} pt).'**
+  /// **'Hatched edges are outside this printer\'s printable area (left, top, right, bottom: {left}, {top}, {right}, {bottom} cm).'**
   String printOptionsPrinterMargins(
       String left, String top, String right, String bottom);
 

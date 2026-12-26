@@ -518,9 +518,9 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
       entry.value.text = _format(switch (entry.key) {
         'copies' => _settings.copies.toDouble(),
         'scale' => _settings.customScale,
-        'margin' => _settings.margin,
-        'offset-x' => _settings.offsetX,
-        'offset-y' => _settings.offsetY,
+        'margin' => _settings.margin * _cmPerPoint,
+        'offset-x' => _settings.offsetX * _cmPerPoint,
+        'offset-y' => _settings.offsetY * _cmPerPoint,
         _ => 0,
       });
     }
@@ -919,9 +919,11 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
 
   Widget _number(
       String key, String label, double value, ValueChanged<double> changed,
-      {double min = -100000, double max = 100000, bool integer = false}) {
+      {double min = -100000, double max = 100000, bool integer = false, bool length = false}) {
     final controller = _numbers.putIfAbsent(
-        key, () => TextEditingController(text: _format(value)));
+        key,
+        () => TextEditingController(
+            text: length ? _cm(value) : _format(value)));
     return Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: TextField(
@@ -938,7 +940,9 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
                   ? printL10n(context).printOptionsInvalidValue
                   : null),
           onChanged: (text) {
-            final number = double.tryParse(text);
+            final typed = double.tryParse(text.replaceAll(',', '.'));
+            final number =
+                typed == null || !length ? typed : typed / _cmPerPoint;
             if (number == null ||
                 !number.isFinite ||
                 number < min ||
@@ -961,6 +965,14 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
       _ => 1.0
     };
     return unit.isFinite && unit > 0 ? unit : 1.0;
+  }
+
+  static const _cmPerPoint = 2.54 / 72;
+
+  /// Una misura in punti, scritta in centimetri.
+  String _cm(double points) {
+    final text = (points * _cmPerPoint).toStringAsFixed(2);
+    return text.replaceFirst(RegExp(r'\.?0+$'), '');
   }
 
   String _format(double value) => value == value.roundToDouble()
@@ -1188,9 +1200,9 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
           if (_settings.region case final region?)
             Text(
                 l10n.printOptionsAreaSize(
-                    _format(
+                    _cm(
                         region.width * _pageUnit(_document.page(_currentPage))),
-                    _format(region.height *
+                    _cm(region.height *
                         _pageUnit(_document.page(_currentPage)))),
                 style: Theme.of(context).textTheme.bodySmall),
         ]),
@@ -1245,7 +1257,7 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
               _numbers['scale']?.text = _format(_settings.customScale);
             }
             if (_invalidNumbers.remove('margin')) {
-              _numbers['margin']?.text = _format(_settings.margin);
+              _numbers['margin']?.text = _cm(_settings.margin);
             }
             _change(_settings.copyWith(scaling: value));
           }),
@@ -1260,7 +1272,7 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
           if (_marginMode)
             _number('margin', l10n.printOptionsMargin, _settings.margin,
                 (value) => _change(_settings.copyWith(margin: value)),
-                min: 0, max: 200),
+                min: 0, max: 200, length: true),
           if (_settings.scaling == PrintScaling.multiple) ...[
             _dropdown(
                 'pages-per-sheet',
@@ -1306,14 +1318,16 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
                     'offset-x',
                     l10n.printOptionsOffsetX,
                     _settings.offsetX,
-                    (value) => _change(_settings.copyWith(offsetX: value)))),
+                    (value) => _change(_settings.copyWith(offsetX: value)),
+                    length: true)),
             const SizedBox(width: 12),
             Expanded(
                 child: _number(
                     'offset-y',
                     l10n.printOptionsOffsetY,
                     _settings.offsetY,
-                    (value) => _change(_settings.copyWith(offsetY: value)))),
+                    (value) => _change(_settings.copyWith(offsetY: value)),
+                    length: true)),
           ]),
         ]),
         _section(l10n.printOptionsContents, [
@@ -1469,13 +1483,13 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
           ]),
           Text(
               l10n.printOptionsSourceSize(
-                  _format(source.width), _format(source.height)),
+                  _cm(source.width), _cm(source.height)),
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodySmall),
           if (size != null && !_choosingRegion)
             Text(
                 l10n.printOptionsSheetSize(
-                    _format(size.width), _format(size.height)),
+                    _cm(size.width), _cm(size.height)),
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodySmall),
           if (_marginMode && !_choosingRegion)
@@ -1493,10 +1507,10 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
           else if (hardware != null && hardware.hasMargins)
             Text(
                 l10n.printOptionsPrinterMargins(
-                    _format(hardware.left),
-                    _format(hardware.top),
-                    _format(hardware.right),
-                    _format(hardware.bottom)),
+                    _cm(hardware.left),
+                    _cm(hardware.top),
+                    _cm(hardware.right),
+                    _cm(hardware.bottom)),
                 key: const ValueKey('print-printer-margins'),
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodySmall),

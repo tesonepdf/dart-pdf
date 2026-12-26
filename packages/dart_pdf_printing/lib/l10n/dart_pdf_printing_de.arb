@@ -45,7 +45,7 @@
   "printOptionsCustomScale": "Benutzerdefinierte Skalierung",
   "printOptionsMultiple": "Mehrere Seiten pro Blatt",
   "printOptionsScalePercent": "Skalierung (%)",
-  "printOptionsMargin": "Seitenränder (pt)",
+  "printOptionsMargin": "Seitenränder (cm)",
   "printOptionsPagesPerSheet": "Seiten pro Blatt",
   "printOptionsPageOrder": "Seitenreihenfolge",
   "printOptionsHorizontal": "Horizontal",
@@ -56,8 +56,8 @@
   "printOptionsRotation": "Drehung (im Uhrzeigersinn)",
   "printOptionsNoRotation": "Keine",
   "printOptionsCenter": "Auf Papier zentrieren",
-  "printOptionsOffsetX": "Versatz nach rechts (pt)",
-  "printOptionsOffsetY": "Versatz nach unten (pt)",
+  "printOptionsOffsetX": "Versatz nach rechts (cm)",
+  "printOptionsOffsetY": "Versatz nach unten (cm)",
   "printOptionsContents": "Druckinhalt",
   "printOptionsDocumentAndMarkups": "Dokument und Anmerkungen",
   "printOptionsDocumentOnly": "Nur Dokument",
@@ -69,7 +69,7 @@
   "printOptionsInvalidNumber": "Geben Sie vor dem Drucken gültige Zahlen ein.",
   "printOptionsInvalidValue": "Ungültiger Wert",
   "printOptionsMarginGuide": "Die roten Linien zeigen die Seitenränder an und werden nicht gedruckt.",
-  "printOptionsAreaSize": "Bereich: {width} × {height} pt",
+  "printOptionsAreaSize": "Bereich: {width} × {height} cm",
   "@printOptionsAreaSize": {
     "placeholders": {
       "width": {
@@ -80,7 +80,7 @@
       }
     }
   },
-  "printOptionsSourceSize": "Original: {width} × {height} pt",
+  "printOptionsSourceSize": "Original: {width} × {height} cm",
   "@printOptionsSourceSize": {
     "placeholders": {
       "width": {
@@ -91,7 +91,7 @@
       }
     }
   },
-  "printOptionsSheetSize": "Blatt: {width} × {height} pt",
+  "printOptionsSheetSize": "Blatt: {width} × {height} cm",
   "@printOptionsSheetSize": {
     "placeholders": {
       "width": {
@@ -150,6 +150,6 @@
   "printPresetReplaces": "Ersetzt die Vorgabe mit diesem Namen.",
   "printPresetIncludePrinter": "Auch {printer} mit Farbe, Duplex und Papierfach auswählen",
   "printPresetSaveAction": "Speichern",
-  "printOptionsPrinterMargins": "Schraffierte Ränder liegen außerhalb des druckbaren Bereichs (links, oben, rechts, unten: {left}, {top}, {right}, {bottom} pt).",
+  "printOptionsPrinterMargins": "Schraffierte Ränder liegen außerhalb des druckbaren Bereichs (links, oben, rechts, unten: {left}, {top}, {right}, {bottom} cm).",
   "printOptionsPaperUnsupported": "Der ausgewählte Drucker kann dieses Papierformat nicht drucken."
 }

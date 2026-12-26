@@ -343,7 +343,7 @@ class DartPdfPrintingLocalizationsZh extends DartPdfPrintingLocalizations {
   @override
   String printOptionsPrinterMargins(
       String left, String top, String right, String bottom) {
-    return '斜线边缘位于打印机可打印区域之外（左、上、右、下：$left, $top, $right, $bottom pt）。';
+    return '斜线边缘位于打印机可打印区域之外（左、上、右、下：$left, $top, $right, $bottom cm）。';
   }
 
   @override
@@ -688,7 +688,7 @@ class DartPdfPrintingLocalizationsZhHant
   @override
   String printOptionsPrinterMargins(
       String left, String top, String right, String bottom) {
-    return '斜線邊緣位於印表機可列印範圍之外（左、上、右、下：$left, $top, $right, $bottom pt）。';
+    return '斜線邊緣位於印表機可列印範圍之外（左、上、右、下：$left, $top, $right, $bottom cm）。';
   }
 
   @override

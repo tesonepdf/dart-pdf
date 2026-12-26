@@ -110,6 +110,6 @@
   "printPresetReplaces": "将替换同名预设。",
   "printPresetIncludePrinter": "同时选择 {printer} 及其颜色、双面和纸盒设置",
   "printPresetSaveAction": "保存",
-  "printOptionsPrinterMargins": "斜线边缘位于打印机可打印区域之外（左、上、右、下：{left}, {top}, {right}, {bottom} pt）。",
+  "printOptionsPrinterMargins": "斜线边缘位于打印机可打印区域之外（左、上、右、下：{left}, {top}, {right}, {bottom} cm）。",
   "printOptionsPaperUnsupported": "所选打印机无法在此纸张尺寸上打印。"
 }

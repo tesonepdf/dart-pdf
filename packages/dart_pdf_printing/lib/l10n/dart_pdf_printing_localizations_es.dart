@@ -157,7 +157,7 @@ class DartPdfPrintingLocalizationsEs extends DartPdfPrintingLocalizations {
   String get printOptionsScalePercent => 'Escala (%)';
 
   @override
-  String get printOptionsMargin => 'Márgenes (pt)';
+  String get printOptionsMargin => 'Márgenes (cm)';
 
   @override
   String get printOptionsPagesPerSheet => 'Páginas por hoja';
@@ -190,10 +190,10 @@ class DartPdfPrintingLocalizationsEs extends DartPdfPrintingLocalizations {
   String get printOptionsCenter => 'Centrar en el papel';
 
   @override
-  String get printOptionsOffsetX => 'Desplazamiento a la derecha (pt)';
+  String get printOptionsOffsetX => 'Desplazamiento a la derecha (cm)';
 
   @override
-  String get printOptionsOffsetY => 'Desplazamiento hacia abajo (pt)';
+  String get printOptionsOffsetY => 'Desplazamiento hacia abajo (cm)';
 
   @override
   String get printOptionsContents => 'Contenido de impresión';
@@ -232,17 +232,17 @@ class DartPdfPrintingLocalizationsEs extends DartPdfPrintingLocalizations {
 
   @override
   String printOptionsAreaSize(String width, String height) {
-    return 'Área: $width × $height pt';
+    return 'Área: $width × $height cm';
   }
 
   @override
   String printOptionsSourceSize(String width, String height) {
-    return 'Original: $width × $height pt';
+    return 'Original: $width × $height cm';
   }
 
   @override
   String printOptionsSheetSize(String width, String height) {
-    return 'Hoja: $width × $height pt';
+    return 'Hoja: $width × $height cm';
   }
 
   @override
@@ -353,7 +353,7 @@ class DartPdfPrintingLocalizationsEs extends DartPdfPrintingLocalizations {
   @override
   String printOptionsPrinterMargins(
       String left, String top, String right, String bottom) {
-    return 'Los bordes rayados quedan fuera del área imprimible de la impresora (izquierda, arriba, derecha, abajo: $left, $top, $right, $bottom pt).';
+    return 'Los bordes rayados quedan fuera del área imprimible de la impresora (izquierda, arriba, derecha, abajo: $left, $top, $right, $bottom cm).';
   }
 
   @override

@@ -45,7 +45,7 @@
   "printOptionsCustomScale": "Échelle personnalisée",
   "printOptionsMultiple": "Plusieurs pages par feuille",
   "printOptionsScalePercent": "Échelle (%)",
-  "printOptionsMargin": "Marges (pt)",
+  "printOptionsMargin": "Marges (cm)",
   "printOptionsPagesPerSheet": "Pages par feuille",
   "printOptionsPageOrder": "Ordre des pages",
   "printOptionsHorizontal": "Horizontal",
@@ -56,8 +56,8 @@
   "printOptionsRotation": "Rotation (sens horaire)",
   "printOptionsNoRotation": "Aucune",
   "printOptionsCenter": "Centrer sur le papier",
-  "printOptionsOffsetX": "Décalage vers la droite (pt)",
-  "printOptionsOffsetY": "Décalage vers le bas (pt)",
+  "printOptionsOffsetX": "Décalage vers la droite (cm)",
+  "printOptionsOffsetY": "Décalage vers le bas (cm)",
   "printOptionsContents": "Contenu à imprimer",
   "printOptionsDocumentAndMarkups": "Document et annotations",
   "printOptionsDocumentOnly": "Document uniquement",
@@ -69,7 +69,7 @@
   "printOptionsInvalidNumber": "Saisissez des nombres valides avant d’imprimer.",
   "printOptionsInvalidValue": "Valeur non valide",
   "printOptionsMarginGuide": "Les lignes rouges indiquent les marges et ne sont pas imprimées.",
-  "printOptionsAreaSize": "Zone : {width} × {height} pt",
+  "printOptionsAreaSize": "Zone : {width} × {height} cm",
   "@printOptionsAreaSize": {
     "placeholders": {
       "width": {
@@ -80,7 +80,7 @@
       }
     }
   },
-  "printOptionsSourceSize": "Original : {width} × {height} pt",
+  "printOptionsSourceSize": "Original : {width} × {height} cm",
   "@printOptionsSourceSize": {
     "placeholders": {
       "width": {
@@ -91,7 +91,7 @@
       }
     }
   },
-  "printOptionsSheetSize": "Feuille : {width} × {height} pt",
+  "printOptionsSheetSize": "Feuille : {width} × {height} cm",
   "@printOptionsSheetSize": {
     "placeholders": {
       "width": {
@@ -150,6 +150,6 @@
   "printPresetReplaces": "Remplace le préréglage portant ce nom.",
   "printPresetIncludePrinter": "Sélectionner aussi {printer} avec sa couleur, son recto verso et son bac",
   "printPresetSaveAction": "Enregistrer",
-  "printOptionsPrinterMargins": "Les bords hachurés sont hors de la zone imprimable de l'imprimante (gauche, haut, droite, bas : {left}, {top}, {right}, {bottom} pt).",
+  "printOptionsPrinterMargins": "Les bords hachurés sont hors de la zone imprimable de l'imprimante (gauche, haut, droite, bas : {left}, {top}, {right}, {bottom} cm).",
   "printOptionsPaperUnsupported": "L'imprimante sélectionnée ne peut pas imprimer ce format de papier."
 }

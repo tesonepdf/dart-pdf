@@ -45,7 +45,7 @@
   "printOptionsCustomScale": "Skala khusus",
   "printOptionsMultiple": "Beberapa halaman per lembar",
   "printOptionsScalePercent": "Skala (%)",
-  "printOptionsMargin": "Margin (pt)",
+  "printOptionsMargin": "Margin (cm)",
   "printOptionsPagesPerSheet": "Halaman per lembar",
   "printOptionsPageOrder": "Urutan halaman",
   "printOptionsHorizontal": "Horizontal",
@@ -56,8 +56,8 @@
   "printOptionsRotation": "Rotasi (searah jarum jam)",
   "printOptionsNoRotation": "Tidak ada",
   "printOptionsCenter": "Posisikan di tengah kertas",
-  "printOptionsOffsetX": "Geser ke kanan (pt)",
-  "printOptionsOffsetY": "Geser ke bawah (pt)",
+  "printOptionsOffsetX": "Geser ke kanan (cm)",
+  "printOptionsOffsetY": "Geser ke bawah (cm)",
   "printOptionsContents": "Konten yang dicetak",
   "printOptionsDocumentAndMarkups": "Dokumen dan anotasi",
   "printOptionsDocumentOnly": "Hanya dokumen",
@@ -69,7 +69,7 @@
   "printOptionsInvalidNumber": "Masukkan angka yang valid sebelum mencetak.",
   "printOptionsInvalidValue": "Nilai tidak valid",
   "printOptionsMarginGuide": "Garis merah menunjukkan margin dan tidak ikut dicetak.",
-  "printOptionsAreaSize": "Area: {width} × {height} pt",
+  "printOptionsAreaSize": "Area: {width} × {height} cm",
   "@printOptionsAreaSize": {
     "placeholders": {
       "width": {
@@ -80,7 +80,7 @@
       }
     }
   },
-  "printOptionsSourceSize": "Sumber: {width} × {height} pt",
+  "printOptionsSourceSize": "Sumber: {width} × {height} cm",
   "@printOptionsSourceSize": {
     "placeholders": {
       "width": {
@@ -91,7 +91,7 @@
       }
     }
   },
-  "printOptionsSheetSize": "Lembar: {width} × {height} pt",
+  "printOptionsSheetSize": "Lembar: {width} × {height} cm",
   "@printOptionsSheetSize": {
     "placeholders": {
       "width": {
@@ -150,6 +150,6 @@
   "printPresetReplaces": "Menggantikan preset dengan nama ini.",
   "printPresetIncludePrinter": "Pilih juga {printer} beserta warna, dupleks, dan bakinya",
   "printPresetSaveAction": "Simpan",
-  "printOptionsPrinterMargins": "Tepi berarsir berada di luar area cetak printer (kiri, atas, kanan, bawah: {left}, {top}, {right}, {bottom} pt).",
+  "printOptionsPrinterMargins": "Tepi berarsir berada di luar area cetak printer (kiri, atas, kanan, bawah: {left}, {top}, {right}, {bottom} cm).",
   "printOptionsPaperUnsupported": "Printer yang dipilih tidak dapat mencetak pada ukuran kertas ini."
 }

@@ -157,7 +157,7 @@ class DartPdfPrintingLocalizationsUk extends DartPdfPrintingLocalizations {
   String get printOptionsScalePercent => 'Масштаб (%)';
 
   @override
-  String get printOptionsMargin => 'Поля (пт)';
+  String get printOptionsMargin => 'Поля (cm)';
 
   @override
   String get printOptionsPagesPerSheet => 'Сторінок на аркуші';
@@ -191,10 +191,10 @@ class DartPdfPrintingLocalizationsUk extends DartPdfPrintingLocalizations {
   String get printOptionsCenter => 'По центру аркуша';
 
   @override
-  String get printOptionsOffsetX => 'Зсув праворуч (пт)';
+  String get printOptionsOffsetX => 'Зсув праворуч (cm)';
 
   @override
-  String get printOptionsOffsetY => 'Зсув униз (пт)';
+  String get printOptionsOffsetY => 'Зсув униз (cm)';
 
   @override
   String get printOptionsContents => 'Вміст для друку';
@@ -233,17 +233,17 @@ class DartPdfPrintingLocalizationsUk extends DartPdfPrintingLocalizations {
 
   @override
   String printOptionsAreaSize(String width, String height) {
-    return 'Область: $width × $height пт';
+    return 'Область: $width × $height cm';
   }
 
   @override
   String printOptionsSourceSize(String width, String height) {
-    return 'Джерело: $width × $height пт';
+    return 'Джерело: $width × $height cm';
   }
 
   @override
   String printOptionsSheetSize(String width, String height) {
-    return 'Аркуш: $width × $height пт';
+    return 'Аркуш: $width × $height cm';
   }
 
   @override
@@ -354,7 +354,7 @@ class DartPdfPrintingLocalizationsUk extends DartPdfPrintingLocalizations {
   @override
   String printOptionsPrinterMargins(
       String left, String top, String right, String bottom) {
-    return 'Заштриховані краї поза областю друку принтера (ліворуч, угорі, праворуч, унизу: $left, $top, $right, $bottom pt).';
+    return 'Заштриховані краї поза областю друку принтера (ліворуч, угорі, праворуч, унизу: $left, $top, $right, $bottom cm).';
   }
 
   @override

@@ -157,7 +157,7 @@ class DartPdfPrintingLocalizationsId extends DartPdfPrintingLocalizations {
   String get printOptionsScalePercent => 'Skala (%)';
 
   @override
-  String get printOptionsMargin => 'Margin (pt)';
+  String get printOptionsMargin => 'Margin (cm)';
 
   @override
   String get printOptionsPagesPerSheet => 'Halaman per lembar';
@@ -190,10 +190,10 @@ class DartPdfPrintingLocalizationsId extends DartPdfPrintingLocalizations {
   String get printOptionsCenter => 'Posisikan di tengah kertas';
 
   @override
-  String get printOptionsOffsetX => 'Geser ke kanan (pt)';
+  String get printOptionsOffsetX => 'Geser ke kanan (cm)';
 
   @override
-  String get printOptionsOffsetY => 'Geser ke bawah (pt)';
+  String get printOptionsOffsetY => 'Geser ke bawah (cm)';
 
   @override
   String get printOptionsContents => 'Konten yang dicetak';
@@ -232,17 +232,17 @@ class DartPdfPrintingLocalizationsId extends DartPdfPrintingLocalizations {
 
   @override
   String printOptionsAreaSize(String width, String height) {
-    return 'Area: $width × $height pt';
+    return 'Area: $width × $height cm';
   }
 
   @override
   String printOptionsSourceSize(String width, String height) {
-    return 'Sumber: $width × $height pt';
+    return 'Sumber: $width × $height cm';
   }
 
   @override
   String printOptionsSheetSize(String width, String height) {
-    return 'Lembar: $width × $height pt';
+    return 'Lembar: $width × $height cm';
   }
 
   @override
@@ -353,7 +353,7 @@ class DartPdfPrintingLocalizationsId extends DartPdfPrintingLocalizations {
   @override
   String printOptionsPrinterMargins(
       String left, String top, String right, String bottom) {
-    return 'Tepi berarsir berada di luar area cetak printer (kiri, atas, kanan, bawah: $left, $top, $right, $bottom pt).';
+    return 'Tepi berarsir berada di luar area cetak printer (kiri, atas, kanan, bawah: $left, $top, $right, $bottom cm).';
   }
 
   @override

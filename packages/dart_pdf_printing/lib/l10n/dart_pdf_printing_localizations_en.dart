@@ -156,7 +156,7 @@ class DartPdfPrintingLocalizationsEn extends DartPdfPrintingLocalizations {
   String get printOptionsScalePercent => 'Scale (%)';
 
   @override
-  String get printOptionsMargin => 'Margins (pt)';
+  String get printOptionsMargin => 'Margins (cm)';
 
   @override
   String get printOptionsPagesPerSheet => 'Pages per sheet';
@@ -189,10 +189,10 @@ class DartPdfPrintingLocalizationsEn extends DartPdfPrintingLocalizations {
   String get printOptionsCenter => 'Center on paper';
 
   @override
-  String get printOptionsOffsetX => 'Offset right (pt)';
+  String get printOptionsOffsetX => 'Offset right (cm)';
 
   @override
-  String get printOptionsOffsetY => 'Offset down (pt)';
+  String get printOptionsOffsetY => 'Offset down (cm)';
 
   @override
   String get printOptionsContents => 'Print contents';
@@ -231,17 +231,17 @@ class DartPdfPrintingLocalizationsEn extends DartPdfPrintingLocalizations {
 
   @override
   String printOptionsAreaSize(String width, String height) {
-    return 'Window: $width × $height pt';
+    return 'Window: $width × $height cm';
   }
 
   @override
   String printOptionsSourceSize(String width, String height) {
-    return 'Source: $width × $height pt';
+    return 'Source: $width × $height cm';
   }
 
   @override
   String printOptionsSheetSize(String width, String height) {
-    return 'Sheet: $width × $height pt';
+    return 'Sheet: $width × $height cm';
   }
 
   @override
@@ -352,7 +352,7 @@ class DartPdfPrintingLocalizationsEn extends DartPdfPrintingLocalizations {
   @override
   String printOptionsPrinterMargins(
       String left, String top, String right, String bottom) {
-    return 'Hatched edges are outside this printer\'s printable area (left, top, right, bottom: $left, $top, $right, $bottom pt).';
+    return 'Hatched edges are outside this printer\'s printable area (left, top, right, bottom: $left, $top, $right, $bottom cm).';
   }
 
   @override
@@ -510,7 +510,7 @@ class DartPdfPrintingLocalizationsEnAu extends DartPdfPrintingLocalizationsEn {
   String get printOptionsScalePercent => 'Scale (%)';
 
   @override
-  String get printOptionsMargin => 'Margins (pt)';
+  String get printOptionsMargin => 'Margins (cm)';
 
   @override
   String get printOptionsPagesPerSheet => 'Pages per sheet';
@@ -543,10 +543,10 @@ class DartPdfPrintingLocalizationsEnAu extends DartPdfPrintingLocalizationsEn {
   String get printOptionsCenter => 'Centre on paper';
 
   @override
-  String get printOptionsOffsetX => 'Offset right (pt)';
+  String get printOptionsOffsetX => 'Offset right (cm)';
 
   @override
-  String get printOptionsOffsetY => 'Offset down (pt)';
+  String get printOptionsOffsetY => 'Offset down (cm)';
 
   @override
   String get printOptionsContents => 'Print contents';
@@ -585,17 +585,17 @@ class DartPdfPrintingLocalizationsEnAu extends DartPdfPrintingLocalizationsEn {
 
   @override
   String printOptionsAreaSize(String width, String height) {
-    return 'Window: $width × $height pt';
+    return 'Window: $width × $height cm';
   }
 
   @override
   String printOptionsSourceSize(String width, String height) {
-    return 'Source: $width × $height pt';
+    return 'Source: $width × $height cm';
   }
 
   @override
   String printOptionsSheetSize(String width, String height) {
-    return 'Sheet: $width × $height pt';
+    return 'Sheet: $width × $height cm';
   }
 
   @override
@@ -706,7 +706,7 @@ class DartPdfPrintingLocalizationsEnAu extends DartPdfPrintingLocalizationsEn {
   @override
   String printOptionsPrinterMargins(
       String left, String top, String right, String bottom) {
-    return 'Hatched edges are outside this printer\'s printable area (left, top, right, bottom: $left, $top, $right, $bottom pt).';
+    return 'Hatched edges are outside this printer\'s printable area (left, top, right, bottom: $left, $top, $right, $bottom cm).';
   }
 
   @override
@@ -864,7 +864,7 @@ class DartPdfPrintingLocalizationsEnGb extends DartPdfPrintingLocalizationsEn {
   String get printOptionsScalePercent => 'Scale (%)';
 
   @override
-  String get printOptionsMargin => 'Margins (pt)';
+  String get printOptionsMargin => 'Margins (cm)';
 
   @override
   String get printOptionsPagesPerSheet => 'Pages per sheet';
@@ -897,10 +897,10 @@ class DartPdfPrintingLocalizationsEnGb extends DartPdfPrintingLocalizationsEn {
   String get printOptionsCenter => 'Centre on paper';
 
   @override
-  String get printOptionsOffsetX => 'Offset right (pt)';
+  String get printOptionsOffsetX => 'Offset right (cm)';
 
   @override
-  String get printOptionsOffsetY => 'Offset down (pt)';
+  String get printOptionsOffsetY => 'Offset down (cm)';
 
   @override
   String get printOptionsContents => 'Print contents';
@@ -939,17 +939,17 @@ class DartPdfPrintingLocalizationsEnGb extends DartPdfPrintingLocalizationsEn {
 
   @override
   String printOptionsAreaSize(String width, String height) {
-    return 'Window: $width × $height pt';
+    return 'Window: $width × $height cm';
   }
 
   @override
   String printOptionsSourceSize(String width, String height) {
-    return 'Source: $width × $height pt';
+    return 'Source: $width × $height cm';
   }
 
   @override
   String printOptionsSheetSize(String width, String height) {
-    return 'Sheet: $width × $height pt';
+    return 'Sheet: $width × $height cm';
   }
 
   @override
@@ -1060,7 +1060,7 @@ class DartPdfPrintingLocalizationsEnGb extends DartPdfPrintingLocalizationsEn {
   @override
   String printOptionsPrinterMargins(
       String left, String top, String right, String bottom) {
-    return 'Hatched edges are outside this printer\'s printable area (left, top, right, bottom: $left, $top, $right, $bottom pt).';
+    return 'Hatched edges are outside this printer\'s printable area (left, top, right, bottom: $left, $top, $right, $bottom cm).';
   }
 
   @override

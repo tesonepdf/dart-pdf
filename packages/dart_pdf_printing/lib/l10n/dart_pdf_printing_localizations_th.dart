@@ -156,7 +156,7 @@ class DartPdfPrintingLocalizationsTh extends DartPdfPrintingLocalizations {
   String get printOptionsScalePercent => 'มาตราส่วน (%)';
 
   @override
-  String get printOptionsMargin => 'ระยะขอบ (pt)';
+  String get printOptionsMargin => 'ระยะขอบ (cm)';
 
   @override
   String get printOptionsPagesPerSheet => 'จำนวนหน้าต่อแผ่น';
@@ -189,10 +189,10 @@ class DartPdfPrintingLocalizationsTh extends DartPdfPrintingLocalizations {
   String get printOptionsCenter => 'จัดกึ่งกลางกระดาษ';
 
   @override
-  String get printOptionsOffsetX => 'เลื่อนไปทางขวา (pt)';
+  String get printOptionsOffsetX => 'เลื่อนไปทางขวา (cm)';
 
   @override
-  String get printOptionsOffsetY => 'เลื่อนลง (pt)';
+  String get printOptionsOffsetY => 'เลื่อนลง (cm)';
 
   @override
   String get printOptionsContents => 'เนื้อหาที่จะพิมพ์';
@@ -229,17 +229,17 @@ class DartPdfPrintingLocalizationsTh extends DartPdfPrintingLocalizations {
 
   @override
   String printOptionsAreaSize(String width, String height) {
-    return 'พื้นที่: $width × $height pt';
+    return 'พื้นที่: $width × $height cm';
   }
 
   @override
   String printOptionsSourceSize(String width, String height) {
-    return 'ต้นฉบับ: $width × $height pt';
+    return 'ต้นฉบับ: $width × $height cm';
   }
 
   @override
   String printOptionsSheetSize(String width, String height) {
-    return 'แผ่น: $width × $height pt';
+    return 'แผ่น: $width × $height cm';
   }
 
   @override
@@ -350,7 +350,7 @@ class DartPdfPrintingLocalizationsTh extends DartPdfPrintingLocalizations {
   @override
   String printOptionsPrinterMargins(
       String left, String top, String right, String bottom) {
-    return 'ขอบที่แรเงาอยู่นอกพื้นที่พิมพ์ได้ของเครื่องพิมพ์ (ซ้าย บน ขวา ล่าง: $left, $top, $right, $bottom pt)';
+    return 'ขอบที่แรเงาอยู่นอกพื้นที่พิมพ์ได้ของเครื่องพิมพ์ (ซ้าย บน ขวา ล่าง: $left, $top, $right, $bottom cm)';
   }
 
   @override

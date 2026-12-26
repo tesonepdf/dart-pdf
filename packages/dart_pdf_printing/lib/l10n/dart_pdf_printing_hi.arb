@@ -150,6 +150,6 @@
   "printPresetReplaces": "इस नाम वाले प्रीसेट को बदल देता है।",
   "printPresetIncludePrinter": "{printer} को उसके रंग, डुप्लेक्स और ट्रे के साथ भी चुनें",
   "printPresetSaveAction": "सहेजें",
-  "printOptionsPrinterMargins": "धारीदार किनारे प्रिंटर के प्रिंट योग्य क्षेत्र से बाहर हैं (बाएँ, ऊपर, दाएँ, नीचे: {left}, {top}, {right}, {bottom} pt)।",
+  "printOptionsPrinterMargins": "धारीदार किनारे प्रिंटर के प्रिंट योग्य क्षेत्र से बाहर हैं (बाएँ, ऊपर, दाएँ, नीचे: {left}, {top}, {right}, {bottom} cm)।",
   "printOptionsPaperUnsupported": "चुना गया प्रिंटर इस कागज़ के आकार पर प्रिंट नहीं कर सकता।"
 }

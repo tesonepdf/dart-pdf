@@ -206,9 +206,9 @@
   "@printOptionsScalePercent": {
     "description": "Print settings dialog: Scale (%)"
   },
-  "printOptionsMargin": "Margins (pt)",
+  "printOptionsMargin": "Margins (cm)",
   "@printOptionsMargin": {
-    "description": "Print settings dialog: Margins (pt)"
+    "description": "Print settings dialog: Margins (cm)"
   },
   "printOptionsPagesPerSheet": "Pages per sheet",
   "@printOptionsPagesPerSheet": {
@@ -250,13 +250,13 @@
   "@printOptionsCenter": {
     "description": "Print settings dialog: Center on paper"
   },
-  "printOptionsOffsetX": "Offset right (pt)",
+  "printOptionsOffsetX": "Offset right (cm)",
   "@printOptionsOffsetX": {
-    "description": "Print settings dialog: Offset right (pt)"
+    "description": "Print settings dialog: Offset right (cm)"
   },
-  "printOptionsOffsetY": "Offset down (pt)",
+  "printOptionsOffsetY": "Offset down (cm)",
   "@printOptionsOffsetY": {
-    "description": "Print settings dialog: Offset down (pt)"
+    "description": "Print settings dialog: Offset down (cm)"
   },
   "printOptionsContents": "Print contents",
   "@printOptionsContents": {
@@ -302,7 +302,7 @@
   "@printOptionsMarginGuide": {
     "description": "Print settings dialog: Red lines show the margins; they do not print."
   },
-  "printOptionsAreaSize": "Window: {width} × {height} pt",
+  "printOptionsAreaSize": "Window: {width} × {height} cm",
   "@printOptionsAreaSize": {
     "description": "Print settings preview label.",
     "placeholders": {
@@ -314,7 +314,7 @@
       }
     }
   },
-  "printOptionsSourceSize": "Source: {width} × {height} pt",
+  "printOptionsSourceSize": "Source: {width} × {height} cm",
   "@printOptionsSourceSize": {
     "description": "Print settings preview label.",
     "placeholders": {
@@ -326,7 +326,7 @@
       }
     }
   },
-  "printOptionsSheetSize": "Sheet: {width} × {height} pt",
+  "printOptionsSheetSize": "Sheet: {width} × {height} cm",
   "@printOptionsSheetSize": {
     "description": "Print settings preview label.",
     "placeholders": {
@@ -480,7 +480,7 @@
   "@printPresetSaveAction": {
     "description": "Button that saves the print preset."
   },
-  "printOptionsPrinterMargins": "Hatched edges are outside this printer's printable area (left, top, right, bottom: {left}, {top}, {right}, {bottom} pt).",
+  "printOptionsPrinterMargins": "Hatched edges are outside this printer's printable area (left, top, right, bottom: {left}, {top}, {right}, {bottom} cm).",
   "@printOptionsPrinterMargins": {
     "description": "Legend for the hatched unprintable area in the print preview, with each edge's size in points.",
     "placeholders": {

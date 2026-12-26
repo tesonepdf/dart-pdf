@@ -45,7 +45,7 @@
   "printOptionsCustomScale": "사용자 지정 배율",
   "printOptionsMultiple": "한 장에 여러 페이지",
   "printOptionsScalePercent": "배율(%)",
-  "printOptionsMargin": "여백(pt)",
+  "printOptionsMargin": "여백(cm)",
   "printOptionsPagesPerSheet": "한 장에 인쇄할 페이지 수",
   "printOptionsPageOrder": "페이지 순서",
   "printOptionsHorizontal": "가로",
@@ -56,8 +56,8 @@
   "printOptionsRotation": "회전(시계 방향)",
   "printOptionsNoRotation": "없음",
   "printOptionsCenter": "용지 가운데 배치",
-  "printOptionsOffsetX": "오른쪽으로 이동(pt)",
-  "printOptionsOffsetY": "아래로 이동(pt)",
+  "printOptionsOffsetX": "오른쪽으로 이동(cm)",
+  "printOptionsOffsetY": "아래로 이동(cm)",
   "printOptionsContents": "인쇄할 내용",
   "printOptionsDocumentAndMarkups": "문서 및 주석",
   "printOptionsDocumentOnly": "문서만",
@@ -69,7 +69,7 @@
   "printOptionsInvalidNumber": "인쇄하기 전에 올바른 숫자를 입력하세요.",
   "printOptionsInvalidValue": "잘못된 값",
   "printOptionsMarginGuide": "빨간색 선은 여백을 나타내며 인쇄되지 않습니다.",
-  "printOptionsAreaSize": "영역: {width} × {height} pt",
+  "printOptionsAreaSize": "영역: {width} × {height} cm",
   "@printOptionsAreaSize": {
     "placeholders": {
       "width": {
@@ -80,7 +80,7 @@
       }
     }
   },
-  "printOptionsSourceSize": "원본: {width} × {height} pt",
+  "printOptionsSourceSize": "원본: {width} × {height} cm",
   "@printOptionsSourceSize": {
     "placeholders": {
       "width": {
@@ -91,7 +91,7 @@
       }
     }
   },
-  "printOptionsSheetSize": "용지: {width} × {height} pt",
+  "printOptionsSheetSize": "용지: {width} × {height} cm",
   "@printOptionsSheetSize": {
     "placeholders": {
       "width": {
@@ -150,6 +150,6 @@
   "printPresetReplaces": "이 이름의 사전 설정을 대체합니다.",
   "printPresetIncludePrinter": "{printer} 및 해당 색상, 양면, 용지함도 선택",
   "printPresetSaveAction": "저장",
-  "printOptionsPrinterMargins": "빗금 친 가장자리는 프린터의 인쇄 가능 영역 밖입니다(왼쪽, 위, 오른쪽, 아래: {left}, {top}, {right}, {bottom} pt).",
+  "printOptionsPrinterMargins": "빗금 친 가장자리는 프린터의 인쇄 가능 영역 밖입니다(왼쪽, 위, 오른쪽, 아래: {left}, {top}, {right}, {bottom} cm).",
   "printOptionsPaperUnsupported": "선택한 프린터는 이 용지 크기에 인쇄할 수 없습니다."
 }

@@ -45,7 +45,7 @@
   "printOptionsCustomScale": "Escala personalizada",
   "printOptionsMultiple": "Varias páginas por hoja",
   "printOptionsScalePercent": "Escala (%)",
-  "printOptionsMargin": "Márgenes (pt)",
+  "printOptionsMargin": "Márgenes (cm)",
   "printOptionsPagesPerSheet": "Páginas por hoja",
   "printOptionsPageOrder": "Orden de las páginas",
   "printOptionsHorizontal": "Horizontal",
@@ -56,8 +56,8 @@
   "printOptionsRotation": "Rotación (sentido horario)",
   "printOptionsNoRotation": "Ninguna",
   "printOptionsCenter": "Centrar en el papel",
-  "printOptionsOffsetX": "Desplazamiento a la derecha (pt)",
-  "printOptionsOffsetY": "Desplazamiento hacia abajo (pt)",
+  "printOptionsOffsetX": "Desplazamiento a la derecha (cm)",
+  "printOptionsOffsetY": "Desplazamiento hacia abajo (cm)",
   "printOptionsContents": "Contenido de impresión",
   "printOptionsDocumentAndMarkups": "Documento y anotaciones",
   "printOptionsDocumentOnly": "Solo documento",
@@ -69,7 +69,7 @@
   "printOptionsInvalidNumber": "Introduzca números válidos antes de imprimir.",
   "printOptionsInvalidValue": "Valor no válido",
   "printOptionsMarginGuide": "Las líneas rojas muestran los márgenes; no se imprimen.",
-  "printOptionsAreaSize": "Área: {width} × {height} pt",
+  "printOptionsAreaSize": "Área: {width} × {height} cm",
   "@printOptionsAreaSize": {
     "placeholders": {
       "width": {
@@ -80,7 +80,7 @@
       }
     }
   },
-  "printOptionsSourceSize": "Original: {width} × {height} pt",
+  "printOptionsSourceSize": "Original: {width} × {height} cm",
   "@printOptionsSourceSize": {
     "placeholders": {
       "width": {
@@ -91,7 +91,7 @@
       }
     }
   },
-  "printOptionsSheetSize": "Hoja: {width} × {height} pt",
+  "printOptionsSheetSize": "Hoja: {width} × {height} cm",
   "@printOptionsSheetSize": {
     "placeholders": {
       "width": {
@@ -150,6 +150,6 @@
   "printPresetReplaces": "Sustituye el ajuste con este nombre.",
   "printPresetIncludePrinter": "Seleccionar también {printer} con su color, dúplex y bandeja",
   "printPresetSaveAction": "Guardar",
-  "printOptionsPrinterMargins": "Los bordes rayados quedan fuera del área imprimible de la impresora (izquierda, arriba, derecha, abajo: {left}, {top}, {right}, {bottom} pt).",
+  "printOptionsPrinterMargins": "Los bordes rayados quedan fuera del área imprimible de la impresora (izquierda, arriba, derecha, abajo: {left}, {top}, {right}, {bottom} cm).",
   "printOptionsPaperUnsupported": "La impresora seleccionada no puede imprimir en este tamaño de papel."
 }

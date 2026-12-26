@@ -110,6 +110,6 @@
   "printPresetReplaces": "Zastępuje ustawienie o tej nazwie.",
   "printPresetIncludePrinter": "Wybierz też {printer} z kolorem, drukiem dwustronnym i podajnikiem",
   "printPresetSaveAction": "Zapisz",
-  "printOptionsPrinterMargins": "Zakreskowane krawędzie leżą poza obszarem drukowania drukarki (lewo, góra, prawo, dół: {left}, {top}, {right}, {bottom} pt).",
+  "printOptionsPrinterMargins": "Zakreskowane krawędzie leżą poza obszarem drukowania drukarki (lewo, góra, prawo, dół: {left}, {top}, {right}, {bottom} cm).",
   "printOptionsPaperUnsupported": "Wybrana drukarka nie drukuje na tym formacie papieru."
 }

@@ -155,7 +155,7 @@ class DartPdfPrintingLocalizationsKo extends DartPdfPrintingLocalizations {
   String get printOptionsScalePercent => '배율(%)';
 
   @override
-  String get printOptionsMargin => '여백(pt)';
+  String get printOptionsMargin => '여백(cm)';
 
   @override
   String get printOptionsPagesPerSheet => '한 장에 인쇄할 페이지 수';
@@ -188,10 +188,10 @@ class DartPdfPrintingLocalizationsKo extends DartPdfPrintingLocalizations {
   String get printOptionsCenter => '용지 가운데 배치';
 
   @override
-  String get printOptionsOffsetX => '오른쪽으로 이동(pt)';
+  String get printOptionsOffsetX => '오른쪽으로 이동(cm)';
 
   @override
-  String get printOptionsOffsetY => '아래로 이동(pt)';
+  String get printOptionsOffsetY => '아래로 이동(cm)';
 
   @override
   String get printOptionsContents => '인쇄할 내용';
@@ -228,17 +228,17 @@ class DartPdfPrintingLocalizationsKo extends DartPdfPrintingLocalizations {
 
   @override
   String printOptionsAreaSize(String width, String height) {
-    return '영역: $width × $height pt';
+    return '영역: $width × $height cm';
   }
 
   @override
   String printOptionsSourceSize(String width, String height) {
-    return '원본: $width × $height pt';
+    return '원본: $width × $height cm';
   }
 
   @override
   String printOptionsSheetSize(String width, String height) {
-    return '용지: $width × $height pt';
+    return '용지: $width × $height cm';
   }
 
   @override
@@ -346,7 +346,7 @@ class DartPdfPrintingLocalizationsKo extends DartPdfPrintingLocalizations {
   @override
   String printOptionsPrinterMargins(
       String left, String top, String right, String bottom) {
-    return '빗금 친 가장자리는 프린터의 인쇄 가능 영역 밖입니다(왼쪽, 위, 오른쪽, 아래: $left, $top, $right, $bottom pt).';
+    return '빗금 친 가장자리는 프린터의 인쇄 가능 영역 밖입니다(왼쪽, 위, 오른쪽, 아래: $left, $top, $right, $bottom cm).';
   }
 
   @override

@@ -45,7 +45,7 @@
   "printOptionsCustomScale": "倍率を指定",
   "printOptionsMultiple": "1枚に複数ページを印刷",
   "printOptionsScalePercent": "倍率（%）",
-  "printOptionsMargin": "余白（pt）",
+  "printOptionsMargin": "余白（cm）",
   "printOptionsPagesPerSheet": "1枚あたりのページ数",
   "printOptionsPageOrder": "ページの順序",
   "printOptionsHorizontal": "横方向",
@@ -56,8 +56,8 @@
   "printOptionsRotation": "回転（時計回り）",
   "printOptionsNoRotation": "なし",
   "printOptionsCenter": "用紙の中央に配置",
-  "printOptionsOffsetX": "右への移動量（pt）",
-  "printOptionsOffsetY": "下への移動量（pt）",
+  "printOptionsOffsetX": "右への移動量（cm）",
+  "printOptionsOffsetY": "下への移動量（cm）",
   "printOptionsContents": "印刷する内容",
   "printOptionsDocumentAndMarkups": "文書と注釈",
   "printOptionsDocumentOnly": "文書のみ",
@@ -69,7 +69,7 @@
   "printOptionsInvalidNumber": "印刷する前に有効な数値を入力してください。",
   "printOptionsInvalidValue": "無効な値です",
   "printOptionsMarginGuide": "赤い線は余白を示しています。印刷はされません。",
-  "printOptionsAreaSize": "範囲: {width} × {height} pt",
+  "printOptionsAreaSize": "範囲: {width} × {height} cm",
   "@printOptionsAreaSize": {
     "placeholders": {
       "width": {
@@ -80,7 +80,7 @@
       }
     }
   },
-  "printOptionsSourceSize": "元のページ: {width} × {height} pt",
+  "printOptionsSourceSize": "元のページ: {width} × {height} cm",
   "@printOptionsSourceSize": {
     "placeholders": {
       "width": {
@@ -91,7 +91,7 @@
       }
     }
   },
-  "printOptionsSheetSize": "用紙: {width} × {height} pt",
+  "printOptionsSheetSize": "用紙: {width} × {height} cm",
   "@printOptionsSheetSize": {
     "placeholders": {
       "width": {
@@ -150,6 +150,6 @@
   "printPresetReplaces": "この名前のプリセットを置き換えます。",
   "printPresetIncludePrinter": "{printer} とそのカラー・両面・トレイも選択する",
   "printPresetSaveAction": "保存",
-  "printOptionsPrinterMargins": "斜線の縁はプリンターの印刷可能領域外です（左、上、右、下: {left}, {top}, {right}, {bottom} pt）。",
+  "printOptionsPrinterMargins": "斜線の縁はプリンターの印刷可能領域外です（左、上、右、下: {left}, {top}, {right}, {bottom} cm）。",
   "printOptionsPaperUnsupported": "選択したプリンターはこの用紙サイズに印刷できません。"
 }

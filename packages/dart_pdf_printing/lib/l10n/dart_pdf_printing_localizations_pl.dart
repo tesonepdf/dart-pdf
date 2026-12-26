@@ -353,7 +353,7 @@ class DartPdfPrintingLocalizationsPl extends DartPdfPrintingLocalizations {
   @override
   String printOptionsPrinterMargins(
       String left, String top, String right, String bottom) {
-    return 'Zakreskowane krawędzie leżą poza obszarem drukowania drukarki (lewo, góra, prawo, dół: $left, $top, $right, $bottom pt).';
+    return 'Zakreskowane krawędzie leżą poza obszarem drukowania drukarki (lewo, góra, prawo, dół: $left, $top, $right, $bottom cm).';
   }
 
   @override

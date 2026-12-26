@@ -155,7 +155,7 @@ class DartPdfPrintingLocalizationsJa extends DartPdfPrintingLocalizations {
   String get printOptionsScalePercent => '倍率（%）';
 
   @override
-  String get printOptionsMargin => '余白（pt）';
+  String get printOptionsMargin => '余白（cm）';
 
   @override
   String get printOptionsPagesPerSheet => '1枚あたりのページ数';
@@ -188,10 +188,10 @@ class DartPdfPrintingLocalizationsJa extends DartPdfPrintingLocalizations {
   String get printOptionsCenter => '用紙の中央に配置';
 
   @override
-  String get printOptionsOffsetX => '右への移動量（pt）';
+  String get printOptionsOffsetX => '右への移動量（cm）';
 
   @override
-  String get printOptionsOffsetY => '下への移動量（pt）';
+  String get printOptionsOffsetY => '下への移動量（cm）';
 
   @override
   String get printOptionsContents => '印刷する内容';
@@ -228,17 +228,17 @@ class DartPdfPrintingLocalizationsJa extends DartPdfPrintingLocalizations {
 
   @override
   String printOptionsAreaSize(String width, String height) {
-    return '範囲: $width × $height pt';
+    return '範囲: $width × $height cm';
   }
 
   @override
   String printOptionsSourceSize(String width, String height) {
-    return '元のページ: $width × $height pt';
+    return '元のページ: $width × $height cm';
   }
 
   @override
   String printOptionsSheetSize(String width, String height) {
-    return '用紙: $width × $height pt';
+    return '用紙: $width × $height cm';
   }
 
   @override
@@ -346,7 +346,7 @@ class DartPdfPrintingLocalizationsJa extends DartPdfPrintingLocalizations {
   @override
   String printOptionsPrinterMargins(
       String left, String top, String right, String bottom) {
-    return '斜線の縁はプリンターの印刷可能領域外です（左、上、右、下: $left, $top, $right, $bottom pt）。';
+    return '斜線の縁はプリンターの印刷可能領域外です（左、上、右、下: $left, $top, $right, $bottom cm）。';
   }
 
   @override
