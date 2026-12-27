@@ -18,17 +18,32 @@ import 'print_composer.dart';
 import 'print_preferences.dart';
 import 'print_printer.dart';
 
+/// Una stampante in rete che l'app sa usare da sola.
+class PrintNetworkPrinter {
+  const PrintNetworkPrinter({required this.name, required this.address});
+
+  final String name;
+  final String address;
+}
+
+/// Cerca le stampanti in rete.
+typedef PrintNetworkSearch = Future<List<PrintNetworkPrinter>> Function();
+
 /// The source document and options confirmed for this print job.
 class PrintPreviewResult {
   const PrintPreviewResult(
       {required this.document,
       required this.settings,
       this.destination,
+      this.networkPrinter,
       this.action = PrintPreviewAction.print});
 
   final PdfDocument document;
   final PrintSettings settings;
   final PrintDestination? destination;
+
+  /// La stampante in rete scelta; null per la finestra di stampa del sistema.
+  final PrintNetworkPrinter? networkPrinter;
 
   /// Cosa ha scelto l'utente: stampare subito, salvare i fogli in un PDF o
   /// metterli nella stampa differita. Senza le etichette dei due pulsanti
@@ -97,6 +112,8 @@ Future<PrintPreviewResult?> showPrintPreviewDialog(
   Future<List<PdfDocument>> Function()? addFiles,
   String? pdfLabel,
   String? deferLabel,
+  PrintNetworkSearch? findNetworkPrinters,
+  String? savedNetworkPrinter,
 }) {
   if (document.pageCount == 0) {
     throw ArgumentError.value(document, 'document', 'No printable pages');
@@ -112,6 +129,8 @@ Future<PrintPreviewResult?> showPrintPreviewDialog(
       addFiles: addFiles,
       pdfLabel: pdfLabel,
       deferLabel: deferLabel,
+      findNetworkPrinters: findNetworkPrinters,
+      savedNetworkPrinter: savedNetworkPrinter,
     ),
   );
 }
@@ -128,7 +147,15 @@ class PrintPreviewDialog extends StatefulWidget {
     this.addFiles,
     this.pdfLabel,
     this.deferLabel,
+    this.findNetworkPrinters,
+    this.savedNetworkPrinter,
   });
+
+  /// Se presente, l'anteprima fa scegliere stampante e fronte/retro.
+  final PrintNetworkSearch? findNetworkPrinters;
+
+  /// Il nome della stampante usata l'ultima volta.
+  final String? savedNetworkPrinter;
 
   final PdfDocument document;
   final String title;
@@ -219,6 +246,9 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
   String? _preset;
   bool _loadingPreferences = true;
   List<PrintPrinter> _printers = const [];
+  List<PrintNetworkPrinter> _network = const [];
+  PrintNetworkPrinter? _networkPrinter;
+  bool _searchingNetwork = false;
   String? _printer;
   PrintPrinterSettings? _printerSettings;
   PrintDestination? _destination;
@@ -294,6 +324,9 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
       _loadingPreferences = false;
     });
     if (_directWindows) await _loadPrinters();
+    if (!_directWindows && widget.findNetworkPrinters != null) {
+      await _searchNetwork();
+    }
   }
 
   void _savePreferences() {
@@ -302,6 +335,79 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
       unawaited(preferences.saveSettings(_settings,
           range: _range.name, customRange: _customRange));
     }
+  }
+
+  Future<void> _searchNetwork() async {
+    setState(() => _searchingNetwork = true);
+    var found = const <PrintNetworkPrinter>[];
+    try {
+      found = await widget.findNetworkPrinters!();
+    } catch (_) {
+      // nessuna stampante: resta la finestra del sistema
+    }
+    if (!mounted) return;
+    final wanted = _networkPrinter?.name ?? widget.savedNetworkPrinter;
+    setState(() {
+      _network = found;
+      _searchingNetwork = false;
+    });
+    _selectNetwork(found.where((p) => p.name == wanted).firstOrNull ??
+        (found.length == 1 ? found.first : null));
+  }
+
+  void _selectNetwork(PrintNetworkPrinter? printer) {
+    setState(() {
+      _networkPrinter = printer;
+      _destination = printer == null
+          ? null
+          : _preferences?.destinationFor(printer.name) ??
+              PrintDestination(printer: printer.name);
+    });
+  }
+
+  Widget _networkOptions(DartPdfPrintingLocalizations l10n) {
+    final it = Localizations.localeOf(context).languageCode == 'it';
+    final selected = _networkPrinter;
+    return _section(l10n.printOptionsPrinter, [
+      if (_searchingNetwork) ...[
+        LinearProgressIndicator(
+            semanticsLabel: l10n.printOptionsLoadingPrinters),
+        const SizedBox(height: 8),
+      ],
+      _dropdown<String>(
+          'network-printer',
+          l10n.printOptionsPrinter,
+          selected?.address ?? '',
+          {
+            '': it ? 'Finestra di stampa del sistema' : 'System print dialog',
+            for (final p in _network) p.address: p.name,
+          },
+          (value) => _selectNetwork(
+              _network.where((p) => p.address == value).firstOrNull)),
+      if (selected == null)
+        Text(l10n.printOptionsNativePrinter,
+            style: Theme.of(context).textTheme.bodySmall)
+      else
+        _dropdown<PrintDuplex>(
+            'duplex',
+            l10n.printOptionsDuplex,
+            _destination!.duplex,
+            {
+              PrintDuplex.simplex: l10n.printOptionsSimplex,
+              PrintDuplex.longEdge: l10n.printOptionsLongEdge,
+              PrintDuplex.shortEdge: l10n.printOptionsShortEdge,
+            },
+            (value) => _changeDestination(duplex: value)),
+      Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+              key: const ValueKey('print-network-retry'),
+              onPressed: _searchingNetwork
+                  ? null
+                  : () => unawaited(_searchNetwork()),
+              icon: const Icon(Icons.refresh),
+              label: Text(l10n.printOptionsRetry))),
+    ]);
   }
 
   Future<void> _loadPrinters() async {
@@ -627,6 +733,8 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
         document: _document,
         settings: _settings,
         destination: action == PrintPreviewAction.print ? _destination : null,
+        networkPrinter:
+            action == PrintPreviewAction.print ? _networkPrinter : null,
         action: action));
   }
 
@@ -980,6 +1088,9 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
       : value.toStringAsFixed(1);
 
   Widget _printerOptions(DartPdfPrintingLocalizations l10n) {
+    if (!_directWindows && widget.findNetworkPrinters != null) {
+      return _networkOptions(l10n);
+    }
     if (!_directWindows) {
       return _section(l10n.printOptionsPrinter, [
         Text(l10n.printOptionsNativePrinter,

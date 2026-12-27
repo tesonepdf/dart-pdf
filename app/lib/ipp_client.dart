@@ -224,6 +224,11 @@ Object _decodeValue(int tag, Uint8List raw) {
   if ((tag == IppTag.integer || tag == IppTag.enumeration) && raw.length == 4) {
     return ByteData.sublistView(raw).getInt32(0);
   }
+  // risoluzione: x, y, unita' (3 = punti per pollice)
+  if (tag == 0x32 && raw.length == 9) {
+    final x = ByteData.sublistView(raw).getInt32(0);
+    return raw[8] == 4 ? (x * 2.54).round() : x;
+  }
   if (tag == IppTag.boolean) return raw.isNotEmpty && raw[0] != 0;
   return utf8.decode(raw, allowMalformed: true);
 }
@@ -238,6 +243,9 @@ class IppPrinterInfo {
     this.stateMessage,
     this.formats = const [],
     this.acceptingJobs,
+    this.resolutions = const [],
+    this.rasterTypes = const [],
+    this.sheetBack,
   });
 
   final String? name;
@@ -252,6 +260,13 @@ class IppPrinterInfo {
   final List<String> formats;
   final bool? acceptingJobs;
 
+  /// Per il PWG Raster: risoluzioni (dpi), tipi di colore e come vuole il
+  /// retro del foglio.
+  final List<int> resolutions;
+  final List<String> rasterTypes;
+  final String? sheetBack;
+
+  bool get supportsPwg => formats.contains('image/pwg-raster');
   bool get supportsPdf => formats.contains('application/pdf');
   bool get supportsJpeg => formats.contains('image/jpeg');
 
@@ -383,11 +398,13 @@ class IppClient {
     int operation,
     List<IppAttr> attrs, {
     Uint8List? document,
+    List<IppAttr> jobAttributes = const [],
   }) async {
     final body = encodeIppRequest(
       operation: operation,
       requestId: ++_requestId,
       operationAttributes: attrs,
+      jobAttributes: jobAttributes,
       document: document,
     );
     final http.Response response;
@@ -430,6 +447,9 @@ class IppClient {
         'printer-state-message',
         'printer-is-accepting-jobs',
         'document-format-supported',
+        'pwg-raster-document-resolution-supported',
+        'pwg-raster-document-type-supported',
+        'pwg-raster-document-sheet-back',
       ]),
     ]);
     final p = response.group(IppTag.printerAttributes);
@@ -442,6 +462,13 @@ class IppClient {
       stateReasons: p.texts('printer-state-reasons'),
       stateMessage: p.text('printer-state-message'),
       formats: p.texts('document-format-supported'),
+      resolutions: [
+        for (final v
+            in p.values('pwg-raster-document-resolution-supported'))
+          if (v is int) v,
+      ],
+      rasterTypes: p.texts('pwg-raster-document-type-supported'),
+      sheetBack: p.text('pwg-raster-document-sheet-back'),
       acceptingJobs:
           accepting.isNotEmpty && accepting.first is bool
               ? accepting.first as bool
@@ -455,6 +482,7 @@ class IppClient {
     Uint8List data, {
     required String format,
     required String jobName,
+    String? sides,
   }) async {
     final response = await _send(
       IppOperation.printJob,
@@ -465,6 +493,9 @@ class IppClient {
         IppAttr(IppTag.mimeMediaType, 'document-format', [format]),
       ],
       document: data,
+      jobAttributes: [
+        if (sides != null) IppAttr(IppTag.keyword, 'sides', [sides]),
+      ],
     );
     final id = response.group(IppTag.jobAttributes)?.integer('job-id');
     if (id == null) throw IppException('La stampante non ha dato il numero del lavoro');

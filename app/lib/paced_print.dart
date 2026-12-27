@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_log.dart';
 import 'ipp_client.dart';
+import 'ipp_print.dart';
 import 'mdns_printers.dart';
 
 /// Le scelte per "Stampa un foglio alla volta": acceso o spento, l'indirizzo
@@ -283,6 +284,7 @@ class PacedPrint {
     required String title,
     required PacedPrintSettings settings,
     IppClient? client,
+    String sides = 'one-sided',
     PacedPrintNotifier? notifier,
     Future<void> Function(Duration)? delay,
     Duration pollEvery = const Duration(seconds: 2),
@@ -308,7 +310,9 @@ class PacedPrint {
     var text0 = '';
     try {
       final doc = PdfDocument.open(sheets);
-      total = doc.pageCount;
+      // in fronte/retro un foglio porta due facciate
+      final perSheet = sides == 'one-sided' ? 1 : 2;
+      total = (doc.pageCount + perSheet - 1) ~/ perSheet;
       if (total == 0) throw IppException('non c\'e\' niente da stampare');
       _log('Inizio: "$title", $total fogli, pausa ${settings.pauseSeconds} s, '
           'stampante ${settings.host}');
@@ -319,7 +323,7 @@ class PacedPrint {
       final bool pdf;
       if (info.formats.isEmpty || info.supportsPdf) {
         pdf = true;
-      } else if (info.supportsJpeg) {
+      } else if (info.supportsPwg || info.supportsJpeg) {
         pdf = false;
       } else {
         throw IppException('la stampante non accetta PDF ne\' JPEG '
@@ -358,22 +362,38 @@ class PacedPrint {
           }
         }
         final Uint8List data;
+        final String format;
+        final facing = [
+          for (var p = i * perSheet;
+              p < (i + 1) * perSheet && p < doc.pageCount;
+              p++)
+            p,
+        ];
         if (pdf) {
-          data = doc.extractPages([i]);
+          data = doc.extractPages(facing);
+          format = 'application/pdf';
+        } else if (info.supportsPwg) {
+          data = await renderPwg(doc, facing, info, sides: sides);
+          format = 'image/pwg-raster';
         } else {
+          if (perSheet > 1) {
+            throw IppException('con il JPEG non si puo\' fare il fronte/retro');
+          }
           data = await PdfPageExport.exportPage(doc.page(i),
               format: PdfRasterFormat.jpeg, dpi: 200, jpegQuality: 90);
+          format = 'image/jpeg';
         }
         _set(
             PacedPrintStatus(PacedPrintPhase.printing,
                 sheet: sheet, total: total),
             notifier);
         final jobId = await ipp.printJob(data,
-            format: pdf ? 'application/pdf' : 'image/jpeg',
-            jobName: '$title ($sheet/$total)');
+            format: format,
+            jobName: '$title ($sheet/$total)',
+            sides: perSheet > 1 ? sides : null);
         _activeJob = jobId;
         _log('Foglio $sheet di $total mandato: lavoro $jobId '
-            '(${pdf ? 'PDF' : 'JPEG'}, ${data.length} byte)');
+            '($format, ${data.length} byte)');
         // Si aspetta che la stampante dica che il lavoro e' finito.
         var jobWait = Duration.zero;
         while (true) {
