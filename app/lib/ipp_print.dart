@@ -84,37 +84,3 @@ Future<Uint8List> renderPwg(
   }
   return pwgRasterDocument(encoded);
 }
-
-/// Stampa [sheets] (un PDF con una facciata per pagina) in un solo lavoro,
-/// direttamente sulla stampante in rete [address].
-Future<void> printOverIpp({
-  required String address,
-  required Uint8List sheets,
-  required String title,
-  required String sides,
-}) async {
-  final uri = IppClient.parseAddress(address);
-  if (uri == null) throw IppException('indirizzo della stampante non valido');
-  final client = IppClient(uri, timeout: const Duration(minutes: 3));
-  try {
-    final info = await client.printerInfo();
-    final doc = PdfDocument.open(sheets);
-    final Uint8List data;
-    final String format;
-    if (info.formats.isEmpty || info.supportsPdf) {
-      data = sheets;
-      format = 'application/pdf';
-    } else if (info.supportsPwg) {
-      data = await renderPwg(
-          doc, List.generate(doc.pageCount, (i) => i), info,
-          sides: sides);
-      format = 'image/pwg-raster';
-    } else {
-      throw IppException('formati non supportati: ${info.formats.join(', ')}');
-    }
-    await client.printJob(data,
-        format: format, jobName: title, sides: sides);
-  } finally {
-    client.close();
-  }
-}

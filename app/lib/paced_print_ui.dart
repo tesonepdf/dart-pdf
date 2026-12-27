@@ -133,18 +133,16 @@ class _PacedPrintSettingsSectionState extends State<PacedPrintSettingsSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SwitchListTile(
-          key: const ValueKey('settings-paced-print'),
+        const ListTile(
+          key: ValueKey('settings-paced-print'),
           contentPadding: EdgeInsets.zero,
-          secondary: const Icon(Icons.print_outlined),
-          title: const Text('Usa i fogli uno alla volta anche con "Stampa…"'),
-          subtitle: const Text(
-              'La voce Stampa e condividi > "Stampa a fogli…" funziona sempre '
-              'e usa l\'indirizzo e la pausa scelti qui sotto.'),
-          value: _settings.enabled,
-          onChanged: (value) => _update(_settings.copyWith(enabled: value)),
+          leading: Icon(Icons.print_outlined),
+          title: Text('Stampa a fogli'),
+          subtitle: Text(
+              'La voce Stampa e condividi > "Stampa a fogli…" stampa dal '
+              'telefono con l\'indirizzo e la pausa scelti qui sotto.'),
         ),
-        if (_settings.enabled) ...[
+        ...[
           const SizedBox(height: 8),
           TextField(
             key: const ValueKey('settings-paced-print-host'),

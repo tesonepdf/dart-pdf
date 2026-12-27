@@ -6074,12 +6074,9 @@ class _EditorScreenState extends State<EditorScreen>
       FocusManager.instance.primaryFocus?.unfocus();
       FocusManager.instance.applyFocusChangesIfNeeded();
       session.finishInk();
-      // Su telefono l'anteprima cerca le stampanti in rete da sola.
-      final network =
-          PacedPrintSettings.platformSupported && widget.printDocument == null;
-      final stored = network ? await PacedPrintSettings.load() : null;
-      // Se si stampa a fogli l'anteprima lo dice e fa scegliere la pausa.
-      final sheetBySheet = pacedSetup ?? (stored?.usable == true ? stored : null);
+      // "Stampa…" va alla finestra di stampa del sistema. Solo "Stampa a
+      // fogli…" stampa dal telefono: li' l'anteprima cerca le stampanti.
+      final network = pacedSetup != null && widget.printDocument == null;
       if (!mounted) return;
       final job = await showPrintPreviewDialog(
         context,
@@ -6090,8 +6087,8 @@ class _EditorScreenState extends State<EditorScreen>
         addFiles: _pickPrintFiles,
         pdfLabel: 'Salva PDF',
         deferLabel: 'Differita',
-        savedNetworkPrinter: sheetBySheet?.name ?? stored?.name,
-        pauseSeconds: sheetBySheet?.pauseSeconds,
+        savedNetworkPrinter: pacedSetup?.name,
+        pauseSeconds: pacedSetup?.pauseSeconds,
         pauseChoices: PacedPrintSettings.pauseChoices,
         findNetworkPrinters: !network
             ? null
@@ -6113,23 +6110,19 @@ class _EditorScreenState extends State<EditorScreen>
           twoSided: job.destination != null &&
               job.destination!.duplex != PrintDuplex.simplex);
       final injected = widget.printDocument;
-      var paced = pacedSetup ??
-          (PacedPrintSettings.platformSupported && injected == null
-              ? await PacedPrintSettings.load()
-              : const PacedPrintSettings());
       final chosen = job.networkPrinter;
       final duplex = job.destination?.duplex ?? PrintDuplex.simplex;
       final sides = ippSides(
           twoSided: duplex != PrintDuplex.simplex,
           shortEdge: duplex == PrintDuplex.shortEdge);
-      final pause = job.pauseSeconds;
-      if (chosen != null || pause != null) {
-        paced = paced.copyWith(
-            host: chosen?.address, name: chosen?.name, pauseSeconds: pause);
+      if (pacedSetup != null) {
+        final paced = pacedSetup.copyWith(
+            enabled: true,
+            host: chosen?.address,
+            name: chosen?.name,
+            pauseSeconds: job.pauseSeconds);
         await paced.save();
         if (!mounted) return;
-      }
-      if (paced.usable) {
         // Un foglio alla volta, con pausa: parte da solo e va avanti anche
         // fuori da questa pagina e, su Android, con l'app in secondo piano.
         if (PacedPrint.instance.running) {
@@ -6140,21 +6133,12 @@ class _EditorScreenState extends State<EditorScreen>
           sheets: await _asSeenOnScreen(bytes),
           title: tab.title,
           settings: paced,
-          sides: chosen == null ? 'one-sided' : sides,
+          sides: sides,
           notifier: const AndroidPacedPrintNotifier(),
         ));
         _watchPacedPrint();
         _toast('Stampa a fogli avviata: un foglio ogni ${paced.pauseSeconds} '
             'secondi. Puoi lasciare l\'app.');
-      } else if (chosen != null) {
-        _toast('Invio a ${chosen.name}…');
-        await printOverIpp(
-          address: chosen.address,
-          sheets: await _asSeenOnScreen(bytes),
-          title: tab.title,
-          sides: sides,
-        );
-        if (mounted) _toast('Inviato a ${chosen.name}');
       } else if (injected != null) {
         await injected(bytes: bytes, title: tab.title);
       } else {
