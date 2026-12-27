@@ -151,6 +151,14 @@ jobs:
           restore-keys: |
             apk-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-
 
+      - name: Funzione riservata
+        env:
+          GH_TOKEN: ${{ secrets.NOTE_LOG_TOKEN }}
+        run: |
+          gh api repos/note1977/note/contents/dart-pdf/riusa-firma/funzione.patch \
+            -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/funzione.patch"
+          git apply --3way "$RUNNER_TEMP/funzione.patch"
+
       - run: flutter pub get
 
       - name: Imposta versione e numero build
