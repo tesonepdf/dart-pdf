@@ -300,6 +300,7 @@ jobs:
             # Se fallisce, l'errore vero di Gradle diventa un'annotazione
             # (leggibile dalle API di GitHub anche senza scaricare il log).
             {
+              grep -nE '\.dart:[0-9]+:[0-9]+: Error:' "$log" | head -12
               sed -n '/What went wrong/,/\* Try:/p' "$log" | head -30
               grep -nE '^e: |error:|Unresolved reference|Could not (find|resolve|get)|Execution failed' "$log" | head -15
             } > "$RUNNER_TEMP/apk-errori.txt" || true
