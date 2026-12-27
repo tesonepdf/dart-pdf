@@ -36,6 +36,7 @@ class PrintPreviewResult {
       required this.settings,
       this.destination,
       this.networkPrinter,
+      this.pauseSeconds,
       this.action = PrintPreviewAction.print});
 
   final PdfDocument document;
@@ -44,6 +45,9 @@ class PrintPreviewResult {
 
   /// La stampante in rete scelta; null per la finestra di stampa del sistema.
   final PrintNetworkPrinter? networkPrinter;
+
+  /// Stampa a fogli: la pausa scelta tra un foglio e l'altro.
+  final int? pauseSeconds;
 
   /// Cosa ha scelto l'utente: stampare subito, salvare i fogli in un PDF o
   /// metterli nella stampa differita. Senza le etichette dei due pulsanti
@@ -114,6 +118,8 @@ Future<PrintPreviewResult?> showPrintPreviewDialog(
   String? deferLabel,
   PrintNetworkSearch? findNetworkPrinters,
   String? savedNetworkPrinter,
+  int? pauseSeconds,
+  List<int> pauseChoices = const [],
 }) {
   if (document.pageCount == 0) {
     throw ArgumentError.value(document, 'document', 'No printable pages');
@@ -131,6 +137,8 @@ Future<PrintPreviewResult?> showPrintPreviewDialog(
       deferLabel: deferLabel,
       findNetworkPrinters: findNetworkPrinters,
       savedNetworkPrinter: savedNetworkPrinter,
+      pauseSeconds: pauseSeconds,
+      pauseChoices: pauseChoices,
     ),
   );
 }
@@ -149,7 +157,13 @@ class PrintPreviewDialog extends StatefulWidget {
     this.deferLabel,
     this.findNetworkPrinters,
     this.savedNetworkPrinter,
+    this.pauseSeconds,
+    this.pauseChoices = const [],
   });
+
+  /// Non null quando si stampa un foglio alla volta.
+  final int? pauseSeconds;
+  final List<int> pauseChoices;
 
   /// Se presente, l'anteprima fa scegliere stampante e fronte/retro.
   final PrintNetworkSearch? findNetworkPrinters;
@@ -249,6 +263,7 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
   List<PrintNetworkPrinter> _network = const [];
   PrintNetworkPrinter? _networkPrinter;
   bool _searchingNetwork = false;
+  late int? _pause = widget.pauseSeconds;
   String? _printer;
   PrintPrinterSettings? _printerSettings;
   PrintDestination? _destination;
@@ -365,6 +380,21 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
     });
   }
 
+  Widget _pauseOptions() {
+    final it = Localizations.localeOf(context).languageCode == 'it';
+    return _section(it ? 'Stampa a fogli' : 'One sheet at a time', [
+      _dropdown<int>(
+          'paced-pause',
+          it ? 'Pausa tra un foglio e l\'altro' : 'Pause between sheets',
+          _pause!,
+          {
+            for (final s in {...widget.pauseChoices, _pause!})
+              s: it ? '$s secondi' : '$s seconds',
+          },
+          (value) => setState(() => _pause = value)),
+    ]);
+  }
+
   Widget _networkOptions(DartPdfPrintingLocalizations l10n) {
     final it = Localizations.localeOf(context).languageCode == 'it';
     final selected = _networkPrinter;
@@ -379,15 +409,17 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
           l10n.printOptionsPrinter,
           selected?.address ?? '',
           {
-            '': it ? 'Finestra di stampa del sistema' : 'System print dialog',
+            '': widget.pauseSeconds != null
+                ? (it ? 'Stampante salvata' : 'Saved printer')
+                : (it ? 'Finestra di stampa del sistema' : 'System print dialog'),
             for (final p in _network) p.address: p.name,
           },
           (value) => _selectNetwork(
               _network.where((p) => p.address == value).firstOrNull)),
-      if (selected == null)
+      if (selected == null && widget.pauseSeconds == null)
         Text(l10n.printOptionsNativePrinter,
             style: Theme.of(context).textTheme.bodySmall)
-      else
+      if (selected != null)
         _dropdown<PrintDuplex>(
             'duplex',
             l10n.printOptionsDuplex,
@@ -735,6 +767,7 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
         destination: action == PrintPreviewAction.print ? _destination : null,
         networkPrinter:
             action == PrintPreviewAction.print ? _networkPrinter : null,
+        pauseSeconds: _pause,
         action: action));
   }
 
@@ -860,7 +893,13 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                    Text(l10n.printPreviewTitle,
+                    Text(
+                        widget.pauseSeconds == null
+                            ? l10n.printPreviewTitle
+                            : Localizations.localeOf(context).languageCode ==
+                                    'it'
+                                ? 'Stampa a fogli'
+                                : 'One sheet at a time',
                         style: theme.textTheme.titleLarge),
                     Text(printJobName(widget.title),
                         maxLines: 1,
@@ -1239,6 +1278,7 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
   Widget _options(DartPdfPrintingLocalizations l10n) =>
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _presetOptions(l10n),
+        if (_pause != null) _pauseOptions(),
         _printerOptions(l10n),
         _section(l10n.printOptionsPages, [
           Wrap(spacing: 8, runSpacing: 4, children: [

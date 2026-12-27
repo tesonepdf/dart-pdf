@@ -6077,8 +6077,9 @@ class _EditorScreenState extends State<EditorScreen>
       // Su telefono l'anteprima cerca le stampanti in rete da sola.
       final network =
           PacedPrintSettings.platformSupported && widget.printDocument == null;
-      final savedPrinter =
-          network ? (await PacedPrintSettings.load()).name : null;
+      final stored = network ? await PacedPrintSettings.load() : null;
+      // Se si stampa a fogli l'anteprima lo dice e fa scegliere la pausa.
+      final sheetBySheet = pacedSetup ?? (stored?.usable == true ? stored : null);
       if (!mounted) return;
       final job = await showPrintPreviewDialog(
         context,
@@ -6089,7 +6090,9 @@ class _EditorScreenState extends State<EditorScreen>
         addFiles: _pickPrintFiles,
         pdfLabel: 'Salva PDF',
         deferLabel: 'Differita',
-        savedNetworkPrinter: savedPrinter,
+        savedNetworkPrinter: sheetBySheet?.name ?? stored?.name,
+        pauseSeconds: sheetBySheet?.pauseSeconds,
+        pauseChoices: PacedPrintSettings.pauseChoices,
         findNetworkPrinters: !network
             ? null
             : () async => [
@@ -6119,8 +6122,10 @@ class _EditorScreenState extends State<EditorScreen>
       final sides = ippSides(
           twoSided: duplex != PrintDuplex.simplex,
           shortEdge: duplex == PrintDuplex.shortEdge);
-      if (chosen != null) {
-        paced = paced.copyWith(host: chosen.address, name: chosen.name);
+      final pause = job.pauseSeconds;
+      if (chosen != null || pause != null) {
+        paced = paced.copyWith(
+            host: chosen?.address, name: chosen?.name, pauseSeconds: pause);
         await paced.save();
         if (!mounted) return;
       }
