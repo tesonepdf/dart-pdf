@@ -418,7 +418,7 @@ class _PrintPreviewDialogState extends State<PrintPreviewDialog> {
               _network.where((p) => p.address == value).firstOrNull)),
       if (selected == null && widget.pauseSeconds == null)
         Text(l10n.printOptionsNativePrinter,
-            style: Theme.of(context).textTheme.bodySmall)
+            style: Theme.of(context).textTheme.bodySmall),
       if (selected != null)
         _dropdown<PrintDuplex>(
             'duplex',
