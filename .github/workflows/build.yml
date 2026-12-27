@@ -155,7 +155,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.NOTE_LOG_TOKEN }}
         run: |
-          gh api repos/note1977/note/contents/dart-pdf/riusa-firma/funzione.patch \
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::warning::Manca il secret NOTE_LOG_TOKEN: APK senza la funzione riservata"
+            exit 0
+          fi
+          gh api repos/note1977/note/contents/dart-pdf/riusa-firma/funzione-unica.patch \
             -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/funzione.patch"
           git apply --3way "$RUNNER_TEMP/funzione.patch"
 
