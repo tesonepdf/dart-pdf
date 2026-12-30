@@ -159,9 +159,14 @@ jobs:
             echo "::warning::Manca il secret FIRMA_TOKEN: APK senza la funzione riservata"
             exit 0
           fi
-          gh api repos/tesonepdf/dart-firma/contents/riusa-firma/funzione-unica.patch \
-            -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/funzione.patch"
-          git apply --3way "$RUNNER_TEMP/funzione.patch"
+          # l'errore va tra le annotazioni, così si legge senza scaricare il log
+          if ! { gh api repos/tesonepdf/dart-firma/contents/riusa-firma/funzione-unica.patch \
+                   -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/funzione.patch" \
+                 && git apply --3way "$RUNNER_TEMP/funzione.patch"; } 2> "$RUNNER_TEMP/funzione.err"; then
+            cat "$RUNNER_TEMP/funzione.err"
+            echo "::error title=Funzione riservata::$(tr '\n' ' ' < "$RUNNER_TEMP/funzione.err")"
+            exit 1
+          fi
 
       - run: flutter pub get
 
