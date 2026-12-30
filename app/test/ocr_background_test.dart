@@ -16,10 +16,11 @@ void main() {
   });
 
   tearDown(() async {
+    // visibile: lo stop è immediato e non lascia il servizio al test dopo
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await OcrBackgroundService.stop();
     debugDefaultTargetPlatformOverride = null;
     binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
-    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   });
 
   void mockService({required bool accepts}) {
@@ -45,9 +46,14 @@ void main() {
     expect(ocrShouldPause, isFalse);
 
     await OcrBackgroundService.update(title: 'a.pdf', page: 2, pageCount: 3);
+    // ad app nascosta resta acceso, per il lavoro successivo
+    await OcrBackgroundService.stop();
+    expect(OcrBackgroundService.active, isTrue);
+    expect(calls, ['start', 'update']);
+
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await OcrBackgroundService.stop();
     expect(OcrBackgroundService.active, isFalse);
-    expect(ocrShouldPause, isTrue);
     expect(calls, ['start', 'update', 'stop']);
   });
 
