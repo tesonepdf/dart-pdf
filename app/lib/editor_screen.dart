@@ -899,13 +899,13 @@ class _EditorScreenState extends State<EditorScreen>
       _afterDocumentShown(_pullMenuLayout);
     }));
     super.initState();
-    _ocr.status.addListener(_onOcrStatus);
     PdfAnnotationSnapshotClipboard.instance.addListener(_onLocalAnnotationCopy);
     BottomBarSetting.instance.load();
     BottomBarMenuButtonSetting.instance.load();
     StartHomeSetting.instance.load();
     TesoneBarSetting.instance.load();
     TesoneBarSetting.instance.addListener(_onTesoneBarChanged);
+    _ocr.status.addListener(_onOcrStatus);
     TesoneBarChoices.instance.load();
     ShowDisabledMenuSetting.instance.load();
     ShowDisabledMenuSetting.instance.addListener(_onShowDisabledMenuChanged);
