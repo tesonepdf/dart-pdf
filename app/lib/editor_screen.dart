@@ -4911,7 +4911,7 @@ class _EditorScreenState extends State<EditorScreen>
     if (tab.autoOcrChecked || controller == null || _readOnlyChoice) return;
     if (!OnDeviceOcr.isSupported) return;
     tab.autoOcrChecked = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
+    Future<void> avvia() async {
       await _autoOcr.load();
       if (!mounted || !_autoOcr.value) return;
       if (!_tabs.contains(tab) || tab.session != controller) return;
@@ -4934,7 +4934,17 @@ class _EditorScreenState extends State<EditorScreen>
       // Another tab may have been passed over while this job ran.
       if (!mounted) return;
       if (_active case final active?) _maybeAutoOcr(active);
-    });
+    }
+
+    // A schermo spento non si disegna nulla: aspettando il prossimo disegno il
+    // lavoro successivo non partiva fino alla riaccensione.
+    final stato = WidgetsBinding.instance.lifecycleState;
+    if (stato == AppLifecycleState.hidden ||
+        stato == AppLifecycleState.paused) {
+      scheduleMicrotask(() => unawaited(avvia()));
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(avvia()));
+    }
   }
 
   void _maybeSuggestLineArt(DocumentTab tab) {

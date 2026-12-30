@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 /// Tiene vivo il lavoro dell'OCR quando l'app non è più davanti (Android).
 ///
@@ -21,6 +22,11 @@ class OcrBackgroundService {
   );
 
   static bool _active = false;
+  static Timer? _fermata;
+
+  /// Quanto il servizio resta acceso, con l'app non visibile, aspettando il
+  /// lavoro successivo: spento, Android non lo lascerebbe ripartire.
+  static const _attesa = Duration(seconds: 30);
 
   /// Vero dal momento in cui il servizio è partito fino a [stop].
   static bool get active => _active;
@@ -36,6 +42,8 @@ class OcrBackgroundService {
     required int page,
     required int pageCount,
   }) async {
+    _fermata?.cancel();
+    _fermata = null;
     if (!isSupported || _active) return;
     try {
       final started = await _channel.invokeMethod<bool>('start', {
@@ -86,6 +94,20 @@ class OcrBackgroundService {
 
   /// Ferma il servizio e toglie la notifica.
   static Future<void> stop() async {
+    _fermata?.cancel();
+    _fermata = null;
+    if (!_active) return;
+    final stato = WidgetsBinding.instance.lifecycleState;
+    if (stato == AppLifecycleState.hidden ||
+        stato == AppLifecycleState.paused) {
+      _fermata = Timer(_attesa, () => unawaited(_spegni()));
+      return;
+    }
+    await _spegni();
+  }
+
+  static Future<void> _spegni() async {
+    _fermata = null;
     if (!_active) return;
     _active = false;
     try {
