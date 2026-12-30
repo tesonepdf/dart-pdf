@@ -46,6 +46,7 @@ class PdfHeaderParts {
     this.zoom,
     this.search,
     this.searchToggle,
+    this.searchRow,
     this.viewOptions,
     this.panelSwitch,
     this.save,
@@ -76,6 +77,10 @@ class PdfHeaderParts {
   /// The search as a magnifier icon that unfolds into the field and folds
   /// back. Use it in place of [search], not beside it.
   final Widget? searchToggle;
+
+  /// La riga di ricerca che [searchToggle] apre: va messa sotto la barra
+  /// quando `pdfSearchOpen` e' vero.
+  final Widget? searchRow;
 
   /// The view options button (view modes, page colour, guides, author,
   /// shortcuts).

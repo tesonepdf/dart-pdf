@@ -906,6 +906,7 @@ class _EditorScreenState extends State<EditorScreen>
     TesoneBarSetting.instance.load();
     TesoneBarSetting.instance.addListener(_onTesoneBarChanged);
     _ocr.status.addListener(_onOcrStatus);
+    pdfSearchOpen.addListener(_onSearchOpen);
     TesoneBarChoices.instance.load();
     ShowDisabledMenuSetting.instance.load();
     ShowDisabledMenuSetting.instance.addListener(_onShowDisabledMenuChanged);
@@ -1464,6 +1465,7 @@ class _EditorScreenState extends State<EditorScreen>
     _quietDeadline?.cancel();
     _resumeTimer?.cancel();
     _incoming.dispose();
+    pdfSearchOpen.removeListener(_onSearchOpen);
     if (widget.ocr == null) _ocr.dispose();
     // Detaches only - the mirrored records stay, so an editor torn down with
     // dirty tabs (a crash, a forced quit) can still hand the work back.
@@ -9059,11 +9061,6 @@ class _EditorScreenState extends State<EditorScreen>
               ),
             ]),
           );
-    Widget hideWhileSearching(Widget child) => ValueListenableBuilder<bool>(
-          valueListenable: pdfSearchOpen,
-          builder: (context, open, _) =>
-              open && phone ? const SizedBox.shrink() : child,
-        );
     // Cambia barra: dalla barra normale a quella stile tesone (stessa scelta
     // delle Impostazioni, salvata sul dispositivo).
     final tesoneSwitch = tab?.session == null
@@ -9083,12 +9080,9 @@ class _EditorScreenState extends State<EditorScreen>
             ? parts.bar(
                 color: Colors.transparent,
                 leading: [
-                  // while the search is unfolded the other controls step
-                  // aside, so the field and the "more" button stay visible
                   // il numero di pagina sta nella pastiglia sotto la barra
                   if (toolPart != null) toolPart,
-                  if (phone && undoRedo != null)
-                    hideWhileSearching(undoRedo),
+                  if (phone && undoRedo != null) undoRedo,
                   if (searchPart != null) searchPart,
                 ],
                 trailing: [
@@ -9116,6 +9110,14 @@ class _EditorScreenState extends State<EditorScreen>
     final save = parts != null && parts.compact && !phone
         ? parts.saveButton(enabledWhenUnchanged: true)
         : null;
+    // la ricerca ha una riga sua, sotto la barra
+    final searchRow = parts != null && parts.compact && pdfSearchOpen.value
+        ? parts.searchRow
+        : null;
+    final underRows = <Widget>[
+      if (editorRow != null && !phone) SizedBox(height: 48, child: editorRow),
+      if (searchRow != null) SizedBox(height: 52, child: searchRow),
+    ];
     return AppBar(
       key: const ValueKey('editor-app-bar'),
       leading: app.leading,
@@ -9132,11 +9134,12 @@ class _EditorScreenState extends State<EditorScreen>
             child: save,
           ),
       ],
-      bottom: editorRow == null || phone
+      bottom: underRows.isEmpty
           ? null
           : PreferredSize(
-              preferredSize: const Size.fromHeight(48),
-              child: editorRow,
+              preferredSize: Size.fromHeight((editorRow != null && !phone ? 48 : 0) +
+                  (searchRow != null ? 52 : 0)),
+              child: Column(children: underRows),
             ),
     );
   }
@@ -10330,6 +10333,10 @@ class _EditorScreenState extends State<EditorScreen>
     });
   }
 
+  void _onSearchOpen() {
+    if (mounted) setState(() {});
+  }
+
   /// True se la barra stile tesone e' accesa e c'e' un documento modificabile.
   bool _tesoneOn(DocumentTab? tab) =>
       TesoneBarSetting.instance.value && tab != null && tab.session != null;
@@ -10360,53 +10367,45 @@ class _EditorScreenState extends State<EditorScreen>
     // Un documento aperto in sola lettura si modifica con la matita (come
     // nella barra normale): senza, gli strumenti in basso restano grigi.
     final reading = _reading(tab) || _readOnlyChoice;
-    final row = ValueListenableBuilder<bool>(
-      valueListenable: pdfSearchOpen,
-      builder: (context, searching, _) {
-        // con la ricerca aperta i pulsanti restano tutti, piu' stretti, e il
-        // campo prende lo spazio che avanza
-        Widget button(Widget child) => searching && searchPart != null
-            ? SizedBox(width: 40, child: Center(child: child))
-            : slot(child);
-        return Row(
-          children: [
-            // il campo di ricerca resta lo stesso, aperto o chiuso: ricreato
-            // nasceva chiuso e la ricerca non si apriva
-            if (searchPart != null)
-              Expanded(
-                key: const ValueKey('tesone-search-slot'),
-                child: Center(child: searchPart),
-              ),
-            if (session != null && reading)
-              button(IconButton(
-                key: const ValueKey('start-editing'),
-                tooltip: 'Modifica',
-                icon: const Icon(Icons.edit),
-                visualDensity: VisualDensity.compact,
-                onPressed: () => setState(() {
-                  tab.readMode = false;
-                  _readOnlyChoice = false;
-                }),
-              )),
-            // Annulla e Ripeti ci sono sempre, anche in sola lettura
-            if (session != null) ...[
-              button(history('tesone-undo', 'Annulla', Icons.undo,
-                  () => session.canUndo, session.undo)),
-              button(history('tesone-redo', 'Ripeti', Icons.redo,
-                  () => session.canRedo, session.redo)),
-            ],
-            button(IconButton(
-              key: const ValueKey('tesone-switch-off'),
-              tooltip: 'Cambia barra: barra normale',
-              icon: const Icon(Icons.swap_horiz),
+    final row = Row(
+        children: [
+          // il campo di ricerca resta lo stesso, aperto o chiuso: ricreato
+          // nasceva chiuso e la ricerca non si apriva
+          if (searchPart != null)
+            Expanded(
+              key: const ValueKey('tesone-search-slot'),
+              child: Center(child: searchPart),
+            ),
+          if (session != null && reading)
+            slot(IconButton(
+              key: const ValueKey('start-editing'),
+              tooltip: 'Modifica',
+              icon: const Icon(Icons.edit),
               visualDensity: VisualDensity.compact,
-              onPressed: () => unawaited(TesoneBarSetting.instance.save(false)),
+              onPressed: () => setState(() {
+                tab.readMode = false;
+                _readOnlyChoice = false;
+              }),
             )),
-            button(_buildTesoneQuickMenu(tab, byId)),
+          // Annulla e Ripeti ci sono sempre, anche in sola lettura
+          if (session != null) ...[
+            slot(history('tesone-undo', 'Annulla', Icons.undo,
+                () => session.canUndo, session.undo)),
+            slot(history('tesone-redo', 'Ripeti', Icons.redo,
+                () => session.canRedo, session.redo)),
           ],
-        );
-      },
-    );
+          slot(IconButton(
+            key: const ValueKey('tesone-switch-off'),
+            tooltip: 'Cambia barra: barra normale',
+            icon: const Icon(Icons.swap_horiz),
+            visualDensity: VisualDensity.compact,
+            onPressed: () => unawaited(TesoneBarSetting.instance.save(false)),
+          )),
+          slot(_buildTesoneQuickMenu(tab, byId)),
+        ],
+      );
+    final searchRow = pdfSearchOpen.value ? parts?.searchRow : null;
+    final ocrRow = _ocr.status.value != null;
     return AppBar(
       key: const ValueKey('tesone-app-bar'),
       automaticallyImplyLeading: false,
@@ -10415,25 +10414,30 @@ class _EditorScreenState extends State<EditorScreen>
       leading: _buildAppMenu(tab),
       titleSpacing: 0,
       title: row,
-      // L'indicatore dell'OCR su una riga sua: c'è anche con la ricerca aperta
-      bottom: _ocr.status.value == null
+      // La ricerca e l'indicatore dell'OCR hanno ognuno una riga sua
+      bottom: searchRow == null && !ocrRow
           ? null
           : PreferredSize(
-              preferredSize: const Size.fromHeight(44),
-              child: SizedBox(
-                height: 44,
-                child: ValueListenableBuilder<OcrJobStatus?>(
-                  valueListenable: _ocr.status,
-                  builder: (context, status, _) => status == null
-                      ? const SizedBox.shrink()
-                      : Center(
-                          child: OcrStatusChip(
-                              status: status,
-                              fast: FastOcr.selected,
-                              onCancel: _onOcrCancel),
-                        ),
-                ),
-              ),
+              preferredSize: Size.fromHeight(
+                  (searchRow != null ? 52 : 0) + (ocrRow ? 44 : 0)),
+              child: Column(children: [
+                if (searchRow != null) SizedBox(height: 52, child: searchRow),
+                if (ocrRow)
+                  SizedBox(
+                    height: 44,
+                    child: ValueListenableBuilder<OcrJobStatus?>(
+                      valueListenable: _ocr.status,
+                      builder: (context, status, _) => status == null
+                          ? const SizedBox.shrink()
+                          : Center(
+                              child: OcrStatusChip(
+                                  status: status,
+                                  fast: FastOcr.selected,
+                                  onCancel: _onOcrCancel),
+                            ),
+                    ),
+                  ),
+              ]),
             ),
     );
   }

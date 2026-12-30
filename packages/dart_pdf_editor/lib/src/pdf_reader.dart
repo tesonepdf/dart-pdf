@@ -628,6 +628,14 @@ class _PdfReaderState extends State<PdfReader> {
         zoom: zoom,
         search: search,
         searchToggle: searchToggle,
+        searchRow: features.search && !reflowActive
+            ? PdfSearchRow(
+                controller: _viewer,
+                searchController: _searchField,
+                focusNode: _searchFocus,
+                preferences: prefs,
+              )
+            : null,
         viewOptions: viewOptions,
         panelSwitch: panelSwitch,
         barBuilder: (leading, trailing, color) => PdfShellBar(

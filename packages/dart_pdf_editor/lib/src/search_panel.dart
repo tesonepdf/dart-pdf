@@ -1637,8 +1637,8 @@ final ValueNotifier<bool> pdfSearchOpen = ValueNotifier<bool>(false);
 /// voce "Cerca nel documento" del menu, che apre lo stesso campo della lente.
 final ValueNotifier<int> pdfSearchRequest = ValueNotifier<int>(0);
 
-/// A search that rests as a magnifier icon and unfolds into the full
-/// [PdfSearchField]; tapping the field's magnifier folds it back.
+/// La lente nella barra: apre e chiude la riga di ricerca ([PdfSearchRow]),
+/// che sta sotto la barra e non toglie posto agli altri tasti.
 class PdfCollapsibleSearch extends StatefulWidget {
   const PdfCollapsibleSearch({
     super.key,
@@ -1662,68 +1662,97 @@ class PdfCollapsibleSearch extends StatefulWidget {
 }
 
 class _PdfCollapsibleSearchState extends State<PdfCollapsibleSearch> {
-  bool _open = false;
-
   @override
   void initState() {
     super.initState();
-    pdfSearchRequest.addListener(_onSearchRequest);
+    pdfSearchRequest.addListener(_open);
   }
 
-  void _onSearchRequest() {
-    if (mounted && !_open) _expand();
-  }
+  void _open() => pdfSearchOpen.value = true;
 
   @override
   void dispose() {
-    pdfSearchRequest.removeListener(_onSearchRequest);
-    if (_open) Future.microtask(() => pdfSearchOpen.value = false);
+    pdfSearchRequest.removeListener(_open);
+    if (pdfSearchOpen.value) {
+      Future.microtask(() => pdfSearchOpen.value = false);
+    }
     super.dispose();
-  }
-
-  void _expand() {
-    pdfSearchOpen.value = true;
-    setState(() => _open = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _open) widget.focusNode?.requestFocus();
-    });
-  }
-
-  void _collapse() {
-    widget.focusNode?.unfocus();
-    pdfSearchOpen.value = false;
-    setState(() => _open = false);
   }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOutCubic,
-      alignment: AlignmentDirectional.centerStart,
-      child: _open
-          ? PdfSearchField(
-              // narrow screens: the field leaves room for the menu, the tool
-              // control and the "more" button around it
-              width: MediaQuery.sizeOf(context).width < 600
-                  ? (MediaQuery.sizeOf(context).width - 240)
-                      .clamp(80.0, 200.0)
-                      .toDouble()
-                  : 200,
-              controller: widget.controller,
-              searchController: widget.searchController,
-              focusNode: widget.focusNode,
-              preferences: widget.preferences,
-              showOptions: widget.showOptions,
-              showNav: widget.showNav,
-              onLeadingTap: _collapse,
-            )
-          : IconButton(
-              key: const ValueKey('pdf-search-expand'),
-              icon: const Icon(Icons.search),
-              tooltip: pdfL10n(context).searchFieldHint,
-              onPressed: _expand,
-            ),
+    return IconButton(
+      key: const ValueKey('pdf-search-expand'),
+      icon: const Icon(Icons.search),
+      tooltip: pdfL10n(context).searchFieldHint,
+      onPressed: () {
+        if (pdfSearchOpen.value) widget.focusNode?.unfocus();
+        pdfSearchOpen.value = !pdfSearchOpen.value;
+      },
+    );
+  }
+}
+
+/// La riga di ricerca: campo, numero dei risultati e frecce su e giu'.
+class PdfSearchRow extends StatefulWidget {
+  const PdfSearchRow({
+    super.key,
+    required this.controller,
+    this.searchController,
+    this.focusNode,
+    this.showOptions = true,
+    this.preferences,
+  });
+
+  final PdfViewerController controller;
+  final TextEditingController? searchController;
+  final FocusNode? focusNode;
+  final bool showOptions;
+  final PdfEditingPreferences? preferences;
+
+  @override
+  State<PdfSearchRow> createState() => _PdfSearchRowState();
+}
+
+class _PdfSearchRowState extends State<PdfSearchRow> {
+  @override
+  void initState() {
+    super.initState();
+    pdfSearchRequest.addListener(_focus);
+    _focus();
+  }
+
+  void _focus() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.focusNode?.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    pdfSearchRequest.removeListener(_focus);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: LayoutBuilder(
+        builder: (context, constraints) => PdfSearchField(
+          // il resto della riga serve al contatore e alle frecce
+          width: (constraints.maxWidth - 160).clamp(120.0, 600.0).toDouble(),
+          controller: widget.controller,
+          searchController: widget.searchController,
+          focusNode: widget.focusNode,
+          preferences: widget.preferences,
+          showOptions: widget.showOptions,
+          onLeadingTap: () {
+            widget.focusNode?.unfocus();
+            pdfSearchOpen.value = false;
+          },
+        ),
+      ),
     );
   }
 }
@@ -1763,9 +1792,12 @@ class _PdfSearchNavPillState extends State<PdfSearchNavPill> {
   Widget build(BuildContext context) {
     final controller = widget.controller;
     return ListenableBuilder(
-      listenable: controller,
+      listenable: Listenable.merge([controller, pdfSearchOpen]),
       builder: (context, _) {
-        if (controller.query.isEmpty || controller.isSearching) {
+        // con la riga di ricerca aperta le frecce stanno li'
+        if (pdfSearchOpen.value ||
+            controller.query.isEmpty ||
+            controller.isSearching) {
           return const SizedBox.shrink();
         }
         final count = controller.matchCount;

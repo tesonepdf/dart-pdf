@@ -1382,6 +1382,15 @@ class _PdfEditorViewState extends State<PdfEditorView> {
         zoom: zoom,
         search: search,
         searchToggle: searchToggle,
+        searchRow: features.search && !altView
+            ? PdfSearchRow(
+                controller: _viewer,
+                searchController: _searchField,
+                focusNode: _searchFocus,
+                preferences: prefs,
+                showOptions: !features.searchResultsPanel,
+              )
+            : null,
         viewOptions: viewOptions,
         panelSwitch: panelSwitch,
         save: save,
