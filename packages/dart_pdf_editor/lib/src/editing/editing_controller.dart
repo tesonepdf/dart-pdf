@@ -3801,8 +3801,9 @@ class PdfEditingController extends ChangeNotifier {
   /// Returns how many hits were marked (hits with no boxes are skipped).
   int markMatchesWithMarkup(
     PdfMarkupKind kind,
-    Iterable<PdfTextMatch> matches,
-  ) {
+    Iterable<PdfTextMatch> matches, {
+    Color? color,
+  }) {
     final quadsByPage = <int, List<PdfRect>>{};
     var count = 0;
     for (final match in matches) {
@@ -3812,6 +3813,7 @@ class PdfEditingController extends ChangeNotifier {
     }
     if (count == 0) return 0;
     useMarkupStyleScope();
+    if (color != null) this.color = color;
     addMarkup(kind, quadsByPage);
     return count;
   }

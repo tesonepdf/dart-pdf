@@ -25,6 +25,10 @@ public class ScaricoService extends Service {
     private static int ultima = -2;
     private PowerManager.WakeLock sveglia;
 
+    public static boolean inCorso() {
+        return attivo;
+    }
+
     public static void avvia(Context c) {
         attivo = true;
         ultima = -2;

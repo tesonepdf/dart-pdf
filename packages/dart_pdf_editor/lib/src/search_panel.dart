@@ -1251,6 +1251,18 @@ class _MarkBar extends StatefulWidget {
 class _MarkBarState extends State<_MarkBar> {
   bool _busy = false;
 
+  /// Scelti qui; finche' sono nulli valgono il marcatore armato e il suo colore.
+  PdfMarkupKind? _kind;
+  Color? _color;
+
+  static const _colors = [
+    Color(0xFFFFD100),
+    Color(0xFF43A047),
+    Color(0xFF29B6F6),
+    Color(0xFFEC407A),
+    Color(0xFFE53935),
+  ];
+
   Future<void> _mark(List<PdfSearchResult> results, {int? landOn}) async {
     final controller = widget.controller;
     final editing = widget.editing;
@@ -1262,11 +1274,12 @@ class _MarkBarState extends State<_MarkBar> {
     setState(() => _busy = true);
     try {
       final count = editing.markMatchesWithMarkup(
-        editing.markupTool ?? PdfMarkupKind.highlight,
+        _kind ?? editing.markupTool ?? PdfMarkupKind.highlight,
         [
           for (final r in results)
             if (!r.isAnnotation) r.match,
         ],
+        color: _color,
       );
       if (!mounted) return;
       widget.picked.clear();
@@ -1314,6 +1327,37 @@ class _MarkBarState extends State<_MarkBar> {
         bottom: 10,
       ),
       child: Column(children: [
+        Wrap(spacing: 6, children: [
+          for (final (kind, icon, it, en) in const [
+            (PdfMarkupKind.highlight, Icons.border_color, 'Evidenzia', 'Highlight'),
+            (PdfMarkupKind.underline, Icons.format_underlined, 'Sottolinea', 'Underline'),
+            (PdfMarkupKind.strikeOut, Icons.format_strikethrough, 'Barra', 'Strike out'),
+            (PdfMarkupKind.squiggly, Icons.waves, 'Ondulata', 'Squiggly'),
+          ])
+            ChoiceChip(
+              key: ValueKey('pdf-search-mark-kind-${kind.name}'),
+              avatar: Icon(icon, size: 16),
+              label: Text(italian ? it : en),
+              showCheckmark: false,
+              visualDensity: VisualDensity.compact,
+              selected: (_kind ??
+                      widget.editing.markupTool ??
+                      PdfMarkupKind.highlight) ==
+                  kind,
+              onSelected: (_) => setState(() => _kind = kind),
+            ),
+        ]),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          for (final color in _colors)
+            IconButton(
+              key: ValueKey('pdf-search-mark-color-${color.toARGB32()}'),
+              visualDensity: VisualDensity.compact,
+              isSelected: _color == color,
+              icon: Icon(Icons.circle_outlined, color: color),
+              selectedIcon: Icon(Icons.check_circle, color: color),
+              onPressed: () => setState(() => _color = color),
+            ),
+        ]),
         Row(children: [
           Expanded(
             child: OutlinedButton(
@@ -1672,10 +1716,9 @@ class _PdfCollapsibleSearchState extends State<PdfCollapsibleSearch> {
 
   @override
   void dispose() {
+    // non si chiude qui: la barra si ricostruisce quando compare una riga
+    // sotto, e la lente vecchia richiudeva il Cerca appena aperto
     pdfSearchRequest.removeListener(_open);
-    if (pdfSearchOpen.value) {
-      Future.microtask(() => pdfSearchOpen.value = false);
-    }
     super.dispose();
   }
 

@@ -86,10 +86,11 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
         return motore
     }
 
-    override fun shouldDestroyEngineWithHost(): Boolean = !OcrForegroundService.running
+    override fun shouldDestroyEngineWithHost(): Boolean =
+        !OcrForegroundService.running && !ScaricoService.inCorso()
 
     override fun onDestroy() {
-        if (OcrForegroundService.running) motoreOcr = flutterEngine
+        if (OcrForegroundService.running || ScaricoService.inCorso()) motoreOcr = flutterEngine
         super.onDestroy()
     }
 
