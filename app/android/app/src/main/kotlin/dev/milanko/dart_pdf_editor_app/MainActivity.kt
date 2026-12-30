@@ -68,6 +68,43 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
     /// il servizio funziona lo stesso, solo che la notifica resta nascosta.
     private var askedNotificationPermission = false
 
+    /// Vero quando questa schermata si riaggancia al motore rimasto vivo per
+    /// l'OCR: il codice Dart sta gia' girando e non richiede i file iniziali.
+    private var motoreRipreso = false
+
+    companion object {
+        /// Il motore Flutter lasciato vivo quando la schermata viene chiusa
+        /// con l'OCR in corso: la lettura continua, e la schermata successiva
+        /// lo riprende.
+        private var motoreOcr: FlutterEngine? = null
+    }
+
+    override fun provideFlutterEngine(context: Context): FlutterEngine? {
+        val motore = motoreOcr ?: return null
+        motoreOcr = null
+        motoreRipreso = true
+        return motore
+    }
+
+    override fun shouldDestroyEngineWithHost(): Boolean = !OcrForegroundService.running
+
+    override fun onDestroy() {
+        if (OcrForegroundService.running) motoreOcr = flutterEngine
+        super.onDestroy()
+    }
+
+    /// Perche' Android ha chiuso l'app l'ultima volta (da Android 11), per il
+    /// registro di un OCR rimasto a meta'.
+    private fun motivoUltimaChiusura(): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val manager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val info = manager.getHistoricalProcessExitReasons(packageName, 0, 10)
+            .firstOrNull { it.processName == packageName } ?: return null
+        val quando = java.text.SimpleDateFormat("dd/MM HH:mm:ss", java.util.Locale.ITALY)
+            .format(java.util.Date(info.timestamp))
+        return "$quando, motivo ${info.reason}, ${info.description ?: "senza descrizione"}"
+    }
+
     private fun askNotificationPermissionOnce() {
         if (askedNotificationPermission || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         askedNotificationPermission = true
@@ -254,6 +291,7 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
                             result.success(false)
                         }
                     }
+                    "exitReason" -> result.success(motivoUltimaChiusura())
                     "update" -> {
                         OcrForegroundService.notifyProgress(this, title, page, pageCount)
                         result.success(null)
@@ -495,7 +533,7 @@ class MainActivity : FlutterActivity(), InputManager.InputDeviceListener {
         }
 
         channel = ch
-        handleIntent(intent, initial = true)
+        handleIntent(intent, initial = !motoreRipreso)
     }
 
     private fun hasPhysicalKeyboard(): Boolean = InputDevice.getDeviceIds().any { id ->

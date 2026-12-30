@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pdf_document/pdf_document.dart';
 import 'package:pdf_ocr_ondevice/pdf_ocr_ondevice.dart';
 
+import 'app_log.dart';
 import 'l10n/app_l10n.dart';
 import 'l10n/app_localizations.dart';
 import 'ocr_fast.dart';
@@ -86,6 +87,15 @@ class OnDeviceOcr {
           continue;
         }
         if (job.state == OcrJobState.failed) continue;
+        // Rimasto "in lettura": l'app è stata chiusa mentre lavorava.
+        if (job.state == OcrJobState.running) {
+          final reason = await OcrBackgroundService.exitReason();
+          AppLog.instance.error(
+              'OCR',
+              'Interrotto: app chiusa a pagina ${job.nextPage + 1} di '
+                  '${job.pageCount} di "${job.title}". '
+                  'Ultima chiusura: ${reason ?? 'sconosciuta'}');
+        }
         if (_disposed || !context.mounted) return;
         await _runSaved(job,
             onToast: onToast,
@@ -150,6 +160,13 @@ class OnDeviceOcr {
               onProgress: progress,
               shouldPause: () => _disposed || ocrShouldPause,
               cancellation: cancellation);
+          if (job.state == OcrJobState.pending) {
+            AppLog.instance.error(
+                'OCR',
+                'Sospeso a pagina ${job.nextPage + 1} di ${job.pageCount} di '
+                    '"${job.title}": app in secondo piano '
+                    'senza il servizio di OCR');
+          }
         }
       } finally {
         await OcrBackgroundService.stop();

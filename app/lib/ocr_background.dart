@@ -72,6 +72,18 @@ class OcrBackgroundService {
     }
   }
 
+  /// Perché Android ha chiuso l'app l'ultima volta, o null se non si sa.
+  static Future<String?> exitReason() async {
+    if (!isSupported) return null;
+    try {
+      return await _channel.invokeMethod<String>('exitReason');
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
   /// Ferma il servizio e toglie la notifica.
   static Future<void> stop() async {
     if (!_active) return;
