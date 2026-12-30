@@ -24,6 +24,10 @@ String _data(DateTime d) => '${d.day.toString().padLeft(2, '0')}/'
 /// Avvisa se un token delle build sta per scadere o è scaduto.
 Future<void> checkTokenExpiry(BuildContext context) async {
   if (_scadenze.isEmpty) return;
+  // avviso e Log solo per chi ha sbloccato la funzione riservata, cioè ha
+  // mostrato un token che legge dart-firma (vedi firma_sblocco.dart)
+  final prefs = await SharedPreferences.getInstance();
+  if (!(prefs.getBool('firma_sbloccata') ?? false)) return;
   final oggi = DateUtils.dateOnly(DateTime.now());
   final tutte = <String>[];
   final vicine = <String>[];
@@ -36,7 +40,6 @@ Future<void> checkTokenExpiry(BuildContext context) async {
     tutte.add(riga);
     if (scadenza.difference(oggi).inDays <= _anticipo) vicine.add(riga);
   }
-  final prefs = await SharedPreferences.getInstance();
   // l'elenco va nel Log una volta, e di nuovo quando cambia un token
   if (prefs.getString(_chiaveLog) != _scadenze) {
     AppLog.instance.info('Token', tutte.join('\n'));
