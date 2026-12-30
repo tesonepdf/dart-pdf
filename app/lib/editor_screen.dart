@@ -883,6 +883,15 @@ class _EditorScreenState extends State<EditorScreen>
     }
   }
 
+  /// Vero mentre c'è un OCR in corso: la barra stile tesone si ridisegna
+  /// quando parte e quando finisce, per mostrare o togliere l'indicatore.
+  bool _ocrShown = false;
+
+  void _onOcrStatus() {
+    final running = _ocr.status.value != null;
+    if (mounted && running != _ocrShown) setState(() => _ocrShown = running);
+  }
+
   @override
   void initState() {
     unawaited(MenuLayout.load().then((layout) {
@@ -890,6 +899,7 @@ class _EditorScreenState extends State<EditorScreen>
       _afterDocumentShown(_pullMenuLayout);
     }));
     super.initState();
+    _ocr.status.addListener(_onOcrStatus);
     PdfAnnotationSnapshotClipboard.instance.addListener(_onLocalAnnotationCopy);
     BottomBarSetting.instance.load();
     BottomBarMenuButtonSetting.instance.load();
@@ -1765,10 +1775,6 @@ class _EditorScreenState extends State<EditorScreen>
     if (widget.preloadRestoredTabs) await _preloadRestoredTabs();
   }
 
-  /// La scheda di cui si sta facendo l'OCR in secondo piano: finche' non la si
-  /// guarda, la scansione non mostra niente.
-  DocumentTab? _quietOcrTab;
-
   /// Apre in secondo piano, una alla volta, le schede ripristinate e ne
   /// prepara il testo OCR: quando si scelgono sono gia' pronte.
   Future<void> _preloadRestoredTabs() async {
@@ -1876,12 +1882,7 @@ class _EditorScreenState extends State<EditorScreen>
       tab.autoOcrChecked = false;
       return;
     }
-    _quietOcrTab = tab;
-    try {
-      await _runAutoOcr(tab, controller, quiet: true);
-    } finally {
-      _quietOcrTab = null;
-    }
+    await _runAutoOcr(tab, controller, quiet: true);
     if (!mounted) return;
     if (_active case final active?) _maybeAutoOcr(active);
   }
@@ -4867,6 +4868,7 @@ class _EditorScreenState extends State<EditorScreen>
     }
     // Snapshot the title now - the source tab may be closed before OCR ends.
     final title = tab.title;
+    final pageCount = tab.session!.document.pageCount;
     await _ocr.start(
       context,
       // A session byte view may be overwritten by undo + a later edit while
@@ -4880,6 +4882,9 @@ class _EditorScreenState extends State<EditorScreen>
       onComplete: (result) {
         if (mounted) {
           if (FastOcr.isSupported) _toast(FastOcr.report);
+          if (!FastOcr.selected) {
+            unawaited(_ocr.cache.markDone(result, pageCount));
+          }
           unawaited(_openOcrResult(result, title));
         }
       },
@@ -5063,9 +5068,19 @@ class _EditorScreenState extends State<EditorScreen>
           if (!mounted || !_tabs.contains(tab) || tab.session != controller) {
             return;
           }
-          if (spans.isEmpty) return;
+          // Un veloce da solo non si ricorda: alla riapertura si rilegge lento.
+          final remember = !FastOcr.selected;
+          if (spans.isEmpty) {
+            tab.ocrDone = remember;
+            return;
+          }
           final l10n = appL10n(context);
           final written = applyOcrToSession(controller, snapshot, spans);
+          if (written != null && remember) {
+            tab.ocrDone = true;
+            unawaited(_ocr.cache.markDone(
+                controller.bytes, controller.document.pageCount));
+          }
           if (written == null) {
             if (!quiet) _toast(l10n.ocrAutoDocumentChanged);
           } else if (written > 0) {
@@ -5105,16 +5120,15 @@ class _EditorScreenState extends State<EditorScreen>
           ocrStableKey(controller.bytes, pageCount),
           pageCount: pageCount,
         );
-    // Una lettura andata a vuoto non vale come "gia' letto": si riprova.
-    if (spans == null || spans.values.every((page) => page.isEmpty)) {
-      return false;
-    }
+    // Anche una lettura senza testo vale come "già fatta": non si rifà.
+    if (spans == null) return false;
     if (!mounted || !_tabs.contains(tab) || tab.session != controller) {
       return true;
     }
     final original = Uint8List.fromList(controller.bytes);
     final written = applyOcrToSession(controller, snapshot, spans);
     if (written != null && written > 0) tab.preOcrBytes = original;
+    tab.ocrDone = true;
     AppDevTools.instance
         .addLog('OCR dalla memoria: "${tab.title}" (${written ?? 0} testi)');
     AppLog.instance.ok('OCR',
@@ -5450,6 +5464,9 @@ class _EditorScreenState extends State<EditorScreen>
     }
     if (result.succeeded) {
       AppLog.instance.ok('Salvataggio documento', 'Salvato "${tab.title}"');
+      if (tab.ocrDone) {
+        unawaited(_ocr.cache.markDone(bytes, session.document.pageCount));
+      }
       final titleBefore = tab.title;
       final path = result.path;
       final existingBookmark =
@@ -9564,8 +9581,7 @@ class _EditorScreenState extends State<EditorScreen>
       // user keeps using the PDF while hundreds of pages are recognized.
       ValueListenableBuilder<OcrJobStatus?>(
         valueListenable: _ocr.status,
-        builder: (context, status, _) => status == null ||
-                (_quietOcrTab != null && !identical(_active, _quietOcrTab))
+        builder: (context, status, _) => status == null
             ? const SizedBox.shrink()
             : OcrStatusChip(
                     status: status,
@@ -10399,6 +10415,26 @@ class _EditorScreenState extends State<EditorScreen>
       leading: _buildAppMenu(tab),
       titleSpacing: 0,
       title: row,
+      // L'indicatore dell'OCR su una riga sua: c'è anche con la ricerca aperta
+      bottom: _ocr.status.value == null
+          ? null
+          : PreferredSize(
+              preferredSize: const Size.fromHeight(44),
+              child: SizedBox(
+                height: 44,
+                child: ValueListenableBuilder<OcrJobStatus?>(
+                  valueListenable: _ocr.status,
+                  builder: (context, status, _) => status == null
+                      ? const SizedBox.shrink()
+                      : Center(
+                          child: OcrStatusChip(
+                              status: status,
+                              fast: FastOcr.selected,
+                              onCancel: _onOcrCancel),
+                        ),
+                ),
+              ),
+            ),
     );
   }
 

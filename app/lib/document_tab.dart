@@ -343,6 +343,10 @@ class DocumentTab implements DocumentTabEntry {
   /// a questa scheda.
   Uint8List? preOcrBytes;
 
+  /// Vero quando su questa scheda l'OCR è già stato fatto: salvando, anche il
+  /// file salvato resta in memoria come già letto.
+  bool ocrDone = false;
+
   /// I byte della foto da cui nasce questa scheda (aperta come foto, non
   /// come PDF), finche' l'app e' aperta: servono a rifare la pagina con
   /// un'altra misura ("Misura della foto"). Null per i PDF.

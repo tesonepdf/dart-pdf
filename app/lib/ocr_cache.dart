@@ -107,6 +107,16 @@ class OcrCache {
     );
   }
 
+  /// Ricorda che [bytes] ha già l'OCR (per esempio il file salvato dopo la
+  /// lettura), senza toccare il testo già in memoria.
+  Future<void> markDone(Uint8List bytes, int pageCount) async {
+    for (final hash in [keyFor(bytes), ocrStableKey(bytes, pageCount)]) {
+      if (await loadQuietly(hash, pageCount: pageCount) == null) {
+        await saveQuietly(hash, pageCount, const {});
+      }
+    }
+  }
+
   /// Dimentica l'OCR di [hash] (per esempio per rifarlo da capo).
   Future<void> forget(String hash) async {
     await storage.remove(_key(hash));

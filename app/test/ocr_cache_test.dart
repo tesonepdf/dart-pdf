@@ -78,6 +78,14 @@ void main() {
     expect(await cache.load('a', pageCount: 1), isNull);
   });
 
+  test('markDone ricorda il file salvato senza cancellare il testo', () async {
+    final cache = OcrCache(_MemoryStorage());
+    final bytes = Uint8List.fromList([1, 2, 3]);
+    await cache.markDone(bytes, 1);
+    expect(await cache.load(OcrCache.keyFor(bytes), pageCount: 1),
+        {0: isEmpty});
+  });
+
   test('same bytes give the same key', () {
     expect(
       OcrCache.keyFor(Uint8List.fromList([1, 2])),
