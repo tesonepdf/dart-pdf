@@ -121,6 +121,7 @@ import 'app_menu.dart';
 import 'whatsapp_send.dart';
 import 'open_file_external.dart';
 import 'open_with_rank.dart';
+import 'token_expiry.dart';
 import 'update_installer.dart';
 import 'update_platform.dart';
 import 'web_launch.dart';
@@ -907,6 +908,9 @@ class _EditorScreenState extends State<EditorScreen>
     TesoneBarSetting.instance.addListener(_onTesoneBarChanged);
     _ocr.status.addListener(_onOcrStatus);
     pdfSearchOpen.addListener(_onSearchOpen);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(checkTokenExpiry(context));
+    });
     TesoneBarChoices.instance.load();
     ShowDisabledMenuSetting.instance.load();
     ShowDisabledMenuSetting.instance.addListener(_onShowDisabledMenuChanged);

@@ -291,6 +291,20 @@ jobs:
           cp -r assets/. "$MAIN/assets/"
           du -sh "$MAIN/jniLibs" "$MAIN/assets"
 
+      # le scadenze le dice GitHub: l'app avvisa prima che le build si fermino
+      - name: Scadenza dei token
+        env:
+          FIRMA_TOKEN: ${{ secrets.FIRMA_TOKEN }}
+          NOTE_LOG_TOKEN: ${{ secrets.NOTE_LOG_TOKEN }}
+        run: |
+          elenco=""
+          for nome in FIRMA_TOKEN NOTE_LOG_TOKEN; do
+            data=$(curl -sI -H "Authorization: Bearer ${!nome}" https://api.github.com/rate_limit \
+              | grep -i '^github-authentication-token-expiration:' | awk '{print $2}' || true)
+            [[ -n "$data" ]] && elenco="${elenco:+$elenco,}$nome=$data"
+          done
+          echo "TOKEN_SCADENZE=$elenco" >> "$GITHUB_ENV"
+
       - name: Compila l'APK
         working-directory: app
         run: |
@@ -301,6 +315,7 @@ jobs:
             --build-name="$VERSIONE" \
             --build-number="$NUMERO" \
             --dart-define=PDF_BUILD_COMMIT="$GITHUB_SHA" \
+            --dart-define=TOKEN_SCADENZE="$TOKEN_SCADENZE" \
             --dart-define=PDF_ANDROID_TAG="$ANDROID_TAG" 2>&1 | tee "$log"; then
             # Se fallisce, l'errore vero di Gradle diventa un'annotazione
             # (leggibile dalle API di GitHub anche senza scaricare il log).
