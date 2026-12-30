@@ -110,6 +110,10 @@ class _FfiInference implements PpOcrInference {
   Future<String> load() async {
     OrtEnv.instance.init();
     final options = OrtSessionOptions();
+    // Senza limite ONNX prende tutti i core e il telefono si blocca: due
+    // bastano per leggere e lasciano il resto a chi lo sta usando.
+    options.setIntraOpNumThreads(2);
+    options.setInterOpNumThreads(1);
     // Hand ONNX Runtime the model *bytes*, not a path. `OrtSession.fromFile`
     // passes the path as a narrow UTF-8 `char*`, but on Windows ONNX Runtime's
     // `CreateSession` expects a wide `ORTCHAR_T*` (`wchar_t`/UTF-16). The UTF-8
