@@ -1,0 +1,4 @@
+commit=e70a16dd50f2d99636c990e90a0e28c95d32a84d
+run_id=53212461005
+run_number=616
+esito_job=failure
