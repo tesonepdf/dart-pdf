@@ -9,6 +9,7 @@ import 'package:pdf_graphics/pdf_graphics.dart'
     show PdfTextExtractor, pdfPageLooksScanned;
 
 import 'app_log.dart';
+import 'ocr_diag.dart';
 
 /// La scelta lento/veloce e il motore ML Kit (solo Android).
 abstract final class FastOcr {
@@ -58,6 +59,7 @@ class AllOcrEngines implements PdfOcrEngine {
     for (final engine in engines) {
       final name = engine is MlKitOcrEngine ? 'ML Kit' : 'Paddle';
       FastOcr.engine.value = name;
+      OcrDiag.passo('lettura con $name');
       // Se un motore fallisce, l'altro legge lo stesso.
       final List<PdfOcrSpan> spans;
       try {

@@ -4,6 +4,7 @@ import 'package:pdf_document/pdf_document.dart';
 import 'package:dart_pdf_editor/dart_pdf_editor.dart';
 import 'package:pdf_ocr_ondevice/pdf_ocr_ondevice.dart';
 import 'ocr_background.dart';
+import 'ocr_diag.dart';
 import 'ocr_fast.dart';
 import 'ocr_jobs.dart';
 import 'ocr_report.dart';
@@ -34,7 +35,10 @@ Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
   // pagina si rilasciano appena la pagina e' letta (utile soprattutto su
   // Windows, dove restavano in memoria dopo l'OCR).
   final ocrImages = PdfImageCache(maxBytes: 64 * 1024 * 1024);
-  final rasterizer = PdfRendererOcrRasterizer(imageCache: ocrImages);
+  final rasterizer =
+      _DiagRasterizer(PdfRendererOcrRasterizer(imageCache: ocrImages));
+  await OcrDiag.inizio('${fast ? 'veloce' : 'lento'}, ${job.pageCount} pagine, '
+      'gia\' lette ${job.nextPage}');
   try {
     final source = await jobs.source(job);
     final editor = PdfEditor(PdfDocument.open(source));
@@ -124,6 +128,9 @@ Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
     await jobs.save(job);
     rethrow;
   } finally {
+    await OcrDiag.fine('stato ${job.state.name}, pagine ${job.nextPage}/'
+        '${job.pageCount}${(shouldPause?.call() ?? false) ? ', MESSO IN PAUSA' : ''}'
+        '${job.error == null ? '' : ', errore ${job.error}'}');
     final disposing = engine?.dispose();
     if (cancellation?.isCancelled ?? false) {
       // Il motore si ferma alla prossima chiamata al modello: non si tiene
@@ -135,5 +142,25 @@ Future<void> executeNativeOcrJob(OcrJobs jobs, OcrSavedJob job,
     }
     manager.close();
     ocrImages.dispose();
+  }
+}
+
+/// Segna nel log l'inizio e la fine del disegno di ogni pagina.
+class _DiagRasterizer extends PdfOcrRasterizer {
+  const _DiagRasterizer(this.inner);
+
+  final PdfOcrRasterizer inner;
+
+  @override
+  Future<PdfOcrPageImage> rasterize(
+    PdfPage page, {
+    required int pageIndex,
+    required double pixelRatio,
+  }) async {
+    OcrDiag.passo('pagina ${pageIndex + 1}: disegno');
+    final image = await inner.rasterize(page,
+        pageIndex: pageIndex, pixelRatio: pixelRatio);
+    OcrDiag.passo('pagina ${pageIndex + 1}: disegnata');
+    return image;
   }
 }
