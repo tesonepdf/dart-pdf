@@ -36,7 +36,22 @@ jobs:
           $url = "https://download.documentfoundation.org/libreoffice/stable/$ver/win/x86_64/LibreOffice_${ver}_Win_x86-64.msi"
           Write-Host "Scarico $url"
           Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile lo.msi
-          (Get-Item lo.msi).Length
+          $checksumUrl = "$url.sha256"
+          Invoke-WebRequest -UseBasicParsing -Uri $checksumUrl -OutFile lo.msi.sha256
+          $checksumLine = (Get-Content lo.msi.sha256 -Raw).Trim()
+          $expectedHash = ($checksumLine -split '\s+')[0].ToLowerInvariant()
+          $actualHash = (Get-FileHash -Algorithm SHA256 -Path lo.msi).Hash.ToLowerInvariant()
+          if ($expectedHash -notmatch '^[a-f0-9]{64}$' -or $actualHash -ne $expectedHash) {
+            throw "Checksum SHA-256 di LibreOffice non valido"
+          }
+          $signature = Get-AuthenticodeSignature -FilePath lo.msi
+          if ($signature.Status -ne 'Valid') {
+            throw "Firma Authenticode LibreOffice non valida: $($signature.Status)"
+          }
+          if ($signature.SignerCertificate.Subject -notmatch 'Document Foundation|The Document Foundation') {
+            throw "Firma Authenticode inattesa: $($signature.SignerCertificate.Subject)"
+          }
+          Write-Host "Checksum e firma Authenticode validati."
 
       - name: Estrai dal pacchetto e alleggerisci
         shell: pwsh

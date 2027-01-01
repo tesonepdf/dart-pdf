@@ -30,6 +30,19 @@ on:
       solo_contatore:
         type: boolean
         default: false
+    secrets:
+      FIRMA_TOKEN:
+        required: false
+      NOTE_LOG_TOKEN:
+        required: false
+      KEYSTORE_BASE64:
+        required: false
+      KEYSTORE_PASSWORD:
+        required: false
+      KEY_ALIAS:
+        required: false
+      KEY_PASSWORD:
+        required: false
 
 permissions:
   contents: read
@@ -127,7 +140,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable

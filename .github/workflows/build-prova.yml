@@ -22,4 +22,10 @@ env:
 jobs:
   build:
     uses: ./.github/workflows/build.yml
-    secrets: inherit
+    secrets:
+      FIRMA_TOKEN: ${{ secrets.FIRMA_TOKEN }}
+      NOTE_LOG_TOKEN: ${{ secrets.NOTE_LOG_TOKEN }}
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
