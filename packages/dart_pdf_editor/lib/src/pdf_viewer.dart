@@ -3786,6 +3786,12 @@ class _PdfViewerState extends State<PdfViewer>
 
     var window = base;
     final pageCount = _pages.length;
+    // Sul telefono si preparano le anteprime di tutto il documento: con la
+    // finestra ristretta, scorrendo le pagine arrivavano bianche. A 200 px
+    // pesano poco e la cache ne tiene 300.
+    if (detectedPdfPerformancePlatform == PdfPerformancePlatform.mobile) {
+      return math.max(base, math.min(pageCount, 150));
+    }
     if (pageCount >= 100) {
       window = math.min(window, 2);
     } else if (pageCount >= 50) {
