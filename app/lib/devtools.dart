@@ -138,7 +138,13 @@ class AppDevTools extends ChangeNotifier {
   /// [pageRasterCachePolicy] - a policy change must reach the mounted document
   /// without waiting for the log-traffic rebuild.
   final ValueNotifier<PdfPageRasterWarmPolicy> pageRasterWarmPolicy =
-      ValueNotifier(const PdfPageRasterWarmPolicy.nearby());
+      // Sul telefono si preparano nitide tutte le pagine, dalle più vicine,
+      // fin dove arriva la memoria: scorrendo si trovano già pronte.
+      ValueNotifier(detectedPdfPerformancePlatform ==
+              PdfPerformancePlatform.mobile
+          ? const PdfPageRasterWarmPolicy.document(
+              idleDelay: Duration(milliseconds: 200))
+          : const PdfPageRasterWarmPolicy.nearby());
 
   /// Runtime tile-backend selection exposed by Developer tools.
   ///
